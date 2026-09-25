@@ -1,0 +1,14 @@
+# KiCad backups, autosave and lock files
+*-backups/
+*.bak
+*.bck
+_autosave-*
+*.lck
+~*.lck
+fp-info-cache
+*.kicad_prl
+
+# Generated manufacturing output (regenerate from the PCB file)
+gerber/
+*.gbr
+*.drl

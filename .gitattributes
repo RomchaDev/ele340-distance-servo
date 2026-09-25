@@ -1,0 +1,8 @@
+# Normalise line endings of text files
+* text=auto
+
+# Binary files
+*.png binary
+*.jpg binary
+*.pdf binary
+*.zip binary
