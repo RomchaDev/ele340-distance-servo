@@ -19,7 +19,7 @@ ele340-distance-servo/
 
 ## How to contribute
 
-1. Don't commit directly to `main`; that is for exceptional cases only. Create a branch named after the area you work in, for example `firmware/uart-rx`, `hardware/linmot-footprint`, `pc-app/plot-window` or `docs/protocol`.
+1. Don't commit directly to `main`; that is for exceptional cases only. Create a branch for your ClickUp task, named as described in [Naming conventions](#naming-conventions).
 2. Keep one change in one folder. If a change needs two areas (for example a protocol change in `firmware/` and `pc-app/`), say so in the pull request.
 3. Push the branch and open a pull request on GitHub. Pull requests are merged with **Squash and merge**, so each pull request becomes one commit on `main`.
 4. After merging, the branch is deleted automatically. Update your local `main` before you start the next change.
@@ -29,15 +29,31 @@ Typical workflow:
 ```bash
 git checkout main
 git pull
-git checkout -b firmware/uart-rx   # new branch for your change
+git checkout -b firmware/123y1w8d9e6-uart-comm   # new branch for your task
 # ... edit files ...
 git add firmware/
-git commit -m "Add UART receive interrupt"
+git commit -m "#123y1w8d9e6 Added uart comm to firmware"
 git push
 # then open a pull request on GitHub
 ```
 
 On the first `git push` of a new branch, git asks you to set the upstream branch; run the command it suggests. To skip this step for good, run once: `git config --global push.autoSetupRemote true`.
+
+## Naming conventions
+
+`xxxx` is the ID of the ClickUp task the change belongs to. To copy it, open the task in ClickUp and click the **ID** button next to the task type (for example `123y1w8d9e6`).
+
+![Copying the task ID in ClickUp](docs/images/clickup-task-id.png)
+
+| What | Format | Example |
+|---|---|---|
+| Branch | `<area>/xxxx-short-name` | `firmware/123y1w8d9e6-uart-comm` |
+| Commit | `#xxxx <what was done>` | `#123y1w8d9e6 Added uart comm to firmware` |
+| Pull request title | `#xxxx <what was done>` | `#123y1w8d9e6 Added uart comm to firmware` |
+
+- `<area>` is the top-level folder the change belongs to: `hardware`, `firmware`, `pc-app` or `docs`.
+- The pull request title becomes the commit message on `main` when the pull request is squash-merged, so it must follow the same format.
+- Write commit messages with `git commit -m "..."`. In the editor that opens with a plain `git commit`, lines starting with `#` are treated as comments and removed, so the ticket ID would be lost.
 
 ## What to commit
 
