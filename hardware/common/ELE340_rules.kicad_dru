@@ -1,0 +1,10 @@
+(version 1)
+
+# UiS lab mill: holes must be on the lab drill list. Holes over 2 mm are cut by the contour mill.
+(rule "Lab drill list (pads)"
+  (condition "A.Type == 'Pad' && A.Hole_Size_X > 0mm && A.Hole_Size_X <= 2mm")
+  (constraint assertion "A.Hole_Size_X == 0.7mm || A.Hole_Size_X == 0.9mm || A.Hole_Size_X == 1.0mm || A.Hole_Size_X == 1.1mm || A.Hole_Size_X == 1.3mm || A.Hole_Size_X == 1.5mm || A.Hole_Size_X == 1.8mm"))
+
+(rule "Lab drill list (vias)"
+  (condition "A.Type == 'Via'")
+  (constraint assertion "A.Hole == 0.7mm || A.Hole == 0.9mm || A.Hole == 1.0mm || A.Hole == 1.1mm || A.Hole == 1.3mm || A.Hole == 1.5mm || A.Hole == 1.8mm"))
