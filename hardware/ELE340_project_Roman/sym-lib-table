@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "ELE340_symbols") (type "KiCad") (uri "${KIPRJMOD}/../common/ELE340_symbols.kicad_sym") (options "") (descr ""))
+)
