@@ -5094,6 +5094,12 @@
 		(uuid "1fabb006-bfdd-4e71-8792-3bd792fa0ec6")
 	)
 	(junction
+		(at 200.66 227.33)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "201b826c-e76d-4d21-9582-b0fbc53f12bc")
+	)
+	(junction
 		(at 290.83 129.54)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -6021,7 +6027,7 @@
 	)
 	(wire
 		(pts
-			(xy 123.19 234.95) (xy 123.19 238.76)
+			(xy 127 233.68) (xy 127 237.49)
 		)
 		(stroke
 			(width 0)
@@ -6048,16 +6054,6 @@
 			(type default)
 		)
 		(uuid "49b4c7b0-bc3d-4397-ae96-9144a318a87a")
-	)
-	(wire
-		(pts
-			(xy 204.47 227.33) (xy 200.66 227.33)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4b976dc7-e658-4fe3-8e5d-95e7792e7712")
 	)
 	(wire
 		(pts
@@ -6088,16 +6084,6 @@
 			(type default)
 		)
 		(uuid "4daa92c2-23e5-4371-9e8f-f95900dbf350")
-	)
-	(wire
-		(pts
-			(xy 204.47 228.6) (xy 186.69 228.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4e5ab39a-6860-4978-be17-91545f3570dc")
 	)
 	(wire
 		(pts
@@ -6328,6 +6314,16 @@
 			(type default)
 		)
 		(uuid "620bacba-1912-4b30-a608-cd828a3ab1db")
+	)
+	(wire
+		(pts
+			(xy 200.66 227.33) (xy 204.47 227.33)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "628d60bc-4516-4aba-8645-62e53a97b8b4")
 	)
 	(wire
 		(pts
@@ -7511,6 +7507,16 @@
 	)
 	(wire
 		(pts
+			(xy 186.69 227.33) (xy 200.66 227.33)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e8e068c4-51a1-45c7-a6a1-3988fad00116")
+	)
+	(wire
+		(pts
 			(xy 175.26 123.19) (xy 196.85 123.19)
 		)
 		(stroke
@@ -7608,16 +7614,6 @@
 			(type default)
 		)
 		(uuid "f91fdd6e-a1a3-4ef9-9fff-4a9af6bbedf5")
-	)
-	(wire
-		(pts
-			(xy 204.47 227.33) (xy 204.47 228.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "fad1b6b0-2e33-41ea-a602-a789f5f2db4b")
 	)
 	(wire
 		(pts
@@ -7740,7 +7736,7 @@
 		(uuid "3665749a-7fef-48a0-b0d0-c7f1bc20af0c")
 	)
 	(label "BUTTON"
-		(at 186.69 228.6 0)
+		(at 186.69 227.33 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -8376,7 +8372,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 250.19 123.19 0)
 			(hide yes)
 			(show_name no)
@@ -8851,7 +8847,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 59.69 229.87 0)
 			(hide yes)
 			(show_name no)
@@ -9011,7 +9007,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 265.43 130.81 0)
 			(hide yes)
 			(show_name no)
@@ -9249,7 +9245,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 59.69 240.03 0)
 			(hide yes)
 			(show_name no)
@@ -9727,7 +9723,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 113.03 240.03 0)
 			(hide yes)
 			(show_name no)
@@ -9809,7 +9805,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder_UiS"
 			(at 212.09 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -9969,7 +9965,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder_UiS"
 			(at 382.27 54.61 0)
 			(hide yes)
 			(show_name no)
@@ -10051,7 +10047,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23_Handsoldering"
+		(property "Footprint" "ELE340_footprints:SOT-23_Handsoldering_UiS"
 			(at 57.15 114.3 0)
 			(hide yes)
 			(show_name no)
@@ -10608,7 +10604,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 273.05 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -10658,7 +10654,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 123.19 238.76 0)
+		(at 127 237.49 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -10669,7 +10665,7 @@
 		(fields_autoplaced yes)
 		(uuid "3afabfd1-220c-4c51-b82b-b5c7220a0d8c")
 		(property "Reference" "#PWR022"
-			(at 123.19 245.11 0)
+			(at 127 243.84 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10680,7 +10676,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 123.19 243.84 0)
+			(at 127 242.57 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -10690,7 +10686,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 123.19 238.76 0)
+			(at 127 237.49 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10701,7 +10697,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 123.19 238.76 0)
+			(at 127 237.49 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10712,7 +10708,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 123.19 238.76 0)
+			(at 127 237.49 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11004,7 +11000,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Diode_SMD:D_MicroSMP_LargeCathode"
+		(property "Footprint" "ELE340_footprints:D_MicroSMP_LargeCathode_UiS"
 			(at 156.21 59.69 0)
 			(hide yes)
 			(show_name no)
@@ -11241,7 +11237,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+		(property "Footprint" "ELE340_footprints:SOIC-8_3.9x4.9mm_P1.27mm_UiS"
 			(at 348.488 164.338 0)
 			(hide yes)
 			(show_name no)
@@ -11419,7 +11415,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+		(property "Footprint" "ELE340_footprints:SOIC-8_3.9x4.9mm_P1.27mm_UiS"
 			(at 290.83 166.624 0)
 			(hide yes)
 			(show_name no)
@@ -11595,7 +11591,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:TI_SO-PowerPAD-8_ThermalVias"
+		(property "Footprint" "ELE340_footprints:TI_SO-PowerPAD-8_UiS"
 			(at 130.81 44.45 0)
 			(hide yes)
 			(show_name no)
@@ -11698,7 +11694,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 223.52 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -11780,7 +11776,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 368.3 54.61 0)
 			(hide yes)
 			(show_name no)
@@ -11940,7 +11936,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
+		(property "Footprint" "ELE340_footprints:PinHeader_1x02_P2.54mm_Vertical_UiS"
 			(at 180.34 123.19 0)
 			(hide yes)
 			(show_name no)
@@ -12260,7 +12256,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder_UiS"
 			(at 290.83 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -12586,7 +12582,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 93.98 255.27 0)
 			(hide yes)
 			(show_name no)
@@ -12668,7 +12664,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 332.74 140.97 0)
 			(hide yes)
 			(show_name no)
@@ -12828,7 +12824,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 107.95 53.34 0)
 			(hide yes)
 			(show_name no)
@@ -13143,7 +13139,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 356.87 179.07 0)
 			(hide yes)
 			(show_name no)
@@ -13303,7 +13299,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23_Handsoldering"
+		(property "Footprint" "Diode_SMD:D_SMA_Handsoldering"
 			(at 69.85 53.34 0)
 			(hide yes)
 			(show_name no)
@@ -13385,7 +13381,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 304.8 160.02 0)
 			(hide yes)
 			(show_name no)
@@ -13467,7 +13463,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 314.96 54.61 0)
 			(hide yes)
 			(show_name no)
@@ -13711,7 +13707,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 255.27 170.18 0)
 			(hide yes)
 			(show_name no)
@@ -13871,7 +13867,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 325.12 160.02 0)
 			(hide yes)
 			(show_name no)
@@ -14110,7 +14106,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder_UiS"
 			(at 167.64 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -14395,7 +14391,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 123.19 234.95 0)
+		(at 127 233.68 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -14406,7 +14402,7 @@
 		(fields_autoplaced yes)
 		(uuid "a623f295-8691-4179-9967-1739cae64c2b")
 		(property "Reference" "TG2"
-			(at 125.73 231.6479 0)
+			(at 129.54 230.3779 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -14417,7 +14413,7 @@
 			)
 		)
 		(property "Value" ""
-			(at 125.73 232.9179 0)
+			(at 129.54 231.6479 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -14428,7 +14424,7 @@
 			)
 		)
 		(property "Footprint" "ELE340_footprints:TestPoint_Vero_20-313143"
-			(at 128.27 234.95 0)
+			(at 132.08 233.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14439,7 +14435,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 128.27 234.95 0)
+			(at 132.08 233.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14450,7 +14446,7 @@
 			)
 		)
 		(property "Description" "test point"
-			(at 123.19 234.95 0)
+			(at 127 233.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14506,7 +14502,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 92.71 53.34 0)
 			(hide yes)
 			(show_name no)
@@ -14747,7 +14743,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder_UiS"
 			(at 179.07 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -14907,7 +14903,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5_HandSoldering"
+		(property "Footprint" "ELE340_footprints:SOT-23-5_HandSoldering_UiS"
 			(at 345.186 58.166 0)
 			(hide yes)
 			(show_name no)
@@ -15233,7 +15229,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 147.32 46.99 0)
 			(hide yes)
 			(show_name no)
@@ -15469,7 +15465,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 113.03 229.87 0)
 			(hide yes)
 			(show_name no)
@@ -15870,7 +15866,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
+		(property "Footprint" "ELE340_footprints:PinHeader_1x03_P2.54mm_Vertical_UiS"
 			(at 66.04 40.64 0)
 			(hide yes)
 			(show_name no)
@@ -16031,7 +16027,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 320.04 179.07 0)
 			(hide yes)
 			(show_name no)
@@ -16113,7 +16109,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
+		(property "Footprint" "ELE340_footprints:PinHeader_1x02_P2.54mm_Vertical_UiS"
 			(at 200.66 170.18 0)
 			(hide yes)
 			(show_name no)
@@ -16195,7 +16191,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+		(property "Footprint" "ELE340_footprints:SOIC-8_3.9x4.9mm_P1.27mm_UiS"
 			(at 78.74 212.09 0)
 			(hide yes)
 			(show_name no)
@@ -16372,7 +16368,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 280.67 110.49 0)
 			(hide yes)
 			(show_name no)
@@ -16452,7 +16448,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 41.91 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -16532,7 +16528,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 236.22 123.19 0)
 			(hide yes)
 			(show_name no)
@@ -16698,7 +16694,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "ELE340_footprints:mikroBUS_Socket_2x8_P2.54mm_Row22.86mm"
 			(at 250.19 237.49 0)
 			(hide yes)
 			(show_name no)
@@ -16981,7 +16977,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder_UiS"
 			(at 360.68 121.92 0)
 			(hide yes)
 			(show_name no)
@@ -17061,7 +17057,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-223"
+		(property "Footprint" "ELE340_footprints:SOT-223_UiS"
 			(at 250.19 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -17904,7 +17900,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+		(property "Footprint" "ELE340_footprints:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder_UiS"
 			(at 91.44 96.52 0)
 			(hide yes)
 			(show_name no)
