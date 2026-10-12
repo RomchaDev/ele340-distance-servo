@@ -12,3 +12,6 @@ fp-info-cache
 gerber/
 *.gbr
 *.drl
+
+# KiCad 10 local history (a git repository of its own)
+.history/
