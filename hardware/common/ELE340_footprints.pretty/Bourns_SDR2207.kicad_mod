@@ -78,13 +78,13 @@
 		(uuid "224cd908-a2a2-49f4-9011-4cdbbdd12844")
 	)
 	(pad "1" smd rect
-		(at -6.75 0)
+		(at -8.75 0)
 		(size 4 9)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(uuid "fed49500-77c7-423e-b218-f3b696e9b36a")
 	)
 	(pad "2" smd rect
-		(at 6.75 0)
+		(at 8.75 0)
 		(size 4 9)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(uuid "d36d57e3-ed9a-480f-99bb-b6691f86e647")
