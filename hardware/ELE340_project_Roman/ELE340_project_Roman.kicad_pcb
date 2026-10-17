@@ -9,8 +9,8 @@
 	(paper "A4")
 	(title_block
 		(title "ELE340 GRSN interface board")
-		(date "2026-10-10")
-		(rev "A")
+		(date "2026-10-15")
+		(rev "1")
 		(company "UiS - ELE340, Group E")
 		(comment 1 "Roman Kozlov, Artur Vasylkov, Ivan Krasylnyi, Artem Nikiforov")
 	)
@@ -256,7 +256,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -348,7 +348,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -738,7 +738,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -826,13 +826,13 @@
 		(descr "SOIC, 8 Pin (JEDEC MS-012AA, https://www.analog.com/media/en/package-pcb-resources/package/pkg_pdf/soic_narrow-r/r_8.pdf) [UiS mill/hand-solder version, ELE340 GrE]")
 		(tags "SOIC SO")
 		(property "Reference" "U3"
-			(at 0 -3.4 90)
-			(layer "F.SilkS")
+			(at 0 -1.55 0)
+			(layer "User.1")
 			(uuid "0c58bc2e-4750-4e01-adc1-e9272a85fb21")
 			(effects
 				(font
-					(size 1 1)
-					(thickness 0.15)
+					(size 1.2 1.2)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -1083,7 +1083,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -1176,7 +1176,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -1269,7 +1269,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -1377,13 +1377,13 @@
 		(descr "5-pin SOT23 package [UiS mill/hand-solder version, ELE340 GrE]")
 		(tags "SOT-23-5 hand-soldering")
 		(property "Reference" "U4"
-			(at 0 -2.9 90)
-			(layer "F.SilkS")
+			(at -3.995 0.895 0)
+			(layer "User.1")
 			(uuid "48974718-76e5-4396-a24e-7e81804659fc")
 			(effects
 				(font
-					(size 1 1)
-					(thickness 0.15)
+					(size 1.5 1.5)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -1910,7 +1910,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -2150,7 +2150,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -2538,13 +2538,13 @@
 		(descr "8-Lead Plastic PSOP, Exposed Die Pad (TI DDA0008B, see http://www.ti.com/lit/ds/symlink/lm3404.pdf) [UiS mill/hand-solder version, ELE340 GrE] 1.0 mm hole in exposed pad for soldering from the bottom.")
 		(tags "SSOP 0.50 exposed pad")
 		(property "Reference" "U1"
-			(at 0 -3.3 180)
-			(layer "F.SilkS")
+			(at -5.845 4.155 0)
+			(layer "User.1")
 			(uuid "2211db22-8867-469e-b69f-cc6247139ff9")
 			(effects
 				(font
-					(size 1 1)
-					(thickness 0.15)
+					(size 1.5 1.5)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -2969,7 +2969,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -3062,7 +3062,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -3150,13 +3150,13 @@
 		(descr "module CMS SOT223 4 pins [UiS mill/hand-solder version, ELE340 GrE]")
 		(tags "CMS SOT")
 		(property "Reference" "U2"
-			(at 0 -4.5 90)
-			(layer "F.SilkS")
+			(at 6.045 3.055 0)
+			(layer "User.1")
 			(uuid "729378bb-a8c5-4f8a-8037-16dd236f45dc")
 			(effects
 				(font
-					(size 1 1)
-					(thickness 0.15)
+					(size 1.5 1.5)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -3579,7 +3579,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -3820,7 +3820,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -4549,7 +4549,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -5079,7 +5079,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -5914,7 +5914,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -6156,7 +6156,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -6243,13 +6243,13 @@
 		(descr "SOIC, 8 Pin (JEDEC MS-012AA, https://www.analog.com/media/en/package-pcb-resources/package/pkg_pdf/soic_narrow-r/r_8.pdf) [UiS mill/hand-solder version, ELE340 GrE]")
 		(tags "SOIC SO")
 		(property "Reference" "U6"
-			(at 0 -3.4 0)
-			(layer "F.SilkS")
+			(at -2.905 4.045 0)
+			(layer "User.1")
 			(uuid "ba8c6bfe-dba7-41b8-ad05-86503cf5b24f")
 			(effects
 				(font
-					(size 1 1)
-					(thickness 0.15)
+					(size 1.5 1.5)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -6500,7 +6500,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -7083,7 +7083,7 @@
 			(effects
 				(font
 					(size 1.2 1.2)
-					(thickness 0.25)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -7176,7 +7176,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -7418,7 +7418,7 @@
 			(effects
 				(font
 					(size 1.2 1.2)
-					(thickness 0.25)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -7660,7 +7660,7 @@
 			(effects
 				(font
 					(size 1.2 1.2)
-					(thickness 0.25)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -7902,7 +7902,7 @@
 			(effects
 				(font
 					(size 1.2 1.2)
-					(thickness 0.25)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -8400,7 +8400,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -9022,7 +9022,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -9321,7 +9321,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -9638,13 +9638,13 @@
 		(descr "SOIC, 8 Pin (JEDEC MS-012AA, https://www.analog.com/media/en/package-pcb-resources/package/pkg_pdf/soic_narrow-r/r_8.pdf) [UiS mill/hand-solder version, ELE340 GrE]")
 		(tags "SOIC SO")
 		(property "Reference" "U5"
-			(at 0 -3.4 90)
-			(layer "F.SilkS")
+			(at -9.595 4.295 0)
+			(layer "User.1")
 			(uuid "1075f91e-d6ce-4d00-bd14-86c5ad57f2c7")
 			(effects
 				(font
-					(size 1 1)
-					(thickness 0.15)
+					(size 1.5 1.5)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -10274,7 +10274,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -10876,7 +10876,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -11107,7 +11107,7 @@
 			(effects
 				(font
 					(size 1.5 1.5)
-					(thickness 0.3)
+					(thickness 0.2)
 				)
 			)
 		)
@@ -12516,15 +12516,94 @@
 		(layer "Edge.Cuts")
 		(uuid "097cf236-4f1f-47a7-9685-d79181acc70a")
 	)
-	(gr_text "ELE340 GRSN\nGroup E\n2026 rev A"
+	(gr_line
+		(start 43.078879 76.332983)
+		(end 43.478879 76.332983)
+		(stroke
+			(width 0.4)
+			(type default)
+		)
+		(layer "User.1")
+		(uuid "c6768c73-e7d9-4838-8cc8-0b64891eb8f1")
+	)
+	(gr_line
+		(start 44.587025 102.416577)
+		(end 44.987025 102.416577)
+		(stroke
+			(width 0.4)
+			(type default)
+		)
+		(layer "User.1")
+		(uuid "e018911e-35ba-4b39-a93d-830642e8c0f5")
+	)
+	(gr_line
+		(start 47.165636 123.596446)
+		(end 47.565636 123.596446)
+		(stroke
+			(width 0.4)
+			(type default)
+		)
+		(layer "User.1")
+		(uuid "a0dce553-d68a-4ead-90c6-5a93c29503f0")
+	)
+	(gr_line
+		(start 59.828866 100.154931)
+		(end 60.228866 100.154931)
+		(stroke
+			(width 0.4)
+			(type default)
+		)
+		(layer "User.1")
+		(uuid "ce1c7e61-abb5-4227-adbe-d40a707cc866")
+	)
+	(gr_line
+		(start 65.337501 58.143334)
+		(end 65.737501 58.143334)
+		(stroke
+			(width 0.4)
+			(type default)
+		)
+		(layer "User.1")
+		(uuid "34d1c5bd-db66-4690-a176-263c2f61a390")
+	)
+	(gr_line
+		(start 76.595001 105.655255)
+		(end 76.995001 105.655255)
+		(stroke
+			(width 0.4)
+			(type default)
+		)
+		(layer "User.1")
+		(uuid "b46c4699-a07e-4ba0-a9e3-02b9ae78102f")
+	)
+	(gr_line
+		(start 81.024173 60.480201)
+		(end 81.424173 60.480201)
+		(stroke
+			(width 0.4)
+			(type default)
+		)
+		(layer "User.1")
+		(uuid "dd5fe223-0880-4c0a-9427-903b65f58440")
+	)
+	(gr_line
+		(start 82.231681 58.764474)
+		(end 82.631681 58.764474)
+		(stroke
+			(width 0.4)
+			(type default)
+		)
+		(layer "User.1")
+		(uuid "b03538de-fc20-4efd-8630-ae0f6351ac5b")
+	)
+	(gr_text "ELE340 GRSN\nGroup E\n2026 rev 1"
 		(at 34 51.25 0)
 		(layer "User.1")
 		(uuid "34313e48-d110-46e7-86de-3d1d0d545d78")
 		(effects
 			(font
 				(size 1.5 1.5)
-				(thickness 0.3)
-				(bold yes)
+				(thickness 0.2)
 			)
 			(justify left bottom)
 		)
