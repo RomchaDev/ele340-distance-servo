@@ -12,6 +12,9 @@ fp-info-cache
 gerber/
 *.gbr
 *.drl
+# except the released production sets sent to the lab
+!*/production/**/*.gbr
+!*/production/**/*.drl
 
 # KiCad 10 local history (a git repository of its own)
 .history/
