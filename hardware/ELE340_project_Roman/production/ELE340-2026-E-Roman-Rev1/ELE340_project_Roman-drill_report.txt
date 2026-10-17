@@ -1,0 +1,27 @@
+Drill report for ELE340_project_Roman.kicad_pcb
+Created on 2026-10-15T18:07:05
+
+Copper Layer Stackup:
+    =============================================================
+    L1 :  F.Cu                      front
+    L2 :  B.Cu                      back
+
+
+Drill file 'ELE340_project_Roman-PTH.drl' contains
+    plated through holes:
+    =============================================================
+    T1  1.000mm  0.0394"  (13 holes))
+    T2  1.000mm  0.0394"  (55 holes))
+    T3  1.300mm  0.0512"  (20 holes))
+    T4  1.500mm  0.0591"  (5 holes))
+    T5  3.200mm  0.1260"  (2 holes))
+
+    Total plated holes count 95
+
+
+Drill file 'ELE340_project_Roman-NPTH.drl' contains
+    unplated through holes:
+    =============================================================
+    T1  3.200mm  0.1260"  (2 holes))
+
+    Total unplated holes count 2
