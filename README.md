@@ -12,7 +12,7 @@ ele340-distance-servo/
 ├── firmware/
 │   ├── sensor-node/     STM32F3 firmware for the sensor node
 │   ├── control-node/    STM32F3 firmware for the control node
-│   └── common/          Code shared by both nodes (RS-422 protocol)
+│   └── common/          Code shared by both nodes (see firmware/README.md)
 ├── pc-app/              Python supervisory application
 └── docs/                Protocol description, pinout and other documentation
 ```
