@@ -24,7 +24,7 @@ The two links of the distance servo, their frame formats, rates and line load, a
 | Type | Payload | Bytes | Sent every |
 |---|---|---|---|
 | `MSG_DISTANCE` (0x01) | distance [mm], int16 | 2 | 20 ms |
-| `MSG_SENSOR_STATUS` (0x02) | status byte (bits, see error-handling.md, register 6); accelerometer errors, uint16; distance out-of-range events, uint16 | 5 (1 today: status byte only) | 50 ms |
+| `MSG_SENSOR_STATUS` (0x02) | status byte (bits, see error-handling.md, register 6); accelerometer errors, uint16; distance out-of-range events, uint16 | 5 | 50 ms |
 | `MSG_ACCELERATION` (0x03) | x, y, z [mg], int16 each | 6 | 5 ms |
 
 - Distance and acceleration are separate messages because they change at different rates: the GP2Y0A02YK0F updates only every 38.3 ms ± 9.6 ms (datasheet, Fig. 1, p. 4); the accelerometer runs at 200 Hz.
@@ -40,7 +40,7 @@ The two links of the distance servo, their frame formats, rates and line load, a
 | `MSG_ACCELERATION` | 6 + 6 = 12 | 200 | 2,400 |
 | **Total** | | 270 | **3,020** |
 
-3,020 / 11,520 = 26 % of the line. With today's 1-byte status payload: 2,940 bytes/s, also about 26 %.
+3,020 / 11,520 = 26 % of the line.
 
 ## PC link (control node ↔ PC)
 
@@ -79,7 +79,7 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 13 | software faults | read | counter |
 | 14 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
 
-Registers 6–14 + `OP_ID` are agreed but not implemented yet. New operations are added at the end of the `OP_ID` enum, so the missed-deadline addresses of the existing ones do not move.
+New operations are added at the end of the `OP_ID` enum, so the missed-deadline addresses of the existing ones do not move.
 
 ## Rates on the control node
 
@@ -92,4 +92,4 @@ Registers 6–14 + `OP_ID` are agreed but not implemented yet. New operations ar
 | React to PC writes: command, controller | 10 ms |
 | PID controller | 5 ms |
 | USER button, e-stop state | 10 ms |
-| Health check (registers 6 onwards, LEDs) | 100 ms (planned) |
+| Health check (registers 6 onwards, LEDs) | 100 ms |

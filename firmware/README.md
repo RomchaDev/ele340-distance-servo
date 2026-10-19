@@ -25,6 +25,7 @@ firmware/
     ├── comm/          uart_config, messages, modbus_registers (register map for the PC)
     ├── app_handlers   handlers of the control node
     ├── estop          emergency stop (EXTI interrupt)
+    ├── health         health check: diagnostic registers and status LEDs
     └── linmot         interface to the LinMot drive (speed output, stop)
 ```
 
@@ -58,6 +59,7 @@ CubeMX settings the code relies on (pins from the course's signal budget for the
 | control | GPIO_EXTI4 | PF4 | falling edge, no pull, EXTI line 4 interrupt, priority 0 (e-stop) |
 | control | TIM3 CH1 | PB4 | output compare, toggle on match, pulse 0, auto-reload preload on (LinMot pulses) |
 | control | GPIO | PB5 | output (LinMot direction) |
+| control | GPIO | PE8, PE15 | output push-pull, no pull, low speed, initially low (status LEDs LD4, LD6) |
 | sensor | TIM4 CH1 | PD12 | PWM generation; TRGO = update event (MAX7407 clock, ADC trigger) |
 | sensor | ADC3 IN1 | PB1 | 12 bit, 181.5 cycles, external trigger TIM4 TRGO rising, DMA2 ch5 circular half word, DMA continuous requests on |
 | sensor | I2C1 | PB6 SCL, PB7 SDA | standard (accelerometer) |
@@ -115,7 +117,7 @@ Modbus RTU slave (`MODBUS_SLAVE_ADDR` = 1) in `comm/modbus.c`. Functions, except
   - DMA fills a 100-sample ring (20 ms); the distance operation (every 20 ms) averages it.
   - Voltage → distance with a fit to the datasheet curve (Fig. 2): L = 76.5 / (V + 0.048) − 9.1 cm, RMS error 0.9 cm over 20–150 cm. Outside 20–150 cm the value is clamped and a status bit is set.
 - **Acceleration** (`sensor-node/accelerometer.c`): LSM303DLHC on the Discovery, I2C1, 200 Hz, ±2 g, high resolution (1 mg per LSB). Read every 5 ms (blocking, about 1 ms).
-- **Status** (`MSG_SENSOR_STATUS`, every 50 ms): bits for distance out of range, accelerometer error, start-up error.
+- **Status** (`MSG_SENSOR_STATUS`, every 50 ms): bits for distance out of range, accelerometer not responding (10 failed reads in a row), start-up error, plus counters of failed accelerometer reads and out-of-range events.
 
 ## LinMot output (control node)
 
@@ -143,7 +145,7 @@ The e-stop is SW1 on the control node's ELE340_GRSN, pin PF4 (47 kΩ pull-up, pr
 - Speed sign convention between the controller (error = distance − setpoint) and the direction pin: check at the first test.
 - Controllers: each controller is a handler run by its own task operation; only one is enabled at a time (`SetOperationEnabled`, from the controller register). The PID handler is a first version (gains, limits, anti-windup, derivative from filtered data).
 - Stream assembly: after a CRC error it searches for the next `0xAA` after the broken frame; a later start byte inside the broken frame is skipped.
-- Distance timeout, health check, diagnostic registers and LEDs: agreed, not implemented ([docs/error-handling.md](../docs/error-handling.md), with its own open points).
+- Distance timeout, health check, diagnostic registers and LEDs: implemented, not tested on hardware ([docs/error-handling.md](../docs/error-handling.md), with its own open points).
 - SEQ after a restart of the sending node: the first frame shows a gap, counted once as lost frames.
 - Modbus register operation disabled and re-enabled: if the register was written meanwhile, the handler runs once with the newest value. Decide per register if that is wanted (e.g. not for "start").
 - Default setpoint, to be fixed together with the PC application (register map: [docs/communication.md](../docs/communication.md)).

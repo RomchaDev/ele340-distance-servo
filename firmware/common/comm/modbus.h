@@ -27,6 +27,7 @@ typedef struct {
 
 typedef struct {
     uint32_t errors;                // CRC, length and receive errors
+    uint32_t requests;              // valid requests to this slave, all answered
 } ModbusStats;
 
 typedef struct {

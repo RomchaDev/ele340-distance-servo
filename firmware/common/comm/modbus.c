@@ -56,6 +56,7 @@ Result Modbus_Poll(ModbusSlave *m)
         return RESULT(RES_NO_DATA);
     }
     if (req[0] != MODBUS_SLAVE_ADDR) return RESULT(RES_NO_DATA);
+    m->stats.requests++;
 
     uint8_t function = req[1];
     uint16_t address = be16(&req[2]);       // bytes 2, 3 - register address

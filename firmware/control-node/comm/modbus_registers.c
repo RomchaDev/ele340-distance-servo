@@ -20,11 +20,15 @@ static uint8_t validate_controller(uint16_t value)
     return (value <= 2) ? 0 : MODBUS_EX_ILLEGAL_VALUE;                      // 0 linear, 1 linearised, 2 Kalman
 }
 
+// Registers not listed are read-only and start at 0.
 ModbusRegister registers[REG_COUNT] = {
-    [REG_SETPOINT]   = { .address = 0, .writable = true, .validate = validate_setpoint, .value = 500 },   // TODO default setpoint
-    [REG_COMMAND]    = { .address = 1, .writable = true, .validate = validate_command },
-    [REG_CONTROLLER] = { .address = 2, .writable = true, .validate = validate_controller },
-    [REG_DISTANCE]   = { .address = 3 },
-    [REG_DEVIATION]  = { .address = 4 },
-    [REG_STATE]      = { .address = 5 },
+    [REG_SETPOINT]   = { .writable = true, .validate = validate_setpoint, .value = 500 },   // TODO default setpoint
+    [REG_COMMAND]    = { .writable = true, .validate = validate_command },
+    [REG_CONTROLLER] = { .writable = true, .validate = validate_controller },
 };
+
+void Registers_Init(void)
+{
+    for (uint16_t i = 0; i < REG_COUNT; i++)
+        registers[i].address = i;
+}

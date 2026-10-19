@@ -7,7 +7,13 @@
 #include "linmot.h"
 
 static int16_t distanceMm;
+static uint32_t distanceTick;               // HAL_GetTick() of the last valid distance frame
+static bool isStartup = true;               // no valid distance frame yet
+static bool isTimeout = true;               // result of the last check, so each timeout is counted once;
+                                            // true at start-up, so missing data before the first frame is not counted
+static uint16_t distanceTimeouts;
 static Acceleration acceleration;
+static SensorStatus sensorStatus;
 static int16_t setpointMm = 500;            // TODO same default as REG_SETPOINT
 static bool running;
 static uint8_t controllerChoice;
@@ -33,7 +39,8 @@ static void set_running(bool on)
 void HandleDistance(const StreamFrame *frame)          // MSG_DISTANCE
 {
     if (!Decode_Distance(frame, &distanceMm)) return;
-    // TODO: time of last valid frame (communication loss)
+    distanceTick = HAL_GetTick();
+    isStartup = false;
 
     Report_Distance(distanceMm);
     Report_Deviation((int16_t)(distanceMm - setpointMm));
@@ -46,9 +53,7 @@ void HandleAcceleration(const StreamFrame *frame)      // MSG_ACCELERATION
 
 void HandleSensorStatus(const StreamFrame *frame)      // MSG_SENSOR_STATUS
 {
-    uint8_t code;
-    if (!Decode_SensorStatus(frame, &code)) return;
-    // TODO: sensor node fault code → state, LEDs
+    Decode_SensorStatus(frame, &sensorStatus);              // shown by the health check
 }
 
 // ---------------------------------------------------------------- Modbus register operations
@@ -91,6 +96,18 @@ void HandleEstopState(bool pressed)
 
 int16_t App_DistanceMm(void) { return distanceMm; }
 Acceleration App_Acceleration(void) { return acceleration; }
+SensorStatus App_SensorStatus(void) { return sensorStatus; }
+uint16_t App_DistanceTimeouts(void) { return distanceTimeouts; }
+
+// Unsigned subtraction keeps the age correct when the tick wraps (after 49.7 days).
+bool App_IsDistanceTimeout(void)
+{
+    bool timeout = isStartup || (uint32_t)(HAL_GetTick() - distanceTick) > DISTANCE_TIMEOUT_MS;
+    if (timeout && !isTimeout) distanceTimeouts++;
+    isTimeout = timeout;
+    return timeout;
+}
+
 int16_t App_SetpointMm(void) { return setpointMm; }
 bool App_IsRunning(void)     { return running && !estopActive; }
 

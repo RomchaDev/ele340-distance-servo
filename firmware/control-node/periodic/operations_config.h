@@ -16,7 +16,8 @@ enum {
     OP_ID_PID_CONTROLLER,   // controllers: alternatives, only one enabled
     OP_ID_START_STOP_BUTTON,
     OP_ID_ESTOP_STATE,
-    OPERATION_COUNT
+    OP_ID_HEALTH_CHECK,     // last: sees the state after everything else in the pass
+    OPERATION_COUNT         // new operations go above, at the end: the PC finds missed deadlines by OP_ID
 };
 
 extern PeriodicOperation operations[OPERATION_COUNT];

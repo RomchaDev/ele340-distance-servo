@@ -2,10 +2,12 @@
 
 #define DISTANCE_LEN      2u
 #define ACCELERATION_LEN  6u
-#define SENSOR_STATUS_LEN 1u
+#define SENSOR_STATUS_LEN 5u
 
-static void put_i16(uint8_t *p, int16_t v)  { p[0] = (uint8_t)(v & 0xFF); p[1] = (uint8_t)((uint16_t)v >> 8); }
-static int16_t get_i16(const uint8_t *p)    { return (int16_t)(p[0] | (p[1] << 8)); }
+static void put_u16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v & 0xFF); p[1] = (uint8_t)(v >> 8); }
+static uint16_t get_u16(const uint8_t *p)   { return (uint16_t)(p[0] | (p[1] << 8)); }
+static void put_i16(uint8_t *p, int16_t v)  { put_u16(p, (uint16_t)v); }
+static int16_t get_i16(const uint8_t *p)    { return (int16_t)get_u16(p); }
 
 uint8_t Encode_Distance(int16_t mm, uint8_t *payload)
 {
@@ -21,9 +23,11 @@ uint8_t Encode_Acceleration(const Acceleration *a, uint8_t *payload)
     return ACCELERATION_LEN;
 }
 
-uint8_t Encode_SensorStatus(uint8_t code, uint8_t *payload)
+uint8_t Encode_SensorStatus(const SensorStatus *s, uint8_t *payload)
 {
-    payload[0] = code;
+    payload[0] = s->flags;
+    put_u16(&payload[1], s->accelErrors);
+    put_u16(&payload[3], s->rangeEvents);
     return SENSOR_STATUS_LEN;
 }
 
@@ -43,9 +47,11 @@ bool Decode_Acceleration(const StreamFrame *f, Acceleration *out)
     return true;
 }
 
-bool Decode_SensorStatus(const StreamFrame *f, uint8_t *code)
+bool Decode_SensorStatus(const StreamFrame *f, SensorStatus *out)
 {
     if (f->len != SENSOR_STATUS_LEN) return false;
-    *code = f->payload[0];
+    out->flags = f->payload[0];
+    out->accelErrors = get_u16(&f->payload[1]);
+    out->rangeEvents = get_u16(&f->payload[3]);
     return true;
 }

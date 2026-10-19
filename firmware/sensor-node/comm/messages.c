@@ -14,9 +14,9 @@ Result Report_Acceleration(const Acceleration *a)
     return Stream_Send(UART_RS422, MSG_ACCELERATION, p, len);
 }
 
-Result Report_SensorStatus(uint8_t code)
+Result Report_SensorStatus(const SensorStatus *s)
 {
     uint8_t p[STREAM_MAX_PAYLOAD];
-    uint8_t len = Encode_SensorStatus(code, p);
+    uint8_t len = Encode_SensorStatus(s, p);
     return Stream_Send(UART_RS422, MSG_SENSOR_STATUS, p, len);
 }

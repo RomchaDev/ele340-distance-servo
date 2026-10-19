@@ -2,7 +2,7 @@
 
 How the firmware detects errors, what it does about them, and how they reach the PC and the LEDs on the control node.
 
-Status: the convention for returned and counted errors is implemented. The distance timeout, the health check, the diagnostic registers and the LEDs are agreed but not implemented yet.
+Status: implemented in the firmware (control node: `app_handlers.c`, `controllers/pid_controller.c`, `health.c`; sensor node: `sensor_operations.c`). Compiled, not tested on hardware yet.
 
 ## Returned or counted
 
@@ -38,7 +38,7 @@ Not reported, on purpose: LinMot status and errors (the drive gives no feedback)
 
 ## Distance timeout (controller)
 
-`HandleDistance` stores the time of every valid distance frame. On every run the controller checks the age of its distance. If there is no distance yet, or it is older than `DISTANCE_TIMEOUT_MS` (100 ms), it outputs speed 0. The distance-timeout counter is incremented once when the distance becomes stale, not on every run while it stays stale.
+`HandleDistance` stores the time of every valid distance frame. On every run the controller checks the age of its distance. If there is no distance yet, or it is older than `DISTANCE_TIMEOUT_MS` (100 ms), it commands speed 0, which ramps down at `LINMOT_MAX_ACCEL_MM_S2` like any speed change. The servo stays running, so control continues as soon as a new distance arrives. The distance-timeout counter is incremented once when the distance becomes stale, not on every run while it stays stale.
 
 The stop does not wait for the health check: it happens within one controller period (5 ms) after the timeout. At the maximum speed of 200 mm/s, a 1 s delay would mean up to 200 mm of travel on old data.
 

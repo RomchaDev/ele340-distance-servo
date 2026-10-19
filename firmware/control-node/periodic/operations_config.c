@@ -7,15 +7,17 @@
 #include "app_handlers.h"
 #include "stream_messages.h"
 #include "linmot.h"
+#include "health.h"
 
 PeriodicOperation operations[OPERATION_COUNT];
 const int operationCount = OPERATION_COUNT;
 
 void Operations_Init(void)
 {
-    UART_Init(UART_RS422);                  // baud rates etc. in CubeMX; TODO RS-422 baud rate
+    UART_Init(UART_RS422);                  // baud rates etc. in CubeMX
     UART_Init(UART_PC);
     LinMot_Init();
+    Registers_Init();
 
     //                                                   id                period [ms]  ...
     // RS-422: one operation per message type; each also registers its type as accepted
@@ -33,4 +35,6 @@ void Operations_Init(void)
     //                                                                                   port   pin        trigger inverted
     operations[OP_ID_START_STOP_BUTTON] = MakeGpioOperation(OP_ID_START_STOP_BUTTON, 10, GPIOA, GPIO_PIN_0, true,  false, HandleStartStopButton);  // Discovery USER button, pressed = HIGH
     operations[OP_ID_ESTOP_STATE]       = MakeGpioOperation(OP_ID_ESTOP_STATE,       10, GPIOF, GPIO_PIN_4, false, true,  HandleEstopState);       // SW1, pressed = LOW; the stop itself: estop.c
+
+    operations[OP_ID_HEALTH_CHECK] = MakeTaskOperation(OP_ID_HEALTH_CHECK, HEALTH_PERIOD_MS, HandleHealthCheck);
 }

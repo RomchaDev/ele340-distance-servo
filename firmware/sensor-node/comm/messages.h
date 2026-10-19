@@ -9,6 +9,6 @@
 
 Result Report_Distance(int16_t mm);
 Result Report_Acceleration(const Acceleration *a);
-Result Report_SensorStatus(uint8_t code);
+Result Report_SensorStatus(const SensorStatus *s);
 
 #endif

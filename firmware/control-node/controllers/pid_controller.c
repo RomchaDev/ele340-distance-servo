@@ -12,7 +12,8 @@ static float lastDistance;
 // The newest distance comes from the stream operations, which run every 1 ms
 void HandlePidController(void)
 {
-    if (!App_IsRunning()) {
+    bool timeout = App_IsDistanceTimeout(); // stale distance: stop until a new one arrives
+    if (!App_IsRunning() || timeout) {
         integral = 0.0f;
         App_SetSpeedCommand(0.0f);
         return;

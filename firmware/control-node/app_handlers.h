@@ -20,9 +20,14 @@ void HandleController(uint16_t value);
 void HandleStartStopButton(bool pressed);
 void HandleEstopState(bool pressed);
 
-// Application state used by the controller
+#define DISTANCE_TIMEOUT_MS 100u            // older distance must not drive the motor
+
+// Application state used by the controller and the health check
 int16_t App_DistanceMm(void);
+bool App_IsDistanceTimeout(void);           // true before the first frame or after the timeout
+uint16_t App_DistanceTimeouts(void);        // times the distance became older than DISTANCE_TIMEOUT_MS
 Acceleration App_Acceleration(void);
+SensorStatus App_SensorStatus(void);        // last status received from the sensor node
 int16_t App_SetpointMm(void);
 bool App_IsRunning(void);
 void App_SetSpeedCommand(float speed);

@@ -10,7 +10,7 @@ const int operationCount = OPERATION_COUNT;
 
 void Operations_Init(void)
 {
-    UART_Init(UART_RS422);                  // baud rate etc. in CubeMX; TODO RS-422 baud rate
+    UART_Init(UART_RS422);                  // baud rate etc. in CubeMX
     bool distanceOk = DistanceSensor_Init();
     bool accelOk = Accelerometer_Init();
     Sensor_SetStatusFlag(SENSOR_STATUS_INIT_ERROR, !(distanceOk && accelOk));
