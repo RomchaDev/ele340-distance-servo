@@ -1,6 +1,8 @@
 // Operations of the control node: the only place that lists what runs periodically.
 
 #include "operations_config.h"
+
+#ifndef COMM_TEST                           // real operations; the test ones are in operations_config_test.c
 #include "operation_constructors.h"
 #include "pid_controller.h"
 #include "modbus_registers.h"
@@ -38,3 +40,5 @@ void Operations_Init(void)
 
     operations[OP_ID_HEALTH_CHECK] = MakeTaskOperation(OP_ID_HEALTH_CHECK, HEALTH_PERIOD_MS, HandleHealthCheck);
 }
+
+#endif

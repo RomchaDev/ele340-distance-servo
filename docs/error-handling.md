@@ -31,7 +31,7 @@ A single error is an event, not a fault. Whether something is a fault (shown on 
 | Sensor node init failed (filter clock, ADC, accelerometer) | sensor node | status bit, set until reset | register 6 bit 2 |
 | Message could not be queued, sensor node | sensor node | returned (`RES_ERR_SEND`) | – (frame missing, shows as lost frames) |
 | Processor called with wrong operation type | processors | returned (`RES_ERR_KIND`) | register 13 |
-| Operation not run before its next period | scheduler (SysTick) | `missedCount` per operation | registers 14 + `OP_ID` |
+| Operation not run before its next period | scheduler (SysTick) | `missedCount` per operation | registers 16 + `OP_ID` |
 | E-stop pressed | EXTI interrupt | LinMot stopped at once, servo set to stopped | register 5 |
 
 Not reported, on purpose: LinMot status and errors (the drive gives no feedback), failed sends to the sensor node (the control node sends nothing to it), failed sends to the PC (the PC waits for each reply, so the transmit queue is empty when we reply), unknown message types, `Stream_Accept` failure at startup, HAL start failures (CubeMX setup errors, visible at the first test).
@@ -53,7 +53,7 @@ A periodic operation every 100 ms, last in `operations[]`, so it sees the state 
 
 ## Diagnostic registers
 
-The part of the register map that reports errors; the complete map is in [communication.md](communication.md). All are read-only and lie in one block, so the PC reads them with one function 03 request; nothing is packed. Counters are 16 bit and wrap; the PC computes differences modulo 65536.
+The part of the register map that reports errors; the test registers 14 and 15 are left out; the complete map is in [communication.md](communication.md). All are read-only and lie in one block, so the PC reads them with one function 03 request; nothing is packed. Counters are 16 bit and wrap; the PC computes differences modulo 65536.
 
 | Address | Register | Source |
 |---|---|---|
@@ -66,7 +66,7 @@ The part of the register map that reports errors; the complete map is in [commun
 | 11 | distance out-of-range events | counted on the sensor node, sent to the control node |
 | 12 | distance timeouts | controller: times the distance became older than 100 ms |
 | 13 | software faults | sum of `errorCount` over the control node's operations; should stay 0 |
-| 14 + `OP_ID` | missed deadlines, one per control-node operation | `missedCount` |
+| 16 + `OP_ID` | missed deadlines, one per control-node operation | `missedCount` |
 
 ## Sensor state (register 6)
 

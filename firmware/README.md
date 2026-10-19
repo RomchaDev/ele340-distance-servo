@@ -9,18 +9,18 @@ Status: design sketch. The files compile without warnings (`arm-none-eabi-gcc -s
 ```
 firmware/
 ├── common/
-│   ├── core/          glue to the CubeMX project (Core_Start, Core_Run, Core_Tick), Result type
+│   ├── core/          glue to the CubeMX project (Core_Start, Core_Run, Core_Tick), Result type, build switches (COMM_TEST)
 │   ├── periodic/      periodic-operation framework (types, scheduler) and the common operation types:
 │   │                  GPIO, UART stream, Modbus core, Modbus register, task
 │   └── comm/          communication, independent of operations: UART driver, stream protocol,
 │                      stream messages (payload layouts shared by both nodes), Modbus protocol, CRC
 ├── sensor-node/
-│   ├── periodic/      node_operation_data.h, sensor operations, operations_config (the node's operation list)
+│   ├── periodic/      node_operation_data.h, sensor operations, operations_config (the node's operation list), operations_config_test
 │   ├── comm/          uart_config (the node's UARTs), messages (what the node reports)
 │   ├── distance_sensor  Sharp sensor via ELE340_GRSN: filter clock, ADC with DMA, distance in mm
 │   └── accelerometer  LSM303DLHC over I2C
 └── control-node/
-    ├── periodic/      node_operation_data.h, operations_config
+    ├── periodic/      node_operation_data.h, operations_config, operations_config_test
     ├── controllers/   one handler per controller (pid_controller), run by task operations
     ├── comm/          uart_config, messages, modbus_registers (register map for the PC)
     ├── app_handlers   handlers of the control node
@@ -52,14 +52,17 @@ CubeMX settings the code relies on (pins from the course's signal budget for the
 
 | Node | Peripheral | Pin | Setting |
 |---|---|---|---|
-| both | USART3 (RS-422) | PD8 TX, PD9 RX | asynchronous, RX DMA **circular**, interrupt on |
+| both | USART3 (RS-422) | PD8 TX, PD9 RX | asynchronous, 115200 baud, 8N1, RX DMA **circular**, interrupt on |
 | both | clock | – | HCLK 72 MHz, APB1 36 MHz; HSE = bypass (8 MHz from the ST-LINK, UM1570 p. 19) |
-| control | USART2 (PC) | PA2 TX, PA3 RX | asynchronous, RX DMA circular, interrupt on |
+| control | USART2 (PC) | PA2 TX, PA3 RX | asynchronous, 115200 baud, 8N1, RX DMA circular, interrupt on |
 | control | GPIO | PA0 | input (USER button) |
 | control | GPIO_EXTI4 | PF4 | falling edge, no pull, EXTI line 4 interrupt, priority 0 (e-stop) |
 | control | TIM3 CH1 | PB4 | output compare, toggle on match, pulse 0, auto-reload preload on (LinMot pulses) |
 | control | GPIO | PB5 | output (LinMot direction) |
 | control | GPIO | PE8, PE15 | output push-pull, no pull, low speed, initially low (status LEDs LD4, LD6) |
+| both | GPIO | PE9 | output (LD3; communication test only) |
+| control | GPIO | PE10 | output (LD5; communication test only) |
+| sensor | GPIO | PA0 | input (USER button; communication test only) |
 | sensor | TIM4 CH1 | PD12 | PWM generation; TRGO = update event (MAX7407 clock, ADC trigger) |
 | sensor | ADC3 IN1 | PB1 | 12 bit, 181.5 cycles, external trigger TIM4 TRGO rising, DMA2 ch5 circular half word, DMA continuous requests on |
 | sensor | I2C1 | PB6 SCL, PB7 SDA | standard (accelerometer) |
@@ -92,6 +95,7 @@ Rules:
 - **Errors: returned or counted.** A processor returns an error only when its own job failed; the scheduler passes it to `HandleErr`. Errors in received data are counted per link, never returned. Details, diagnostic registers and LEDs: [docs/error-handling.md](../docs/error-handling.md).
 - **Enable/disable at runtime:** `SetOperationEnabled(id, on)`. All operations are created at startup (no `malloc`), so IDs stay valid. The operation's state is kept while disabled.
 - **Non-periodic runs:** `RunOperationNow(id)` runs an operation immediately without changing its schedule, e.g. to take the newest frame of a stream operation that runs less often than its user. Not used at the moment: the control node's stream operations run every 1 ms, before the controller.
+- **Communication test:** `#define COMM_TEST` in `common/core/build_config.h` replaces each node's operation list with the one in `operations_config_test.c`. Procedure: [docs/communication.md](../docs/communication.md).
 
 ## RS-422 stream (sensor node → control node)
 

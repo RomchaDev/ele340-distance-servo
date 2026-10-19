@@ -26,6 +26,7 @@ The two links of the distance servo, their frame formats, rates and line load, a
 | `MSG_DISTANCE` (0x01) | distance [mm], int16 | 2 | 20 ms |
 | `MSG_SENSOR_STATUS` (0x02) | status byte (bits, see error-handling.md, register 6); accelerometer errors, uint16; distance out-of-range events, uint16 | 5 | 50 ms |
 | `MSG_ACCELERATION` (0x03) | x, y, z [mg], int16 each | 6 | 5 ms |
+| `MSG_TEST_BUTTON` (0x10) | none; only in the communication test, both directions | 0 | on each USER button press |
 
 - Distance and acceleration are separate messages because they change at different rates: the GP2Y0A02YK0F updates only every 38.3 ms ± 9.6 ms (datasheet, Fig. 1, p. 4); the accelerometer runs at 200 Hz.
 - Status is sent periodically, not as a one-off event, so a lost frame is replaced by the next one.
@@ -44,7 +45,7 @@ The two links of the distance servo, their frame formats, rates and line load, a
 
 ## PC link (control node ↔ PC)
 
-Modbus RTU, the control node is slave 1. A request is complete when the line goes silent: the HAL reports an idle line after 1 silent character (the Modbus specification says 3.5), which works because the PC sends each request in one go and waits for the reply.
+Modbus RTU at 115200 baud, 8N1; the control node is slave 1. A request is complete when the line goes silent: the HAL reports an idle line after 1 silent character (the Modbus specification says 3.5), which works because the PC sends each request in one go and waits for the reply.
 
 | Function | Request | Reply |
 |---|---|---|
@@ -77,7 +78,9 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 11 | distance out-of-range events | read | counter |
 | 12 | distance timeouts | read | counter |
 | 13 | software faults | read | counter |
-| 14 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
+| 14 | test command | read/write | for tests, every value accepted; meaning set by the test configuration |
+| 15 | test value | read | for tests, e.g. USER button press duration [ms] |
+| 16 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
 
 New operations are added at the end of the `OP_ID` enum, so the missed-deadline addresses of the existing ones do not move.
 
@@ -93,3 +96,25 @@ New operations are added at the end of the `OP_ID` enum, so the missed-deadline 
 | PID controller | 5 ms |
 | USER button, e-stop state | 10 ms |
 | Health check (registers 6 onwards, LEDs) | 100 ms |
+
+## Communication test
+
+Two steps, before the control loop depends on the links. The PC side is `pc-app/comm_test.py` (`pip install -r pc-app/requirements.txt`).
+
+**1. Real firmware.** Both nodes connected, PC on the control node's USB (FT232R).
+
+- `python comm_test.py` (set `PORT` in the script first): with the real firmware it only polls register 15 (always 0), which is enough to keep the PC link alive.
+- Expected: LD6 (green) on, or blinking with the sensor out of range; LD4 (blue) on while the script runs. The script does not show the counters; lost frames and receive errors (registers 7, 8) need a register read with another Modbus tool for now.
+
+**2. Test firmware.** Uncomment `#define COMM_TEST` in `firmware/common/core/build_config.h`, build and flash both nodes. Each node then runs only its test operations (`operations_config_test.c`).
+
+| Action | Expected |
+|---|---|
+| Press the control node's USER button | sensor node's LD3 (red) toggles: control → sensor works |
+| Press the sensor node's USER button | control node's LD3 (red) toggles: sensor → control works |
+| `python comm_test.py`, type `k` + Enter | control node's LD5 (orange) toggles: PC write (function 06) works |
+| Hold and release the control node's USER button | the script prints the press duration (10 ms resolution), then sends `r`: PC read (function 03) and the reset work |
+
+The PC writes letters to register 14: `k` (0x6B) toggles LD5, `r` (0x72) clears register 15. The control node writes the press duration in ms to register 15 when the button is released. Registers 14 and 15 stay in the real firmware, unused, for later tests.
+
+CubeMX for the test, in addition to the table in the firmware README: PE9 output on both nodes (LD3), PE10 output on the control node (LD5), PA0 input on the sensor node (USER button).

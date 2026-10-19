@@ -1,6 +1,8 @@
 // Operations of the sensor node: the only place that lists what runs periodically.
 
 #include "operations_config.h"
+
+#ifndef COMM_TEST                           // real operations; the test ones are in operations_config_test.c
 #include "sensor_operations.h"
 #include "distance_sensor.h"
 #include "accelerometer.h"
@@ -22,3 +24,5 @@ void Operations_Init(void)
     operations[OP_ID_ACCELERATION]  = MakeAccelerationOperation(OP_ID_ACCELERATION,   5);
     operations[OP_ID_SENSOR_STATUS] = MakeSensorStatusOperation(OP_ID_SENSOR_STATUS, 50);
 }
+
+#endif

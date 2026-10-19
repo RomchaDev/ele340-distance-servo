@@ -22,9 +22,10 @@ static uint8_t validate_controller(uint16_t value)
 
 // Registers not listed are read-only and start at 0.
 ModbusRegister registers[REG_COUNT] = {
-    [REG_SETPOINT]   = { .writable = true, .validate = validate_setpoint, .value = 500 },   // TODO default setpoint
-    [REG_COMMAND]    = { .writable = true, .validate = validate_command },
-    [REG_CONTROLLER] = { .writable = true, .validate = validate_controller },
+    [REG_SETPOINT]     = { .writable = true, .validate = validate_setpoint, .value = 500 },   // TODO default setpoint
+    [REG_COMMAND]      = { .writable = true, .validate = validate_command },
+    [REG_CONTROLLER]   = { .writable = true, .validate = validate_controller },
+    [REG_TEST_COMMAND] = { .writable = true },                                            // every value accepted
 };
 
 void Registers_Init(void)

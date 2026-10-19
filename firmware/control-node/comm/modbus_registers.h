@@ -22,7 +22,9 @@ enum {                      // index = address
     REG_RANGE_EVENTS,       // 11 counter:    times the distance went out of range (sensor node)
     REG_DISTANCE_TIMEOUTS,  // 12 counter:    times the distance became older than DISTANCE_TIMEOUT_MS
     REG_SOFTWARE_FAULTS,    // 13 counter:    errors returned by the control node's operations; should stay 0
-    REG_MISSED_DEADLINES,   // 14 + OP_ID counter: missed deadlines of each operation
+    REG_TEST_COMMAND,       // 14 read/write: for tests; the test configuration decides what a value means
+    REG_TEST_VALUE,         // 15 read only:  for tests, e.g. the USER button press duration [ms]
+    REG_MISSED_DEADLINES,   // 16 + OP_ID counter: missed deadlines of each operation
     REG_COUNT = REG_MISSED_DEADLINES + OPERATION_COUNT
 };
 

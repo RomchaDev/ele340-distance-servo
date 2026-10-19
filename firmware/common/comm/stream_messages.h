@@ -11,6 +11,7 @@
 #define MSG_DISTANCE       0x01u    // distance [mm], int16 (2 bytes)
 #define MSG_SENSOR_STATUS  0x02u    // SensorStatus: flags (1 byte), two uint16 counters (5 bytes)
 #define MSG_ACCELERATION   0x03u    // acceleration x, y, z [mg], each int16 (6 bytes)
+#define MSG_TEST_BUTTON    0x10u    // communication test: the sender's USER button was pressed (no payload)
 
 // SensorStatus.flags; 0 = OK
 #define SENSOR_STATUS_DISTANCE_RANGE        0x01u  // distance outside 20-150 cm (value clamped) or sensor disconnected
