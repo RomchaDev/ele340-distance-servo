@@ -8,9 +8,9 @@
 typedef enum {
     UART_PC,        // M2 <-> PC, through the FT232R (UM232R) on the shield
     UART_RS422,     // M1 <-> M2, through the ADM3488 on ELE340_GRSN
-    UART_MODULE_COUNT
-} UartModule;
+    UART_KEY_COUNT
+} UartKey;
 
-extern UART_HandleTypeDef *const uartHandles[UART_MODULE_COUNT];
+extern UART_HandleTypeDef *const uartHandles[UART_KEY_COUNT];
 
 #endif

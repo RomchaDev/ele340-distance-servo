@@ -26,14 +26,20 @@ typedef struct {
 } ModbusRegister;
 
 typedef struct {
-    UartModule module;
+    uint32_t errors;                // CRC, length and receive errors
+} ModbusStats;
+
+typedef struct {
+    UartKey uartKey;
     ModbusRegister *registers;
     uint16_t count;
     uint8_t buf[MODBUS_MAX_ADU];    // request being assembled
     uint16_t len;                   // bytes received; > MODBUS_MAX_ADU = request too long
+    ModbusStats stats;
 } ModbusSlave;
 
 // Handles a request if a complete one has arrived: read or write the registers, send the reply.
+// RES_OK: a request was answered, else RES_NO_DATA. Link errors are counted in `stats`, never returned.
 Result Modbus_Poll(ModbusSlave *s);
 
 // Sets a value from the application; the PC sees it on its next read. writeCount is unchanged.

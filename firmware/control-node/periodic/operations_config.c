@@ -30,7 +30,7 @@ void Operations_Init(void)
 
     operations[OP_ID_PID_CONTROLLER] = MakeTaskOperation      (OP_ID_PID_CONTROLLER, PID_PERIOD_MS, HandlePidController);
 
-    //                                                                                port   pin trigger inverted
-    operations[OP_ID_START_STOP_BUTTON] = MakeGpioOperation(OP_ID_START_STOP_BUTTON, 10, GPIOA, 0, true,  false, HandleStartStopButton);  // Discovery USER button, pressed = HIGH
-    operations[OP_ID_ESTOP_STATE]       = MakeGpioOperation(OP_ID_ESTOP_STATE,       10, GPIOF, 4, false, true,  HandleEstopState);       // SW1, pressed = LOW; the stop itself: estop.c
+    //                                                                                   port   pin        trigger inverted
+    operations[OP_ID_START_STOP_BUTTON] = MakeGpioOperation(OP_ID_START_STOP_BUTTON, 10, GPIOA, GPIO_PIN_0, true,  false, HandleStartStopButton);  // Discovery USER button, pressed = HIGH
+    operations[OP_ID_ESTOP_STATE]       = MakeGpioOperation(OP_ID_ESTOP_STATE,       10, GPIOF, GPIO_PIN_4, false, true,  HandleEstopState);       // SW1, pressed = LOW; the stop itself: estop.c
 }

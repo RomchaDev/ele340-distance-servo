@@ -5,7 +5,7 @@ Result ProcessGpioOperation(PeriodicOperation *op)
     if (op->processor != ProcessGpioOperation) return RESULT(RES_ERR_KIND);
     GpioOperationData *g = &op->data.gpio;
 
-    bool value = ((g->port->IDR >> g->pin) & 1u) != 0;
+    bool value = HAL_GPIO_ReadPin(g->port, g->pin) == GPIO_PIN_SET;
     value ^= g->isInverted;
 
     if (g->handler && (!g->isTrigger || value != g->lastValue))
@@ -14,16 +14,15 @@ Result ProcessGpioOperation(PeriodicOperation *op)
     return RESULT(RES_OK);
 }
 
-// Link errors are counted in Stream_Stats(), not returned: they belong to the link, not one consumer.
 Result ProcessUartStreamOperation(PeriodicOperation *op)
 {
     if (op->processor != ProcessUartStreamOperation) return RESULT(RES_ERR_KIND);
     UartStreamOperationData *s = &op->data.uartStream;
 
     StreamFrame f;
-    if (!Stream_Take(s->module, s->type, &f)) return RESULT(RES_NO_DATA);
-    if (s->handler) s->handler(&f);
-    return RESULT(RES_OK);
+    Result r = Stream_Receive(s->uartKey, s->type, &f);
+    if (r.code == RES_OK && s->handler) s->handler(&f);
+    return r;
 }
 
 Result ProcessModbusCoreOperation(PeriodicOperation *op)

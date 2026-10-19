@@ -13,10 +13,10 @@ typedef struct {
     volatile uint16_t txTail;               // first byte not sent yet (TX-complete callback)
     volatile uint16_t txChunkLen;           // chunk being sent; 0 = nothing being sent
     volatile bool idle;
-    volatile bool overrun;
+    volatile bool rxError;
 } Uart;
 
-static Uart uarts[UART_MODULE_COUNT];       // one per UART of the node (uart_config.h)
+static Uart uarts[UART_KEY_COUNT];          // one per UART of the node (uart_config.h)
 
 static void start_rx(Uart *u)
 {
@@ -24,15 +24,15 @@ static void start_rx(Uart *u)
     HAL_UARTEx_ReceiveToIdle_DMA(u->huart, u->rx, RX_SIZE);   // runs until stopped (circular DMA)
 }
 
-void UART_Init(UartModule m)
+void UART_Init(UartKey key)
 {
-    uarts[m].huart = uartHandles[m];
-    start_rx(&uarts[m]);
+    uarts[key].huart = uartHandles[key];
+    start_rx(&uarts[key]);
 }
 
-bool UART_ReadByte(UartModule m, uint8_t *b)
+bool UART_ReadByte(UartKey key, uint8_t *b)
 {
-    Uart *u = &uarts[m];
+    Uart *u = &uarts[key];
     uint16_t head = RX_SIZE - __HAL_DMA_GET_COUNTER(u->huart->hdmarx);   // where the DMA writes next
     if (head == RX_SIZE) head = 0;
     if (u->rxTail == head) return false;    // nothing to read
@@ -46,17 +46,17 @@ bool UART_ReadByte(UartModule m, uint8_t *b)
 static void start_tx(Uart *u)
 {
     uint16_t head = u->txHead, tail = u->txTail;
-    if (head == tail) return;                               // queue empty
+    if (head == tail) return;   // queue empty
     u->txChunkLen = (head > tail) ? (uint16_t)(head - tail) : (uint16_t)(TX_SIZE - tail);
     if (HAL_UART_Transmit_IT(u->huart, &u->tx[tail], u->txChunkLen) != HAL_OK)
-        u->txChunkLen = 0;                                  // not started; retried on the next send
+        u->txChunkLen = 0;  // not started; retried on the next send
 }
 
 // Queues the message and returns immediately; the bytes go out in the background.
 // The message is queued completely or not at all.
-bool UART_Send(UartModule m, const uint8_t *data, uint16_t len)
+bool UART_Send(UartKey key, const uint8_t *data, uint16_t len)
 {
-    Uart *u = &uarts[m];
+    Uart *u = &uarts[key];
     uint16_t head = u->txHead;
     uint16_t used = (head - u->txTail + TX_SIZE) % TX_SIZE;
     if (len > TX_SIZE - 1u - used) return false;           // not enough room
@@ -72,17 +72,17 @@ bool UART_Send(UartModule m, const uint8_t *data, uint16_t len)
     return true;
 }
 
-bool UART_TakeIdle(UartModule m)
+bool UART_TakeIdle(UartKey key)
 {
-    if (!uarts[m].idle) return false;
-    uarts[m].idle = false;
+    if (!uarts[key].idle) return false;
+    uarts[key].idle = false;
     return true;
 }
 
-bool UART_TakeOverrun(UartModule m)
+bool UART_TakeRxError(UartKey key)
 {
-    if (!uarts[m].overrun) return false;
-    uarts[m].overrun = false;
+    if (!uarts[key].rxError) return false;
+    uarts[key].rxError = false;
     return true;
 }
 
@@ -90,7 +90,7 @@ bool UART_TakeOverrun(UartModule m)
 
 static Uart *find(UART_HandleTypeDef *huart)
 {
-    for (int i = 0; i < UART_MODULE_COUNT; i++)
+    for (int i = 0; i < UART_KEY_COUNT; i++)
         if (uarts[i].huart == huart) return &uarts[i];
     return NULL;
 }
@@ -114,11 +114,12 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
     start_tx(u);
 }
 
-// Overrun, noise or framing error. The HAL stops the reception, so it is restarted here.
+// Receive error: parity, noise, framing, overrun or DMA.
+// The HAL stops the reception, so it is restarted here.
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
     Uart *u = find(huart);
     if (u == NULL) return;
-    u->overrun = true;
+    u->rxError = true;
     start_rx(u);
 }

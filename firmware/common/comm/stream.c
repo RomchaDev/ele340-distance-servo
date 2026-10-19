@@ -18,7 +18,7 @@ typedef struct {
     StreamStats stats;
 } StreamChannel;
 
-static StreamChannel channels[UART_MODULE_COUNT];
+static StreamChannel channels[UART_KEY_COUNT];
 
 static TypeSlot *find_slot(StreamChannel *c, uint8_t type)
 {
@@ -27,18 +27,18 @@ static TypeSlot *find_slot(StreamChannel *c, uint8_t type)
     return NULL;
 }
 
-bool Stream_Accept(UartModule m, uint8_t type)
+bool Stream_Accept(UartKey key, uint8_t type)
 {
-    StreamChannel *c = &channels[m];
+    StreamChannel *c = &channels[key];
     if (find_slot(c, type) != NULL) return true;
     if (c->slotCount >= STREAM_MAX_TYPES) return false;
     c->slots[c->slotCount++].type = type;
     return true;
 }
 
-const StreamStats *Stream_Stats(UartModule m)
+const StreamStats *Stream_Stats(UartKey key)
 {
-    return &channels[m].stats;
+    return &channels[key].stats;
 }
 
 // ---- Frame assembly: [START | TYPE | SEQ | LEN | PAYLOAD | CRC] --------------
@@ -63,18 +63,21 @@ static void frame_complete(StreamChannel *c)
     slot->fresh = true;                     // overwrites an older frame not taken yet
 }
 
-// Drains the UART's receive buffer. Later calls in the same pass find no new bytes.
-static void receive(UartModule m)
-{
-    StreamChannel *c = &channels[m];
+// ---------------------------------------------------------------- receiving
 
-    if (UART_TakeOverrun(m)) {              // receive error: current frame is broken
+// Assembles all bytes waiting on the UART into frames, so the newest frame is taken. Each frame
+// goes to the slot of its type; later calls in the same pass find no new bytes.
+Result Stream_Receive(UartKey key, uint8_t type, StreamFrame *out)
+{
+    StreamChannel *c = &channels[key];
+
+    if (UART_TakeRxError(key)) {            // receive error: current frame is broken
         c->frameLen = 0;
         c->stats.errors++;
     }
 
     uint8_t b;
-    while (UART_ReadByte(m, &b)) {
+    while (UART_ReadByte(key, &b)) {
         if (c->frameLen == 0 && b != STREAM_START) continue;   // searching for the start
         c->frame[c->frameLen++] = b;
 
@@ -89,14 +92,20 @@ static void receive(UartModule m)
             c->frameLen = 0;
         }
     }
+
+    TypeSlot *slot = find_slot(c, type);
+    if (slot == NULL || !slot->fresh) return RESULT(RES_NO_DATA);
+    slot->fresh = false;
+    *out = slot->latest;
+    return RESULT(RES_OK);
 }
 
 // ---------------------------------------------------------------- sending
 
-bool Stream_Send(UartModule m, uint8_t type, const uint8_t *payload, uint8_t len)
+Result Stream_Send(UartKey key, uint8_t type, const uint8_t *payload, uint8_t len)
 {
-    StreamChannel *c = &channels[m];
-    if (len > STREAM_MAX_PAYLOAD) return false;
+    StreamChannel *c = &channels[key];
+    if (len > STREAM_MAX_PAYLOAD) return RESULT(RES_ERR_SEND);
 
     uint8_t frame[STREAM_MAX_FRAME];
     uint8_t n = 0;
@@ -109,20 +118,7 @@ bool Stream_Send(UartModule m, uint8_t type, const uint8_t *payload, uint8_t len
     frame[n++] = (uint8_t)(crc & 0xFF);     // CRC low byte first
     frame[n++] = (uint8_t)(crc >> 8);
 
-    if (!UART_Send(m, frame, n)) { c->stats.sendFailed++; return false; }
+    if (!UART_Send(key, frame, n)) return RESULT(RES_ERR_SEND);
     c->txSeq++;                             // only frames actually queued get a number
-    return true;
-}
-
-// ---------------------------------------------------------------- taking frames
-
-// Drains the receive buffer first, so the newest frame is taken.
-bool Stream_Take(UartModule m, uint8_t type, StreamFrame *out)
-{
-    receive(m);
-    TypeSlot *slot = find_slot(&channels[m], type);
-    if (slot == NULL || !slot->fresh) return false;
-    slot->fresh = false;
-    *out = slot->latest;
-    return true;
+    return RESULT(RES_OK);
 }

@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "result.h"
 #include "uart_driver.h"
 
 #define STREAM_START        0xAAu
@@ -24,12 +25,12 @@ typedef struct {
     uint32_t errors;                // CRC, framing and receive errors
     uint32_t unknownType;           // valid frames of a type nobody takes
     uint32_t lost;                  // frames missing according to SEQ
-    uint32_t sendFailed;            // Stream_Send: transmit queue full
 } StreamStats;
 
-bool Stream_Accept(UartModule m, uint8_t type);     // creates the slot for a type; false if all slots are used
-bool Stream_Take(UartModule m, uint8_t type, StreamFrame *out);   // newest frame of the type, if not taken yet
-bool Stream_Send(UartModule m, uint8_t type, const uint8_t *payload, uint8_t len);   // false if not queued
-const StreamStats *Stream_Stats(UartModule m);
+// Link errors are counted in Stream_Stats(), never returned: they belong to the link, not to one caller.
+bool Stream_Accept(UartKey key, uint8_t type);      // creates the slot for a type; false if all slots are used
+Result Stream_Receive(UartKey key, uint8_t type, StreamFrame *out); // RES_OK: newest frame of the type, if not taken yet
+Result Stream_Send(UartKey key, uint8_t type, const uint8_t *payload, uint8_t len);  // RES_ERR_SEND if not queued
+const StreamStats *Stream_Stats(UartKey key);
 
 #endif

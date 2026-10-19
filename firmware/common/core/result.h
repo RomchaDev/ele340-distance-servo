@@ -10,9 +10,6 @@ typedef enum {
     RES_NO_DATA,        // nothing new; not an error
     RES_DISABLED,       // operation is disabled; not an error
     RES_ERR_KIND,       // processor called with an operation of another type (or invalid ID)
-    RES_ERR_CRC,
-    RES_ERR_FRAME,      // malformed frame (bad length, too long)
-    RES_ERR_OVERRUN,    // receive error in the driver
     RES_ERR_SEND,       // message could not be queued for sending
     RES_ERR_HW
 } ResultCode;

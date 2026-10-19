@@ -1,20 +1,20 @@
 #include "messages.h"
 
-bool Report_Distance(int16_t mm)
+Result Report_Distance(int16_t mm)
 {
     uint8_t p[STREAM_MAX_PAYLOAD];
     uint8_t len = Encode_Distance(mm, p);
     return Stream_Send(UART_RS422, MSG_DISTANCE, p, len);
 }
 
-bool Report_Acceleration(const Acceleration *a)
+Result Report_Acceleration(const Acceleration *a)
 {
     uint8_t p[STREAM_MAX_PAYLOAD];
     uint8_t len = Encode_Acceleration(a, p);
     return Stream_Send(UART_RS422, MSG_ACCELERATION, p, len);
 }
 
-bool Report_SensorStatus(uint8_t code)
+Result Report_SensorStatus(uint8_t code)
 {
     uint8_t p[STREAM_MAX_PAYLOAD];
     uint8_t len = Encode_SensorStatus(code, p);

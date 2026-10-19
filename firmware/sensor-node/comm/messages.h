@@ -1,14 +1,14 @@
 // What the sensor node reports to the control node, over the RS-422 stream.
-// Each function returns false if the frame could not be queued.
+// Each function returns RES_ERR_SEND if the frame could not be queued.
 
 #ifndef MESSAGES_H
 #define MESSAGES_H
 
-#include <stdbool.h>
+#include "result.h"
 #include "stream_messages.h"
 
-bool Report_Distance(int16_t mm);
-bool Report_Acceleration(const Acceleration *a);
-bool Report_SensorStatus(uint8_t code);
+Result Report_Distance(int16_t mm);
+Result Report_Acceleration(const Acceleration *a);
+Result Report_SensorStatus(uint8_t code);
 
 #endif

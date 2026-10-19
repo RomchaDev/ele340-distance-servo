@@ -38,7 +38,7 @@ Result ProcessDistanceOperation(PeriodicOperation *op)
     DistanceOperationData *d = &op->data.node.distance;
 
     Sensor_SetStatusFlag(SENSOR_STATUS_DISTANCE_RANGE, !DistanceSensor_ReadMm(&d->distanceMm));
-    return Report_Distance(d->distanceMm) ? RESULT(RES_OK) : RESULT(RES_ERR_SEND);
+    return Report_Distance(d->distanceMm);
 }
 
 Result ProcessAccelerationOperation(PeriodicOperation *op)
@@ -48,11 +48,11 @@ Result ProcessAccelerationOperation(PeriodicOperation *op)
     bool ok = Accelerometer_Read(&a);
     Sensor_SetStatusFlag(SENSOR_STATUS_ACCEL_ERROR, !ok);
     if (!ok) return RESULT(RES_ERR_HW);
-    return Report_Acceleration(&a) ? RESULT(RES_OK) : RESULT(RES_ERR_SEND);
+    return Report_Acceleration(&a);
 }
 
 Result ProcessSensorStatusOperation(PeriodicOperation *op)
 {
     if (op->processor != ProcessSensorStatusOperation) return RESULT(RES_ERR_KIND);
-    return Report_SensorStatus(statusCode) ? RESULT(RES_OK) : RESULT(RES_ERR_SEND);
+    return Report_SensorStatus(statusCode);
 }

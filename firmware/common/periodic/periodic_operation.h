@@ -19,7 +19,7 @@ typedef void (*GpioOperationHandler)(bool value);
 
 typedef struct {
     GPIO_TypeDef *port;
-    uint16_t pin;               // pin number 0..15
+    uint16_t pin;               // HAL pin mask, e.g. GPIO_PIN_4
     bool isTrigger;             // true: call the handler only when the value changes
     bool isInverted;
     bool lastValue;             // internal state
@@ -31,7 +31,7 @@ typedef struct {
 typedef void (*UartStreamOperationHandler)(const StreamFrame *frame);
 
 typedef struct {
-    UartModule module;
+    UartKey uartKey;
     uint8_t type;                   // message type this operation takes
     UartStreamOperationHandler handler;          // optional (NULL allowed)
 } UartStreamOperationData;

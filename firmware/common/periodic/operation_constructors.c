@@ -12,22 +12,22 @@ PeriodicOperation MakeGpioOperation(int id, uint32_t periodMs,
     };
 }
 
-PeriodicOperation MakeUartStreamOperation(int id, uint32_t periodMs, UartModule module, uint8_t type,
+PeriodicOperation MakeUartStreamOperation(int id, uint32_t periodMs, UartKey uartKey, uint8_t type,
                                           UartStreamOperationHandler handler)
 {
-    Stream_Accept(module, type);
+    Stream_Accept(uartKey, type);
     return (PeriodicOperation){
         .id = id, .enabled = true, .period = periodMs, .processor = ProcessUartStreamOperation,
-        .data.uartStream = { .module = module, .type = type, .handler = handler },
+        .data.uartStream = { .uartKey = uartKey, .type = type, .handler = handler },
     };
 }
 
-PeriodicOperation MakeModbusCoreOperation(int id, uint32_t periodMs, UartModule module,
+PeriodicOperation MakeModbusCoreOperation(int id, uint32_t periodMs, UartKey uartKey,
                                           ModbusRegister *registers, uint16_t count)
 {
     return (PeriodicOperation){
         .id = id, .enabled = true, .period = periodMs, .processor = ProcessModbusCoreOperation,
-        .data.modbusCore.slave = { .module = module, .registers = registers, .count = count },
+        .data.modbusCore.slave = { .uartKey = uartKey, .registers = registers, .count = count },
     };
 }
 

@@ -19,12 +19,12 @@ static ModbusRegister *find(ModbusSlave *m, uint16_t address)
     return NULL;
 }
 
-static void send(UartModule module, uint8_t *frame, uint16_t n)
+static void send(UartKey uartKey, uint8_t *frame, uint16_t n)
 {
     uint16_t crc = Crc16(frame, n);
     frame[n++] = (uint8_t)(crc & 0xFF);     // CRC low byte first
     frame[n++] = (uint8_t)(crc >> 8);
-    UART_Send(module, frame, n);
+    UART_Send(uartKey, frame, n);
 }
 
 void Modbus_Set(ModbusRegister *reg, uint16_t value)
@@ -36,10 +36,10 @@ void Modbus_Set(ModbusRegister *reg, uint16_t value)
 Result Modbus_Poll(ModbusSlave *m)
 {
     // Idle before draining: once idle is set, the whole request is already in the buffer.
-    bool complete = UART_TakeIdle(m->module); // The PC waits for each reply, so a silent line (idle) ends exactly one request.
+    bool complete = UART_TakeIdle(m->uartKey); // The PC waits for each reply, so a silent line (idle) ends exactly one request.
 
     uint8_t b;
-    while (UART_ReadByte(m->module, &b)) {
+    while (UART_ReadByte(m->uartKey, &b)) {
         if (m->len < MODBUS_MAX_ADU) m->buf[m->len] = b;
         if (m->len <= MODBUS_MAX_ADU) m->len++;   // count one past the buffer: marks "too long"
     }
@@ -47,11 +47,14 @@ Result Modbus_Poll(ModbusSlave *m)
 
     uint16_t len = m->len;
     m->len = 0;
-    if (UART_TakeOverrun(m->module)) return RESULT(RES_ERR_OVERRUN);
-    if (len != 8) return RESULT(RES_ERR_FRAME);  // both functions: addr, fc, 2 x 16 bit, CRC
-
     const uint8_t *req = m->buf;
-    if (Crc16(req, 6) != (req[6] | (uint16_t)(req[7] << 8))) return RESULT(RES_ERR_CRC);   // no reply to a corrupt request
+    bool broken = UART_TakeRxError(m->uartKey)
+               || len != 8                  // both functions: addr, fc, 2 x 16 bit, CRC
+               || Crc16(req, 6) != (req[6] | (uint16_t)(req[7] << 8));
+    if (broken) {                           // no reply to a corrupt request
+        m->stats.errors++;
+        return RESULT(RES_NO_DATA);
+    }
     if (req[0] != MODBUS_SLAVE_ADDR) return RESULT(RES_NO_DATA);
 
     uint8_t function = req[1];
@@ -94,6 +97,6 @@ Result Modbus_Poll(ModbusSlave *m)
         out[n++] = function | 0x80u;
         out[n++] = ex;
     }
-    send(m->module, out, n);
+    send(m->uartKey, out, n);
     return RESULT(RES_OK);
 }

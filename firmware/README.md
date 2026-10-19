@@ -34,7 +34,7 @@ Dependencies go downwards only: `core → periodic → comm`. `comm` knows nothi
 
 | Header | Used by | Defines |
 |---|---|---|
-| `uart_config.h` | `comm/uart_driver` | `UartModule` (the node's UARTs) and their HAL handles |
+| `uart_config.h` | `comm/uart_driver` | `UartKey` (the node's UARTs, used as index) and their HAL handles |
 | `node_operation_data.h` | `periodic/periodic_operation.h` | `NodeOperationData`: the data of the node's own operation types (union member `node`) |
 | `operations_config.h` | `periodic/scheduler`, `core` | the node's operation list and `Operations_Init()` |
 
@@ -87,42 +87,22 @@ Rules:
 - **Processors run in the main context only** (`RunDueOperations` or `RunOperationNow`). An interrupt may set `due`, never call a processor: processors keep state that is not protected against re-entry.
 - **Order in `operations[]` matters.** An operation that produces data comes before the one that uses it, so both run in the same pass.
 - **Missed deadlines are counted.** If SysTick finds `due` still set when the period runs out again, `missedCount` is incremented.
+- **Errors: returned or counted.** A processor returns an error only when its own job failed; the scheduler passes it to `HandleErr`. Errors in received data are counted per link, never returned. Details, diagnostic registers and LEDs: [docs/error-handling.md](../docs/error-handling.md).
 - **Enable/disable at runtime:** `SetOperationEnabled(id, on)`. All operations are created at startup (no `malloc`), so IDs stay valid. The operation's state is kept while disabled.
 - **Non-periodic runs:** `RunOperationNow(id)` runs an operation immediately without changing its schedule, e.g. to take the newest frame of a stream operation that runs less often than its user. Not used at the moment: the control node's stream operations run every 1 ms, before the controller.
 
 ## RS-422 stream (sensor node → control node)
 
-| START `0xAA` | TYPE | SEQ | LEN | PAYLOAD (LEN bytes) | CRC16 (low, high) |
-|---|---|---|---|---|---|
+Frame format, messages, rates and line load: [docs/communication.md](../docs/communication.md).
 
-CRC covers START to the end of PAYLOAD; the length and CRC make a false start (a data byte `0xAA`) detectable.
-
-- **Receiving** (`comm/stream.c`): frames are assembled once per UART. Each accepted message type has one slot with its newest frame; a new frame overwrites it. One stream operation per message type takes the frame from its slot (`Stream_Take`); its constructor creates the slot. Frames of other types are dropped.
+- **Receiving** (`comm/stream.c`): frames are assembled once per UART. Each accepted message type has one slot with its newest frame; a new frame overwrites it. One stream operation per message type takes the frame from its slot (`Stream_Receive`, which first assembles all waiting bytes); its constructor creates the slot. Frames of other types are dropped.
 - **Sending:** `Stream_Send` builds a frame and queues it in the UART transmit queue. SEQ counts all frames on a link; the receiving side counts gaps as lost frames.
-- **Link errors** (CRC, framing, receive errors), lost frames and unknown types are counted in `Stream_Stats(module)`.
-- **Messages** (`comm/stream_messages.c`, shared by both nodes, little-endian). Distance and acceleration are separate messages, because they change at different rates: the distance sensor (GP2Y0A02YK0F) updates only every 38.3 ms ± 9.6 ms (datasheet, Fig. 1, p. 4), the accelerometer much more often.
-
-  | Type | Payload | Sent by the sensor node every |
-  |---|---|---|
-  | `MSG_DISTANCE` (0x01) | distance [mm], int16 (2 bytes) | 20 ms |
-  | `MSG_SENSOR_STATUS` (0x02) | state / fault code (1 byte) | 50 ms |
-  | `MSG_ACCELERATION` (0x03) | x, y, z [mg], int16 each (6 bytes) | 5 ms |
-
-- **Bandwidth:** at 115200 baud the line carries about 11,500 bytes/s. With 6 framing bytes per frame, the periods above use about 2,940 bytes/s, about 26 % of the line.
-- **Timing:** each value's sample time is only known as its arrival time. If the estimator needs exact sample times, a timestamp (the sensor node's ms tick) can be added to the payloads.
-- **Status is sent periodically**, not as a one-off event, so a lost frame is replaced by the next one.
+- **Link errors** (CRC, framing, receive errors), lost frames and unknown types are counted in `Stream_Stats(key)`, not returned.
+- **Messages:** payload encoding and decoding in `comm/stream_messages.c`, shared by both nodes.
 
 ## PC link (control node ↔ PC)
 
-Modbus RTU, the control node is slave 1 (`MODBUS_SLAVE_ADDR`). A request is complete when the line goes silent; the HAL reports an idle line after 1 silent character (the Modbus specification says 3.5), which works because the PC sends each request in one go.
-
-| Function | Request | Reply |
-|---|---|---|
-| 03 Read registers | start address + number of registers (1–125, consecutive) | byte count + values |
-| 06 Write one register | address + value (writable registers only) | echo of the request |
-| anything else | – | exception 01 (illegal function) |
-
-Unknown or read-only register: exception 02. Rejected value: the validator's exception (normally 03). Functions and exception codes follow the Modbus Application Protocol Specification V1.1b3, sections 6.3, 6.6 and 7.
+Modbus RTU slave (`MODBUS_SLAVE_ADDR` = 1) in `comm/modbus.c`. Functions, exceptions and the register map: [docs/communication.md](../docs/communication.md). A corrupt request gets no reply and is counted in the slave's `stats.errors`, not returned.
 
 - **Values from the application** (distance, deviation, state) are stored with `Modbus_Set`, called through the `Report_...` functions in `control-node/comm/messages.c`. Nothing is sent; the PC reads them. `writeCount` is not changed.
 - **Checking writes:** each writable register can have a validator in the register map (`control-node/comm/modbus_registers.c`). Before a write is stored, the Modbus slave calls it; only if it accepts is the value stored, `writeCount` incremented and the echo sent, otherwise the exception is sent. Validators must be fast and without side effects.
@@ -156,16 +136,15 @@ The e-stop is SW1 on the control node's ELE340_GRSN, pin PF4 (47 kΩ pull-up, pr
 
 ## Open points
 
-- Baud rate of the RS-422 link (check the ADM3488's maximum data rate), controller period, operation periods.
+- Controller period, operation periods.
 - Sensor node: measure VREF+ (`VDDA_V`, about 3.0 V on the Discovery) and the RP1 wiper voltage (`WIPER_V`); calibrate the distance formula on the real sensor. At 20 cm the sensor gives about 2.5 V, above the LT1789's input range (VS − 1 V), so near distances may be compressed: check TP14/TP15/TP17.
 - MAX7407 filter corner (50 Hz) is our choice; the elliptic filter's step response rings, lower the corner if that disturbs the control.
 - LinMot: which direction level is which (test), the X13 pins for Step/Dir and the cable to the LinMot card, LinMot Talk settings, `LINMOT_MAX_ACCEL_MM_S2`.
 - Speed sign convention between the controller (error = distance − setpoint) and the direction pin: check at the first test.
 - Controllers: each controller is a handler run by its own task operation; only one is enabled at a time (`SetOperationEnabled`, from the controller register). The PID handler is a first version (gains, limits, anti-windup, derivative from filtered data).
 - Stream assembly: after a CRC error it searches for the next `0xAA` after the broken frame; a later start byte inside the broken frame is skipped.
-- Stream link errors are only counted; who evaluates them (fault code, safe state) is open.
+- Distance timeout, health check, diagnostic registers and LEDs: agreed, not implemented ([docs/error-handling.md](../docs/error-handling.md), with its own open points).
 - SEQ after a restart of the sending node: the first frame shows a gap, counted once as lost frames.
 - Modbus register operation disabled and re-enabled: if the register was written meanwhile, the handler runs once with the newest value. Decide per register if that is wanted (e.g. not for "start").
-- Register addresses and the default setpoint, to be fixed together with the PC application.
-- Communication-loss detection (no valid sensor frame for N ms → safe state) belongs in the application.
+- Default setpoint, to be fixed together with the PC application (register map: [docs/communication.md](../docs/communication.md)).
 - If the controller's timing jitter turns out too large, it can move to a hardware-timer interrupt.
