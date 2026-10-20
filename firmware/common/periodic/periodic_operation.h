@@ -88,8 +88,8 @@ struct PeriodicOperation {
     volatile bool due;              // set by SysTick, cleared when the processor runs
     volatile uint32_t missedCount;  // SysTick found `due` still set: deadline missed
     uint32_t errorCount;
-    Processor processor;            // also identifies which member of `data` is used
-    PeriodicOperationData data;
+    Processor processor;            // does the operation's work; one function per operation type
+    PeriodicOperationData data;     // type-specific data: one union member per operation type
 };
 
 #endif

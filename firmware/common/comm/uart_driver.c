@@ -21,7 +21,8 @@ static Uart uarts[UART_KEY_COUNT];          // one per UART of the node (uart_co
 static void start_rx(Uart *u)
 {
     u->rxTail = 0;
-    HAL_UARTEx_ReceiveToIdle_DMA(u->huart, u->rx, RX_SIZE);   // runs until stopped (circular DMA)
+    // circular DMA: runs until stopped
+    HAL_UARTEx_ReceiveToIdle_DMA(u->huart, u->rx, RX_SIZE);
 }
 
 void UART_Init(UartKey key)
@@ -33,7 +34,8 @@ void UART_Init(UartKey key)
 bool UART_ReadByte(UartKey key, uint8_t *b)
 {
     Uart *u = &uarts[key];
-    uint16_t head = RX_SIZE - __HAL_DMA_GET_COUNTER(u->huart->hdmarx);   // where the DMA writes next
+    // position the DMA writes next
+    uint16_t head = RX_SIZE - __HAL_DMA_GET_COUNTER(u->huart->hdmarx);
     if (head == RX_SIZE) head = 0;
     if (u->rxTail == head) return false;    // nothing to read
     *b = u->rx[u->rxTail];
@@ -41,13 +43,15 @@ bool UART_ReadByte(UartKey key, uint8_t *b)
     return true;
 }
 
-// Starts sending the queued bytes from txTail up to txHead, or up to the end of the buffer if the
-// queue wraps around (the HAL needs one contiguous block). Only called while nothing is being sent.
+// Starts sending the queued bytes from txTail up to txHead, or up to the buffer end
+// if the queue wraps (the HAL needs one contiguous block). Only called while nothing
+// is being sent.
 static void start_tx(Uart *u)
 {
     uint16_t head = u->txHead, tail = u->txTail;
     if (head == tail) return;   // queue empty
-    u->txChunkLen = (head > tail) ? (uint16_t)(head - tail) : (uint16_t)(TX_SIZE - tail);
+    u->txChunkLen = (head > tail) ? (uint16_t)(head - tail)
+                                  : (uint16_t)(TX_SIZE - tail);
     if (HAL_UART_Transmit_IT(u->huart, &u->tx[tail], u->txChunkLen) != HAL_OK)
         u->txChunkLen = 0;  // not started; retried on the next send
 }
@@ -65,9 +69,9 @@ bool UART_Send(UartKey key, const uint8_t *data, uint16_t len)
         u->tx[head] = data[i];
         head = (head + 1u) % TX_SIZE;
     }
-    u->txHead = head;                                       // publish the message only when it is complete
+    u->txHead = head;           // publish the message only when it is complete
 
-    // Nothing being sent: start now. Otherwise the TX-complete callback continues with this message.
+    // Nothing being sent: start now; otherwise the TX-complete callback sends it.
     if (u->txChunkLen == 0) start_tx(u);
     return true;
 }

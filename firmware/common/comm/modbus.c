@@ -35,13 +35,14 @@ void Modbus_Set(ModbusRegister *reg, uint16_t value)
 // Frame: [ADDR | FUNCTION | DATA | CRC]
 Result Modbus_Poll(ModbusSlave *m)
 {
-    // Idle before draining: once idle is set, the whole request is already in the buffer.
-    bool complete = UART_TakeIdle(m->uartKey); // The PC waits for each reply, so a silent line (idle) ends exactly one request.
+    // The PC waits for each reply, so a silent line (idle) ends exactly one request.
+    // Take idle before draining: once it is set, the whole request is in the buffer.
+    bool complete = UART_TakeIdle(m->uartKey);
 
     uint8_t b;
     while (UART_ReadByte(m->uartKey, &b)) {
         if (m->len < MODBUS_MAX_ADU) m->buf[m->len] = b;
-        if (m->len <= MODBUS_MAX_ADU) m->len++;   // count one past the buffer: marks "too long"
+        if (m->len <= MODBUS_MAX_ADU) m->len++;   // one past the buffer: "too long"
     }
     if (!complete) return RESULT(RES_NO_DATA);
 

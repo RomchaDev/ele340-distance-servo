@@ -50,8 +50,9 @@ static void frame_complete(StreamChannel *c)
     uint16_t received = c->frame[crcPos] | (uint16_t)(c->frame[crcPos + 1] << 8);
     if (Crc16(c->frame, crcPos) != received) { c->stats.errors++; return; }
 
-    uint8_t seq = c->frame[2];              // SEQ counts all frames on the link, of every type
-    if (c->rxSeqValid) c->stats.lost += (uint8_t)(seq - c->rxSeq - 1u);   // gap = lost frames (wraps at 255)
+    uint8_t seq = c->frame[2];              // SEQ counts every frame on the link
+    // a gap in SEQ = lost frames; uint8_t arithmetic handles the wrap at 255
+    if (c->rxSeqValid) c->stats.lost += (uint8_t)(seq - c->rxSeq - 1u);
     c->rxSeq = seq;
     c->rxSeqValid = true;
 
@@ -59,7 +60,8 @@ static void frame_complete(StreamChannel *c)
     if (slot == NULL) { c->stats.unknownType++; return; }
 
     slot->latest = (StreamFrame){ .type = c->frame[1], .seq = seq, .len = len };
-    for (uint8_t i = 0; i < len; i++) slot->latest.payload[i] = c->frame[STREAM_HEADER_LEN + i];
+    for (uint8_t i = 0; i < len; i++)
+        slot->latest.payload[i] = c->frame[STREAM_HEADER_LEN + i];
     slot->fresh = true;                     // overwrites an older frame not taken yet
 }
 
@@ -82,7 +84,7 @@ Result Stream_Receive(UartKey key, uint8_t type, StreamFrame *out)
         c->frame[c->frameLen++] = b;
 
         if (c->frameLen < STREAM_HEADER_LEN) continue;
-        if (c->frame[3] > STREAM_MAX_PAYLOAD) {                 // impossible length: resynchronise
+        if (c->frame[3] > STREAM_MAX_PAYLOAD) {     // impossible LEN: resynchronise
             c->frameLen = 0;
             c->stats.errors++;
             continue;

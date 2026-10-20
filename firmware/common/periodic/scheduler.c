@@ -4,7 +4,7 @@
 #include "scheduler.h"
 #include "operations_config.h"
 
-void Scheduler_Tick(void)                  // every 1 ms, in the SysTick interrupt; bookkeeping only
+void Scheduler_Tick(void)                  // every 1 ms, from Core_Tick in the SysTick interrupt
 {
     for (int i = 0; i < operationCount; i++) {
         PeriodicOperation *op = &operations[i];
@@ -25,7 +25,7 @@ static Result run(PeriodicOperation *op)
     return r;
 }
 
-void RunDueOperations(void)
+void RunDueOperations(void)                // from Core_Run, in the main loop
 {
     for (int i = 0; i < operationCount; i++) {
         PeriodicOperation *op = &operations[i];
