@@ -61,7 +61,7 @@ How the project finds our code (set by hand, not by CubeMX; check after regenera
 stm32cubeidec.exe --launcher.suppressErrors -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data <workspace> -import <repo>\firmware\control-node -import <repo>\firmware\sensor-node -cleanBuild control-node/Debug -cleanBuild sensor-node/Debug
 ```
 
-Paths for `-import` need backslashes. `-D COMM_TEST` builds the communication test without editing `build_config.h`. The output is `<node>/Debug/<node>.elf`.
+Paths for `-import` need backslashes. Build configurations: **Debug** (normal firmware), **Release**, and **Test** (Debug plus `COMM_TEST`, the communication test); e.g. `-cleanBuild control-node/Test`. The output is `<node>/<configuration>/<node>.elf`.
 
 CubeMX settings the code relies on (pins from the course's signal budget for the shield; the GRSN sits in mikroBUS sockets 1 and 2 of the shield):
 

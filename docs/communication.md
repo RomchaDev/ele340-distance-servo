@@ -106,7 +106,9 @@ Two steps, before the control loop depends on the links. The PC side is `pc-app/
 - `python comm_test.py` (set `PORT` in the script first): with the real firmware it only polls register 15 (always 0), which is enough to keep the PC link alive.
 - Expected: LD6 (green) on, or blinking with the sensor out of range; LD4 (blue) on while the script runs. The script does not show the counters; lost frames and receive errors (registers 7, 8) need a register read with another Modbus tool for now.
 
-**2. Test firmware.** Uncomment `#define COMM_TEST` in `firmware/common/core/build_config.h`, build and flash both nodes. Each node then runs only its test operations (`operations_config_test.c`).
+**2. Test firmware.** Build and flash both nodes in the **Test** build configuration (the Debug settings plus `COMM_TEST`; output `<node>/Test/<node>.elf`). Without the IDE, uncommenting `#define COMM_TEST` in `firmware/common/core/build_config.h` does the same. Each node then runs only its test operations (`operations_config_test.c`).
+
+Launch configurations (`*.launch`) are not in git, because they hold the ST-LINK serial number and local paths. CubeIDE creates "<node> Debug" on the first Debug As → STM32 C/C++ Application. For the test, duplicate it as "<node> Test" and set C/C++ Application to `Test/<node>.elf` and Build Configuration to Test; set Build Configuration in "<node> Debug" to Debug, so each launch builds what it flashes.
 
 | Action | Expected |
 |---|---|
