@@ -21,17 +21,17 @@ A single error is an event, not a fault. Whether something is a fault (shown on 
 
 | Source | Detected by | Handling | Reported in |
 |---|---|---|---|
-| UART receive error (parity, noise, framing, overrun, DMA), sensor link | USART hardware, `stream.c` | counted, frame being assembled is dropped | register 8 |
-| Bad CRC or impossible length, sensor link | `stream.c` | counted, frame dropped | register 8 |
-| Missing frames (SEQ gap), sensor link | `stream.c` | counted | register 7 |
-| Corrupt request (receive error, wrong length, bad CRC), PC link | `modbus.c` | counted, no reply | register 9 |
-| Distance older than 100 ms | controller | speed 0, counted once per timeout | register 12, register 6 bit 15 |
-| Distance out of range or sensor disconnected | sensor node | status bit, counted once per event | register 6 bit 0, register 11 |
-| Accelerometer read failed | sensor node | returned (`RES_ERR_HW`), counted | register 10, register 6 bit 1 after 10 failures in a row |
-| Sensor node init failed (filter clock, ADC, accelerometer) | sensor node | status bit, set until reset | register 6 bit 2 |
+| UART receive error (parity, noise, framing, overrun, DMA), sensor link | USART hardware, `stream.c` | counted, frame being assembled is dropped | register 11 |
+| Bad CRC or impossible length, sensor link | `stream.c` | counted, frame dropped | register 11 |
+| Missing frames (SEQ gap), sensor link | `stream.c` | counted | register 10 |
+| Corrupt request (receive error, wrong length, bad CRC), PC link | `modbus.c` | counted, no reply | register 12 |
+| Distance older than 100 ms | controller | speed 0, counted once per timeout | register 15, register 9 bit 15 |
+| Distance out of range or sensor disconnected | sensor node | status bit, counted once per event | register 9 bit 0, register 14 |
+| Accelerometer read failed | sensor node | returned (`RES_ERR_HW`), counted | register 13, register 9 bit 1 after 10 failures in a row |
+| Sensor node init failed (filter clock, ADC, accelerometer) | sensor node | status bit, set until reset | register 9 bit 2 |
 | Message could not be queued, sensor node | sensor node | returned (`RES_ERR_SEND`) | – (frame missing, shows as lost frames) |
-| Processor called with wrong operation type | processors | returned (`RES_ERR_KIND`) | register 13 |
-| Operation not run before its next period | scheduler (SysTick) | `missedCount` per operation | registers 16 + `OP_ID` |
+| Processor called with wrong operation type | processors | returned (`RES_ERR_KIND`) | register 16 |
+| Operation not run before its next period | scheduler (SysTick) | `missedCount` per operation | registers 19 + `OP_ID` |
 | E-stop pressed | EXTI interrupt | LinMot stopped at once, servo set to stopped | register 5 |
 
 Not reported, on purpose: LinMot status and errors (the drive gives no feedback), failed sends to the sensor node (the control node sends nothing to it), failed sends to the PC (the PC waits for each reply, so the transmit queue is empty when we reply), unknown message types, `Stream_Accept` failure at startup, HAL start failures (CubeMX setup errors, visible at the first test).
@@ -53,29 +53,29 @@ A periodic operation every 100 ms, last in `operations[]`, so it sees the state 
 
 ## Diagnostic registers
 
-The part of the register map that reports errors; the test registers 14 and 15 are left out; the complete map is in [communication.md](communication.md). All are read-only and lie in one block, so the PC reads them with one function 03 request; nothing is packed. Counters are 16 bit and wrap; the PC computes differences modulo 65536.
+The part of the register map that reports errors; the test registers 17 and 18 are left out; the complete map is in [communication.md](communication.md). All are read-only and lie in one block, so the PC reads them with one function 03 request; nothing is packed. Counters are 16 bit and wrap; the PC computes differences modulo 65536.
 
 | Address | Register | Source |
 |---|---|---|
 | 5 | servo state: 0 = stopped, 1 = running, 2 = e-stop | application |
-| 6 | sensor state (bits, see below) | sensor node status byte + link lost |
-| 7 | sensor link: lost frames | `StreamStats.lost` |
-| 8 | sensor link: receive errors | `StreamStats.errors`: UART receive error, bad CRC or impossible length |
-| 9 | PC link: corrupt requests | Modbus slave `stats.errors` |
-| 10 | accelerometer errors | counted on the sensor node, sent to the control node |
-| 11 | distance out-of-range events | counted on the sensor node, sent to the control node |
-| 12 | distance timeouts | controller: times the distance became older than 100 ms |
-| 13 | software faults | sum of `errorCount` over the control node's operations; should stay 0 |
-| 16 + `OP_ID` | missed deadlines, one per control-node operation | `missedCount` |
+| 9 | sensor state (bits, see below) | sensor node status byte + link lost |
+| 10 | sensor link: lost frames | `StreamStats.lost` |
+| 11 | sensor link: receive errors | `StreamStats.errors`: UART receive error, bad CRC or impossible length |
+| 12 | PC link: corrupt requests | Modbus slave `stats.errors` |
+| 13 | accelerometer errors | counted on the sensor node, sent to the control node |
+| 14 | distance out-of-range events | counted on the sensor node, sent to the control node |
+| 15 | distance timeouts | controller: times the distance became older than 100 ms |
+| 16 | software faults | sum of `errorCount` over the control node's operations; should stay 0 |
+| 19 + `OP_ID` | missed deadlines, one per control-node operation | `missedCount` |
 
-## Sensor state (register 6)
+## Sensor state (register 9)
 
-0 = everything OK. Bits 0–7 are the sensor node's status byte, copied unchanged; bit 15 is set by the health check. Statuses are bits here; how often something happened is in the counters (registers 10 and 11).
+0 = everything OK. Bits 0–7 are the sensor node's status byte, copied unchanged; bit 15 is set by the health check. Statuses are bits here; how often something happened is in the counters (registers 13 and 14).
 
 | Bit | Meaning |
 |---|---|
 | 0 | distance out of range (outside 20–150 cm) or sensor disconnected; the two cannot be told apart yet |
-| 1 | accelerometer not responding: 10 consecutive failed reads (50 ms), cleared by the next good read. Single failures only count in register 10. |
+| 1 | accelerometer not responding: 10 consecutive failed reads (50 ms), cleared by the next good read. Single failures only count in register 13. |
 | 2 | init error: filter clock, ADC or accelerometer did not start (stays set until reset) |
 | 15 | sensor link lost; bits 0–7 are then cleared, because they would be stale (value `0x8000`) |
 
@@ -87,7 +87,7 @@ Two of the Discovery board's user LEDs show statuses only; the counters are for 
 
 | LED | Colour | Pin | On | Blinking | Off |
 |---|---|---|---|---|---|
-| LD6 – sensor | green | PE15 | sensor link OK and register 6 = 0 | link OK, but a sensor status bit is set (register 6 bits 0–7: out of range or disconnected, accelerometer not responding, init error) | sensor link lost (register 6 bit 15) |
+| LD6 – sensor | green | PE15 | sensor link OK and register 9 = 0 | link OK, but a sensor status bit is set (register 9 bits 0–7: out of range or disconnected, accelerometer not responding, init error) | sensor link lost (register 9 bit 15) |
 | LD4 – PC | blue | PE8 | PC connected (valid request within 1 s) | – | PC not connected |
 
 - Colours and pins: UM1570 Rev 7 (STM32F3DISCOVERY user manual), section 6.4 "LEDs", p. 19. The other user LEDs are LD3 red PE9, LD5 orange PE10, LD7 green PE11, LD8 orange PE14, LD9 blue PE12, LD10 red PE13.

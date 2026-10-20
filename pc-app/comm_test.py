@@ -17,8 +17,8 @@ BAUD = 115200
 SLAVE_ADDRESS = 1
 TIMEOUT_S = 0.2
 
-REG_TEST_COMMAND = 14
-REG_TEST_VALUE = 15         # press duration [ms], 0 = no new press
+REG_TEST_COMMAND = 17
+REG_TEST_VALUE = 18         # press duration [ms], 0 = no new press
 FC_WRITE_ONE = 6            # the firmware supports 03 and 06 only; minimalmodbus defaults to 16
 
 

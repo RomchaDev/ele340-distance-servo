@@ -24,7 +24,7 @@ The two links of the distance servo, their frame formats, rates and line load, a
 | Type | Payload | Bytes | Sent every |
 |---|---|---|---|
 | `MSG_DISTANCE` (0x01) | distance [mm], int16 | 2 | 20 ms |
-| `MSG_SENSOR_STATUS` (0x02) | status byte (bits, see error-handling.md, register 6); accelerometer errors, uint16; distance out-of-range events, uint16 | 5 | 50 ms |
+| `MSG_SENSOR_STATUS` (0x02) | status byte (bits, see error-handling.md, register 9); accelerometer errors, uint16; distance out-of-range events, uint16 | 5 | 50 ms |
 | `MSG_ACCELERATION` (0x03) | x, y, z [mg], int16 each | 6 | 5 ms |
 | `MSG_TEST_BUTTON` (0x10) | none; only in the communication test, both directions | 0 | on each USER button press |
 
@@ -60,7 +60,7 @@ Modbus RTU at 115200 baud, 8N1; the control node is slave 1. A request is comple
 
 ## Register map
 
-Values are 16 bit, big-endian on the wire. Signed values are two's complement. Counters wrap; the PC computes differences modulo 65536. All diagnostic registers (6 onwards) can be read with one function 03 request.
+Values are 16 bit, big-endian on the wire. Signed values are two's complement. Counters wrap; the PC computes differences modulo 65536. All diagnostic registers (9 onwards) can be read with one function 03 request.
 
 | Address | Register | Access | Values |
 |---|---|---|---|
@@ -70,17 +70,20 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 3 | distance [mm] | read | |
 | 4 | deviation [mm] | read | distance − setpoint, signed |
 | 5 | servo state | read | 0 = stopped, 1 = running, 2 = e-stop |
-| 6 | sensor state | read | bits, see error-handling.md |
-| 7 | sensor link: lost frames | read | counter |
-| 8 | sensor link: receive errors | read | counter |
-| 9 | PC link: corrupt requests | read | counter |
-| 10 | accelerometer errors | read | counter |
-| 11 | distance out-of-range events | read | counter |
-| 12 | distance timeouts | read | counter |
-| 13 | software faults | read | counter |
-| 14 | test command | read/write | for tests, every value accepted; meaning set by the test configuration |
-| 15 | test value | read | for tests, e.g. USER button press duration [ms] |
-| 16 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
+| 6 | acceleration x [mg] | read | signed; newest value from the sensor node (every 5 ms) |
+| 7 | acceleration y [mg] | read | signed |
+| 8 | acceleration z [mg] | read | signed |
+| 9 | sensor state | read | bits, see error-handling.md |
+| 10 | sensor link: lost frames | read | counter |
+| 11 | sensor link: receive errors | read | counter |
+| 12 | PC link: corrupt requests | read | counter |
+| 13 | accelerometer errors | read | counter |
+| 14 | distance out-of-range events | read | counter |
+| 15 | distance timeouts | read | counter |
+| 16 | software faults | read | counter |
+| 17 | test command | read/write | for tests, every value accepted; meaning set by the test configuration |
+| 18 | test value | read | for tests, e.g. USER button press duration [ms] |
+| 19 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
 
 New operations are added at the end of the `OP_ID` enum, so the missed-deadline addresses of the existing ones do not move.
 
@@ -95,7 +98,7 @@ New operations are added at the end of the `OP_ID` enum, so the missed-deadline 
 | React to PC writes: command, controller | 10 ms |
 | PID controller | 5 ms |
 | USER button, e-stop state | 10 ms |
-| Health check (registers 6 onwards, LEDs) | 100 ms |
+| Health check (registers 9 onwards, LEDs) | 100 ms |
 
 ## Communication test
 
@@ -103,8 +106,8 @@ Two steps, before the control loop depends on the links. The PC side is `pc-app/
 
 **1. Real firmware.** Both nodes connected, PC on the control node's USB (FT232R).
 
-- `python comm_test.py` (set `PORT` in the script first): with the real firmware it only polls register 15 (always 0), which is enough to keep the PC link alive.
-- Expected: LD6 (green) on, or blinking with the sensor out of range; LD4 (blue) on while the script runs. The script does not show the counters; lost frames and receive errors (registers 7, 8) need a register read with another Modbus tool for now.
+- `python comm_test.py` (set `PORT` in the script first): with the real firmware it only polls register 18 (always 0), which is enough to keep the PC link alive.
+- Expected: LD6 (green) on, or blinking with the sensor out of range; LD4 (blue) on while the script runs. The script does not show the counters; lost frames and receive errors (registers 10, 11) need a register read with another Modbus tool for now.
 
 **2. Test firmware.** Build and flash both nodes in the **Test** build configuration (the Debug settings plus `COMM_TEST`; output `<node>/Test/<node>.elf`). Without the IDE, uncommenting `#define COMM_TEST` in `firmware/common/core/build_config.h` does the same. Each node then runs only its test operations (`operations_config_test.c`).
 
@@ -117,6 +120,6 @@ Launch configurations (`*.launch`) are not in git, because they hold the ST-LINK
 | `python comm_test.py`, type `k` + Enter | control node's LD5 (orange) toggles: PC write (function 06) works |
 | Hold and release the control node's USER button | the script prints the press duration (10 ms resolution), then sends `r`: PC read (function 03) and the reset work |
 
-The PC writes letters to register 14: `k` (0x6B) toggles LD5, `r` (0x72) clears register 15. The control node writes the press duration in ms to register 15 when the button is released. Registers 14 and 15 stay in the real firmware, unused, for later tests.
+The PC writes letters to register 17: `k` (0x6B) toggles LD5, `r` (0x72) clears register 18. The control node writes the press duration in ms to register 18 when the button is released. Registers 17 and 18 stay in the real firmware, unused, for later tests.
 
 CubeMX for the test, in addition to the table in the firmware README: PE9 output on both nodes (LD3), PE10 output on the control node (LD5), PA0 input on the sensor node (USER button).

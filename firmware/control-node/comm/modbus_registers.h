@@ -14,17 +14,20 @@ enum {                      // index = address
     REG_DISTANCE,           // 3  read only:  distance [mm]
     REG_DEVIATION,          // 4  read only:  distance - setpoint [mm], signed (two's complement)
     REG_STATE,              // 5  read only:  0 = stopped, 1 = running, 2 = emergency stop
-    REG_SENSOR_STATE,       // 6  read only:  bits 0-7 sensor node flags, bit 15 sensor link lost
-    REG_LOST_FRAMES,        // 7  counter:    sensor link, frames missing by SEQ
-    REG_RX_ERRORS,          // 8  counter:    sensor link, UART receive, CRC or length errors
-    REG_PC_ERRORS,          // 9  counter:    PC link, corrupt requests
-    REG_ACCEL_ERRORS,       // 10 counter:    failed accelerometer reads (sensor node)
-    REG_RANGE_EVENTS,       // 11 counter:    times the distance went out of range (sensor node)
-    REG_DISTANCE_TIMEOUTS,  // 12 counter:    times the distance became older than DISTANCE_TIMEOUT_MS
-    REG_SOFTWARE_FAULTS,    // 13 counter:    errors returned by the control node's operations; should stay 0
-    REG_TEST_COMMAND,       // 14 read/write: for tests; the test configuration decides what a value means
-    REG_TEST_VALUE,         // 15 read only:  for tests, e.g. the USER button press duration [ms]
-    REG_MISSED_DEADLINES,   // 16 + OP_ID counter: missed deadlines of each operation
+    REG_ACCEL_X,            // 6  read only:  acceleration x [mg], signed
+    REG_ACCEL_Y,            // 7  read only:  acceleration y [mg], signed
+    REG_ACCEL_Z,            // 8  read only:  acceleration z [mg], signed
+    REG_SENSOR_STATE,       // 9  read only:  bits 0-7 sensor node flags, bit 15 sensor link lost
+    REG_LOST_FRAMES,        // 10 counter:    sensor link, frames missing by SEQ
+    REG_RX_ERRORS,          // 11 counter:    sensor link, UART receive, CRC or length errors
+    REG_PC_ERRORS,          // 12 counter:    PC link, corrupt requests
+    REG_ACCEL_ERRORS,       // 13 counter:    failed accelerometer reads (sensor node)
+    REG_RANGE_EVENTS,       // 14 counter:    times the distance went out of range (sensor node)
+    REG_DISTANCE_TIMEOUTS,  // 15 counter:    times the distance became older than DISTANCE_TIMEOUT_MS
+    REG_SOFTWARE_FAULTS,    // 16 counter:    errors returned by the control node's operations; should stay 0
+    REG_TEST_COMMAND,       // 17 read/write: for tests; the test configuration decides what a value means
+    REG_TEST_VALUE,         // 18 read only:  for tests, e.g. the USER button press duration [ms]
+    REG_MISSED_DEADLINES,   // 19 + OP_ID counter: missed deadlines of each operation
     REG_COUNT = REG_MISSED_DEADLINES + OPERATION_COUNT
 };
 

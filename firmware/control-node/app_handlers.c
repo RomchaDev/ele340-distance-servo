@@ -48,7 +48,8 @@ void HandleDistance(const StreamFrame *frame)          // MSG_DISTANCE
 
 void HandleAcceleration(const StreamFrame *frame)      // MSG_ACCELERATION
 {
-    Decode_Acceleration(frame, &acceleration);              // TODO: input of the estimator
+    if (!Decode_Acceleration(frame, &acceleration)) return; // TODO: input of the estimator
+    Report_Acceleration(&acceleration);
 }
 
 void HandleSensorStatus(const StreamFrame *frame)      // MSG_SENSOR_STATUS
