@@ -50,6 +50,7 @@
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Include"/>
 									<listOptionValue builtIn="false" value="../../common/core"/>
 									<listOptionValue builtIn="false" value="../../common/periodic"/>
+									<listOptionValue builtIn="false" value="../../common/timer"/>
 									<listOptionValue builtIn="false" value="../../common/comm"/>
 									<listOptionValue builtIn="false" value=".."/>
 									<listOptionValue builtIn="false" value="../periodic"/>
@@ -134,6 +135,7 @@
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Include"/>
 									<listOptionValue builtIn="false" value="../../common/core"/>
 									<listOptionValue builtIn="false" value="../../common/periodic"/>
+									<listOptionValue builtIn="false" value="../../common/timer"/>
 									<listOptionValue builtIn="false" value="../../common/comm"/>
 									<listOptionValue builtIn="false" value=".."/>
 									<listOptionValue builtIn="false" value="../periodic"/>
@@ -222,6 +224,7 @@
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Include"/>
 									<listOptionValue builtIn="false" value="../../common/core"/>
 									<listOptionValue builtIn="false" value="../../common/periodic"/>
+									<listOptionValue builtIn="false" value="../../common/timer"/>
 									<listOptionValue builtIn="false" value="../../common/comm"/>
 									<listOptionValue builtIn="false" value=".."/>
 									<listOptionValue builtIn="false" value="../periodic"/>

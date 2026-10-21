@@ -1,9 +1,11 @@
 #include "stm32f3xx_hal.h"
 #include "distance_sensor.h"
+#include "pwm_out.h"
 
-// CubeMX: TIM4 CH1 (PD12) PWM, TRGO = update. ADC3 IN1 (PB1): 12 bit, 181.5 cycles, trigger TIM4 TRGO
-// rising, DMA2 channel 5 circular, half word, DMA continuous requests on.
+// CubeMX: TIM4 CH1 (PD12) PWM
 extern TIM_HandleTypeDef htim4;
+
+// CubeMX: ADC3 IN1 (PB1): 181.5 cycles, 12 bit
 extern ADC_HandleTypeDef hadc3;
 
 // MAX7407: f_clk = 100 x corner; 50 Hz lies between the sensor's ~26 Hz update rate and the 80 Hz RC.
@@ -16,23 +18,12 @@ extern ADC_HandleTypeDef hadc3;
 #define WIPER_V 0.33f                       // TODO: measure at TP15; PB1 = sensor voltage - wiper
 
 static volatile uint16_t samples[BUF_LEN];
-
-static uint32_t timer_clock(void)           // APB1 timers run at 2 x PCLK1 if APB1 is divided
-{
-    uint32_t pclk1 = HAL_RCC_GetPCLK1Freq();
-
-    // APB1 prescaler == 1 => timer freq = APB1 freq = 72MHz, otherwise it is APB1 freq * 2
-    return ((RCC->CFGR & RCC_CFGR_PPRE1) == RCC_CFGR_PPRE1_DIV1) ? pclk1 : 2u * pclk1;
-}
+static PwmOut filterClock;                  // 50 % duty (MAX7407: 40-60 %); its update event triggers the ADC
 
 bool DistanceSensor_Init(void)
 {
-    TIM_TypeDef *t = htim4.Instance;
-    uint32_t ticks = timer_clock() / SAMPLE_HZ;      // 72 MHz / 5 kHz = 14400: fits the 16-bit TIM4
-    t->PSC = 0;
-    t->ARR = ticks - 1u;
-    t->CCR1 = ticks / 2u;                   // 50 % duty (MAX7407: 40-60 %)
-    t->EGR = TIM_EGR_UG;                    // Event Gen reg - update settings now
+    if (!PwmOut_Init(&filterClock, &htim4)) return false;
+    PwmOut_SetFrequency(&filterClock, SAMPLE_HZ);
 
     // Calibrate internal ADC error
     if (HAL_ADCEx_Calibration_Start(&hadc3, ADC_SINGLE_ENDED) != HAL_OK) return false;
@@ -40,8 +31,8 @@ bool DistanceSensor_Init(void)
     // Activate DMA writing of ADC into our samples array
     if (HAL_ADC_Start_DMA(&hadc3, (uint32_t *)samples, BUF_LEN) != HAL_OK) return false;
 
-    // CH1 output enable on PD12 (CCER), then start counter (CR1)
-    return HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1) == HAL_OK;
+    PwmOut_Start(&filterClock);             // clock and ADC trigger on
+    return true;
 }
 
 bool DistanceSensor_ReadMm(int16_t *mm)
