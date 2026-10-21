@@ -17,6 +17,8 @@ static uint32_t lastTick;
 static uint32_t timer_clock(void)           // APB1 timers run at 2 x PCLK1 if APB1 is divided
 {
     uint32_t pclk1 = HAL_RCC_GetPCLK1Freq();
+
+    // APB1 prescaler == 1 => timer freq = APB1 freq = 72MHz, otherwise it is APB1 freq * 2
     return ((RCC->CFGR & RCC_CFGR_PPRE1) == RCC_CFGR_PPRE1_DIV1) ? pclk1 : 2u * pclk1;
 }
 
@@ -51,7 +53,9 @@ static void set_frequency(float hz)
 
 void LinMot_Init(void)
 {
-    htim3.Instance->CR1 |= TIM_CR1_ARPE;    // new ARR only at the next update: no shortened pulse
+    // set_frequency relies on both while the timer runs, so they are not left to CubeMX
+    htim3.Instance->CR1 |= TIM_CR1_ARPE;    // new ARR only at the next update: running period not cut or stretched
+    htim3.Instance->CCR1 = 0;               // toggle needs CCR1 <= ARR for every frequency
     HAL_TIM_OC_Start(&htim3, TIM_CHANNEL_1);
     output_off();
     stopped = true;

@@ -20,6 +20,8 @@ static volatile uint16_t samples[BUF_LEN];
 static uint32_t timer_clock(void)           // APB1 timers run at 2 x PCLK1 if APB1 is divided
 {
     uint32_t pclk1 = HAL_RCC_GetPCLK1Freq();
+
+    // APB1 prescaler == 1 => timer freq = APB1 freq = 72MHz, otherwise it is APB1 freq * 2
     return ((RCC->CFGR & RCC_CFGR_PPRE1) == RCC_CFGR_PPRE1_DIV1) ? pclk1 : 2u * pclk1;
 }
 
@@ -30,14 +32,16 @@ bool DistanceSensor_Init(void)
     t->PSC = 0;
     t->ARR = ticks - 1u;
     t->CCR1 = ticks / 2u;                   // 50 % duty (MAX7407: 40-60 %)
-    t->EGR = TIM_EGR_UG;                    // first period already with our values, not CubeMX's
+    t->EGR = TIM_EGR_UG;                    // Event Gen reg - update settings now
 
+    // Calibrate internal ADC error
     if (HAL_ADCEx_Calibration_Start(&hadc3, ADC_SINGLE_ENDED) != HAL_OK) return false;
+
+    // Activate DMA writing of ADC into our samples array
     if (HAL_ADC_Start_DMA(&hadc3, (uint32_t *)samples, BUF_LEN) != HAL_OK) return false;
 
-    t->CCER |= TIM_CCER_CC1E;               // CH1 output on PD12
-    t->CR1 |= TIM_CR1_CEN;
-    return true;
+    // CH1 output enable on PD12 (CCER), then start counter (CR1)
+    return HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1) == HAL_OK;
 }
 
 bool DistanceSensor_ReadMm(int16_t *mm)
