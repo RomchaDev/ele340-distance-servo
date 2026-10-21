@@ -18,6 +18,7 @@ typedef struct {
 
 static Uart uarts[UART_KEY_COUNT];          // one per UART of the node (uart_config.h)
 
+// Starts reception into rx; the HAL interrupts on an idle line and on errors.
 static void start_rx(Uart *u)
 {
     u->rxTail = 0;
@@ -43,9 +44,8 @@ bool UART_ReadByte(UartKey key, uint8_t *b)
     return true;
 }
 
-// Starts sending the queued bytes from txTail up to txHead, or up to the buffer end
-// if the queue wraps (the HAL needs one contiguous block). Only called while nothing
-// is being sent.
+// Sends the queue in one block, up to the buffer end if it wraps.
+// Only called while nothing is being sent.
 static void start_tx(Uart *u)
 {
     uint16_t head = u->txHead, tail = u->txTail;

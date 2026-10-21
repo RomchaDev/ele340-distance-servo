@@ -61,7 +61,7 @@ Result Modbus_Poll(ModbusSlave *m)
 
     uint8_t function = req[1];
     uint16_t address = be16(&req[2]);       // bytes 2, 3 - register address
-    uint16_t arg = be16(&req[4]);           // bytes 4, 5 - READ: number of registers, WRITE: value
+    uint16_t arg = be16(&req[4]);           // bytes 4, 5 - count (03) or value (06)
 
     uint8_t out[MODBUS_MAX_ADU];
     uint16_t n = 0;
@@ -88,13 +88,14 @@ Result Modbus_Poll(ModbusSlave *m)
         if (ex == 0) {
             reg->value = arg;
             reg->writeCount++;
-            for (uint16_t i = 2; i < 6; i++) out[n++] = req[i];   // reply = echo of the request
+            // reply = echo of the request
+            for (uint16_t i = 2; i < 6; i++) out[n++] = req[i];
         }
     } else {
         ex = EX_FUNCTION;
     }
 
-    if (ex != 0) {                          // exception reply: function + 0x80, exception code
+    if (ex != 0) {                          // exception: function + 0x80, code
         n = 1;
         out[n++] = function | 0x80u;
         out[n++] = ex;
