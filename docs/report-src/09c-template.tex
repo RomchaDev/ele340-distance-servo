@@ -1,0 +1,140 @@
+\section{Error Handling and Indication}\label{sec:fw-errors}
+
+Every error is either returned by the function whose job failed or counted where it occurs. A single error is not yet a fault. Two places decide what is one (Figure~\ref{fig:fw-errors}): the controller stops the LinMot as soon as the distance is too old, and the health check writes all counters and states to the diagnostic registers and the two status LEDs every \SI{100}{\milli\second}. Only the emergency stop acts on its own, in an interrupt.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-errors.png}
+\caption{Error sources (left), the health check of the control node and the outputs (right). Green: sensor node, red: control node, navy: outputs. Grey arrows: counters and states that the health check reads every \SI{100}{\milli\second}. Orange arrows: actions that do not wait for the health check.}
+\label{fig:fw-errors}
+\end{figure}
+
+\subsection{Returned or Counted}\label{sec:fw-err-kinds}
+
+The firmware handles an error in one of three ways:
+\begin{itemize}[nosep]
+  \item \textbf{Returned}: the operation's own job failed, for example an accelerometer read (\texttt{RES\_ERR\_HW}). The scheduler passes every result other than \texttt{RES\_OK} and \texttt{RES\_NO\_DATA} to \texttt{HandleErr}, which counts it in the operation's \texttt{errorCount} (Listing~\ref{lst:fw-run}). On the control node, returned errors should never happen, and their sum is register 16 (software faults).
+  \item \textbf{Counted, never returned}: errors in received data. One call to \texttt{Stream\_Receive} assembles frames of every type, so a returned error would land on whichever operation happened to empty the buffer. These errors are therefore counted per UART (Section~\ref{sec:fw-comm}).
+  \item \textbf{Missed deadlines}: SysTick counts one for an operation that is still due when its next period starts (Listing~\ref{lst:fw-sched}, line 14).
+\end{itemize}
+
+Listing~\ref{lst:fw-result} shows the result codes. \texttt{RES\_NO\_DATA} and \texttt{RES\_DISABLED} are not errors.
+
+\begin{lstlisting}[caption={Result codes (\texttt{result.h}).},label={lst:fw-result},firstnumber=8]
+@@SRC:firmware/common/core/result.h:8:15@@
+\end{lstlisting}
+
+\subsection{Diagnostic Registers}\label{sec:fw-err-regs}
+
+Table~\ref{tab:fw-diag} lists every error the firmware reports, by register. The registers are read-only and form one block, so the PC reads all of them with one function 03 request. The counters have 16 bits and wrap, so the PC takes differences modulo 65536.
+
+\begin{table}[H]
+\centering
+\caption{Diagnostic registers of the control node: what each one reports and how the error is handled.}
+\label{tab:fw-diag}
+\begin{tabular}{l p{0.26\linewidth} p{0.52\linewidth}}
+\toprule
+Register & Content & Source and handling \\ \midrule
+5 & \raggedright servo state & \raggedright 0 = stopped, 1 = running, 2 = e-stop; the e-stop stops the LinMot at once (Section~\ref{sec:fw-estop}) \tabularnewline
+9 & \raggedright sensor state & \raggedright status bits of the sensor node, bit 15 sensor link lost (Table~\ref{tab:fw-sensor-bits}) \tabularnewline
+10 & \raggedright lost frames & \raggedright sensor link: gap in SEQ \tabularnewline
+11 & \raggedright receive errors & \raggedright sensor link: UART receive error, bad CRC or impossible length; the frame is dropped \tabularnewline
+12 & \raggedright corrupt requests & \raggedright PC link: receive error, wrong length or bad CRC; no reply \tabularnewline
+13 & \raggedright accelerometer errors & \raggedright failed reads on the sensor node \tabularnewline
+14 & \raggedright out-of-range events & \raggedright distance outside 20--\SI{150}{\centi\metre}, counted once per event \tabularnewline
+15 & \raggedright distance timeouts & \raggedright distance older than \SI{100}{\milli\second}: speed 0, counted once per timeout \tabularnewline
+16 & \raggedright software faults & \raggedright errors returned by the control node's operations; should stay 0 \tabularnewline
+19 + \texttt{OP\_ID} & \raggedright missed deadlines & \raggedright operation not run before its next period, one counter per operation \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Not reported.} The LinMot drive gives no feedback, so the firmware cannot know its state. A reply to the PC cannot fail to be queued, because the PC waits for each reply and the transmit queue is therefore empty. A frame that the sensor node cannot queue is counted on the sensor node, but it gets no SEQ, so the control node does not count it as lost. Missing distance frames show up as distance timeouts instead. A HAL start failure comes from a wrong CubeMX setup and shows at the first test.
+
+\subsection{Distance Timeout}\label{sec:fw-err-timeout}
+
+\texttt{HandleDistance} stores the time of every valid distance frame, and the controller checks the age of this distance on every run. If there is no distance yet or it is older than \SI{100}{\milli\second}, the controller commands speed 0, which the LinMot output ramps down like any other speed change. Since the controller checks this itself instead of waiting for the health check, the stop comes within one controller period (\SI{5}{\milli\second}). The servo stays running, so control continues as soon as a new distance arrives.
+
+\begin{lstlisting}[caption={Stop on a stale distance (\texttt{pid\_controller.c}).},label={lst:fw-pid-timeout},firstnumber=13]
+@@SRC:firmware/control-node/controllers/pid_controller.c:13:20@@
+\end{lstlisting}
+
+A timeout is counted once, when the distance becomes stale. \texttt{isTimeout} starts as true, so the time before the first frame is not counted. The age is an unsigned difference, which stays correct when the 32-bit millisecond tick wraps after 49.7 days.
+
+\begin{lstlisting}[caption={Distance timeout, counted once per timeout (\texttt{app\_handlers.c}).},label={lst:fw-timeout},firstnumber=103]
+@@SRC:firmware/control-node/app_handlers.c:103:111@@
+\end{lstlisting}
+
+\subsection{Sensor Node Status}\label{sec:fw-err-sensor}
+
+The sensor node keeps a status byte and two counters and sends them to the control node every \SI{50}{\milli\second}. The control node copies the byte into register 9 (Table~\ref{tab:fw-sensor-bits}). The bits show the current state, and the counters show how often something happened.
+
+\begin{table}[H]
+\centering
+\caption{Bits of the sensor state (register 9); 0 = everything OK.}
+\label{tab:fw-sensor-bits}
+\begin{tabular}{l p{0.75\linewidth}}
+\toprule
+Bit & Meaning \\ \midrule
+0 & \raggedright distance out of range (outside 20--\SI{150}{\centi\metre}) or sensor disconnected \tabularnewline
+1 & \raggedright accelerometer not responding: 10 failed reads in a row (\SI{50}{\milli\second}), cleared by the next good read \tabularnewline
+2 & \raggedright init error: filter clock, ADC or accelerometer did not start; set until reset \tabularnewline
+15 & \raggedright sensor link lost: no distance for \SI{100}{\milli\second}; set by the health check, bits 0--7 are then cleared, because they would be stale \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+The range is checked on every distance read (\SI{20}{\milli\second}), so a dropout shorter than the \SI{50}{\milli\second} status period is still counted. Each dropout counts once, so a bad contact gives many events and a target leaving the range only one.
+
+\begin{lstlisting}[caption={Range check and accelerometer status on the sensor node (\texttt{sensor\_operations.c}).},label={lst:fw-sensor-status},firstnumber=38]
+@@SRC:firmware/sensor-node/periodic/sensor_operations.c:38:48@@
+\end{lstlisting}
+
+A failed accelerometer read is only counted, and bit 1 is set after ten failed reads in a row.
+
+\begin{lstlisting}[firstnumber=51]
+@@SRC:firmware/sensor-node/periodic/sensor_operations.c:51:66@@
+\end{lstlisting}
+
+\paragraph{Limitations.} Bit 0 cannot yet tell a disconnected sensor from a target beyond \SI{150}{\centi\metre}. The datasheet specifies the output only up to \SI{150}{\centi\metre} (\SIrange{0.25}{0.55}{\volt}, GP2Y0A02YK0F datasheet, Electro-optical Characteristics, p.~3), and a disconnected input may give a similar voltage. Below about \SI{15}{\centi\metre}, the output falls again, so such a target cannot be told from one at about \SI{22}{\centi\metre} (datasheet, Fig.~2, p.~5).
+
+\subsection{Health Check and LEDs}\label{sec:fw-err-health}
+
+The health check is the last operation of a pass, so it sees the state after all other operations have run. It only reads the counters, which stay in the modules that count them, and writes them to the registers.
+
+\begin{lstlisting}[caption={Health check of the control node (\texttt{health.c}).},label={lst:fw-health},firstnumber=30]
+@@SRC:firmware/control-node/health.c:30:55@@
+\end{lstlisting}
+
+The PC counts as connected while a valid request has arrived within the last second. Losing the PC does not stop the servo, because the PC is only used for diagnostics. Two user LEDs of the Discovery board show the state of the two links (Table~\ref{tab:fw-leds}).
+
+\begin{lstlisting}[firstnumber=57]
+@@SRC:firmware/control-node/health.c:57:68@@
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\caption{Status LEDs of the control node (STM32F3DISCOVERY user manual UM1570, section 6.4 ``LEDs'', p.~19).}
+\label{tab:fw-leds}
+\begin{tabular}{l l p{0.22\linewidth} p{0.20\linewidth} p{0.15\linewidth}}
+\toprule
+LED & Pin & On & Blinking & Off \\ \midrule
+LD6 green: sensor & PE15 & \raggedright sensor link OK, register 9 = 0 & \raggedright link OK, a status bit set & \raggedright sensor link lost \tabularnewline
+LD4 blue: PC & PE8 & \raggedright PC connected & -- & \raggedright no request for \SI{1}{\second} \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Emergency Stop}\label{sec:fw-estop}
+
+The e-stop button SW1 (PF4, falling edge) triggers an interrupt with the highest priority, which stops the LinMot pulses at once instead of after up to one operation period. The interrupt also sets the flag \texttt{estopActive}.
+
+\begin{lstlisting}[caption={E-stop interrupt (\texttt{estop.c}).},label={lst:fw-estop},firstnumber=12]
+@@SRC:firmware/control-node/estop.c:12:18@@
+\end{lstlisting}
+
+A GPIO operation then sets the servo to stopped, so the LinMot does not start again by itself, and clears \texttt{estopActive} once SW1 is released. While \texttt{estopActive} is set, the servo cannot be started.
+
+\begin{lstlisting}[caption={E-stop state (\texttt{app\_handlers.c}).},label={lst:fw-estop-state},firstnumber=89]
+@@SRC:firmware/control-node/app_handlers.c:89:94@@
+\end{lstlisting}

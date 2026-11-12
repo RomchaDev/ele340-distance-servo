@@ -23,12 +23,14 @@ The two links of the distance servo, their frame formats, rates and line load, a
 
 | Type | Payload | Bytes | Sent every |
 |---|---|---|---|
-| `MSG_DISTANCE` (0x01) | distance [mm], int16 | 2 | 20 ms |
-| `MSG_SENSOR_STATUS` (0x02) | status byte (bits, see error-handling.md, register 9); accelerometer errors, uint16; distance out-of-range events, uint16 | 5 | 50 ms |
+| `MSG_VOLTAGE` (0x01) | distance sensor voltage at PB1 [0.1 mV], uint16 (one ADC sample, not averaged) | 2 | 10 ms |
+| `MSG_SENSOR_STATUS` (0x02) | status byte (bits 1-2, see error-handling.md, register 9); accelerometer errors, uint16 | 3 | 50 ms |
 | `MSG_ACCELERATION` (0x03) | x, y, z [mg], int16 each | 6 | 5 ms |
 | `MSG_TEST_BUTTON` (0x10) | none; only in the communication test, both directions | 0 | on each USER button press |
 
-- Distance and acceleration are separate messages because they change at different rates: the GP2Y0A02YK0F updates only every 38.3 ms ± 9.6 ms (datasheet, Fig. 1, p. 4); the accelerometer runs at 200 Hz.
+- The sensor node sends the voltage, every reading, and does not judge it. The control node turns it into the distance with the calibration curve the PC measured ([sensor-calibration.md](sensor-calibration.md)) and checks the range. Reasons: the curve depends on the target, the mounting and our board, so it is measured with the LinMot on the control node's side; telling a near target from a far one (fold-back) needs the LinMot's motion, which only the control node knows.
+- The voltage is PB1's: sensor voltage minus the RP1 wiper (LT1789, gain 1). The calibration includes the offset, so RP1 must not be turned after calibrating.
+- Voltage and acceleration are separate messages because they change at different rates: the GP2Y0A02YK0F updates only every 38.3 ms ± 9.6 ms (datasheet, Fig. 1, p. 4); the accelerometer runs at 200 Hz.
 - Status is sent periodically, not as a one-off event, so a lost frame is replaced by the next one.
 - Each value's sample time is only known as its arrival time. If the estimator needs exact sample times, a timestamp (the sensor node's ms tick) can be added to the payloads.
 
@@ -36,12 +38,12 @@ The two links of the distance servo, their frame formats, rates and line load, a
 
 | Message | Frame [bytes] | Frames/s | Bytes/s |
 |---|---|---|---|
-| `MSG_DISTANCE` | 6 + 2 = 8 | 50 | 400 |
-| `MSG_SENSOR_STATUS` | 6 + 5 = 11 | 20 | 220 |
+| `MSG_VOLTAGE` | 6 + 2 = 8 | 100 | 800 |
+| `MSG_SENSOR_STATUS` | 6 + 3 = 9 | 20 | 180 |
 | `MSG_ACCELERATION` | 6 + 6 = 12 | 200 | 2,400 |
-| **Total** | | 270 | **3,020** |
+| **Total** | | 320 | **3,380** |
 
-3,020 / 11,520 = 26 % of the line.
+3,380 / 11,520 = 29 % of the line.
 
 ## PC link (control node ↔ PC)
 
@@ -51,11 +53,12 @@ Modbus RTU at 115200 baud, 8N1; the control node is slave 1. A request is comple
 |---|---|---|
 | 03 Read registers | start address + number of registers (1–125, consecutive) | byte count + values |
 | 06 Write one register | address + value (writable registers only) | echo of the request |
+| 16 Write several registers | start address + number of registers (1-123, consecutive) + byte count + values | start address + number |
 | anything else | – | exception 01 (illegal function) |
 
-- Unknown or read-only register: exception 02. Rejected value: exception 03.
+- Unknown or read-only register: exception 02. Rejected value: exception 03. Function 16 checks every register and value before it stores any: all or nothing.
 - A corrupt request (receive error, wrong length, bad CRC) gets no reply.
-- Functions and exception codes follow the Modbus Application Protocol Specification V1.1b3, sections 6.3, 6.6 and 7.
+- Functions and exception codes follow the Modbus Application Protocol Specification V1.1b3, sections 6.3, 6.6, 6.12 and 7.
 - The PC must send a request at least once per second (`PC_LINK_TIMEOUT_MS`), otherwise the control node shows the PC as disconnected. Reading the registers counts.
 
 ## Register map
@@ -65,11 +68,11 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | Address | Register | Access | Values |
 |---|---|---|---|
 | 0 | setpoint [mm] | read/write | 200–1500 |
-| 1 | command | read/write | 0 = stop, 1 = start; also changed by the USER button |
+| 1 | command | read/write | 0 = stop, 1 = run (needs a stored curve), 3 = calibrate (the LinMot is at its start now: the zero; needs register 23); also changed by the USER button and the e-stop |
 | 2 | controller choice | read/write | 0 = linear, 1 = linearised, 2 = Kalman-filter based |
-| 3 | distance [mm] | read | |
+| 3 | distance [mm] | read | from the voltage and the stored curve; not updated outside 200-1500 mm or without a curve |
 | 4 | deviation [mm] | read | distance − setpoint, signed |
-| 5 | servo state | read | 0 = stopped, 1 = running, 2 = e-stop |
+| 5 | servo state | read | 0 = stopped, 1 = running, 2 = e-stop, 3 = calibrating |
 | 6 | acceleration x [mg] | read | signed; newest value from the sensor node (every 5 ms) |
 | 7 | acceleration y [mg] | read | signed |
 | 8 | acceleration z [mg] | read | signed |
@@ -78,25 +81,37 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 11 | sensor link: receive errors | read | counter |
 | 12 | PC link: corrupt requests | read | counter |
 | 13 | accelerometer errors | read | counter |
-| 14 | distance out-of-range events | read | counter |
+| 14 | distance out-of-range events | read | counter, control node |
 | 15 | distance timeouts | read | counter |
-| 16 | software faults | read | counter |
+| 16 | failed operation runs | read | counter |
 | 17 | test command | read/write | for tests, every value accepted; meaning set by the test configuration |
 | 18 | test value | read | for tests, e.g. USER button press duration [ms] |
-| 19 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
+| 19 | sensor voltage [0.1 mV] | read | at PB1, every frame |
+| 20 | voltage samples | read | counter: +1 per voltage frame, so the PC takes each 10 ms value once |
+| 21 | LinMot position [0.1 mm] | read | signed, from the zero (power-on position until calibration sets it) |
+| 22 | calibration target [0.1 mm] | read/write | 0 to 10 x (register 23 - 5); the LinMot moves there in calibration mode; reset to 0 when calibration starts |
+| 23 | stroke [mm] | read/write | 50-1000; usable LinMot stroke, written before calibrating |
+| 24 | curve coefficients | read/write | 3-11; 0 = not calibrated. Writing it stores the curve in registers 25-51 in flash (only while stopped); afterwards the registers show the stored curve |
+| 25 | curve input | read/write | 0: u = voltage [V], 1: u = 1 / voltage [1/V] |
+| 26, 27 | curve offset | read/write | float, high word first; x = (u - offset) / scale |
+| 28, 29 | curve scale | read/write | float |
+| 30-51 | curve coefficients c0-c10 | read/write | floats; distance [mm] = c0 + c1 x + c2 x² + ... |
+| 52 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
 
-New operations are added at the end of the `OP_ID` enum, so the missed-deadline addresses of the existing ones do not move.
+The missed deadlines are last, because their number grows with the operation list. The `OP_ID` enum is also the run order, so a new operation can move the missed-deadline addresses of the ones after it; the PC reads them by `OP_ID`.
 
 ## Rates on the control node
 
 | What | Period |
 |---|---|
-| Take RS-422 frames (distance, acceleration) | 1 ms |
+| Receive RS-422 frames (stream core operation) | 1 ms |
+| Take RS-422 frames (voltage, acceleration) | 1 ms |
 | Take RS-422 status frame | 50 ms |
 | Modbus slave (PC requests) | 1 ms |
-| React to PC writes: setpoint | 5 ms |
-| React to PC writes: command, controller | 10 ms |
+| React to PC writes: setpoint, calibration target | 5 ms |
+| React to PC writes: command, controller, stroke, curve | 10 ms |
 | PID controller | 5 ms |
+| Calibration (LinMot to the target; position register) | 5 ms |
 | USER button, e-stop state | 10 ms |
 | Health check (registers 9 onwards, LEDs) | 100 ms |
 
@@ -107,11 +122,11 @@ Two steps, before the control loop depends on the links. The PC side is `pc-app/
 **1. Real firmware.** Both nodes connected, PC on the control node's USB (FT232R).
 
 - `python comm_test.py` (set `PORT` in the script first): with the real firmware it only polls register 18 (always 0), which is enough to keep the PC link alive.
-- Expected: LD6 (green) on, or blinking with the sensor out of range; LD4 (blue) on while the script runs. The script does not show the counters; lost frames and receive errors (registers 10, 11) need a register read with another Modbus tool for now.
+- Expected: LD6 (green) on, or blinking with the distance out of range; LD4 (blue) on while the script runs. The script does not show the counters; lost frames and receive errors (registers 10, 11) need a register read with another Modbus tool for now.
 
-**2. Test firmware.** Build and flash both nodes in the **Test** build configuration (the Debug settings plus `COMM_TEST`; output `<node>/Test/<node>.elf`). Without the IDE, uncommenting `#define COMM_TEST` in `firmware/common/core/build_config.h` does the same. Each node then runs only its test operations (`operations_config_test.c`).
+**2. Test firmware.** Build and flash both nodes in the **TestComm** build configuration (the Debug settings plus `COMM_TEST`; output `<node>/TestComm/<node>.elf`). Each node then runs only its test operations (`operations_config_comm_test.c`).
 
-Launch configurations (`*.launch`) are not in git, because they hold the ST-LINK serial number and local paths. CubeIDE creates "<node> Debug" on the first Debug As → STM32 C/C++ Application. For the test, duplicate it as "<node> Test" and set C/C++ Application to `Test/<node>.elf` and Build Configuration to Test; set Build Configuration in "<node> Debug" to Debug, so each launch builds what it flashes.
+Launch configurations (`*.launch`) are not in git, because they hold the ST-LINK serial number and local paths. CubeIDE creates "<node> Debug" on the first Debug As → STM32 C/C++ Application. For each test, duplicate it as "<node> TestComm" (or "<node> TestTimers") and set C/C++ Application to `TestComm/<node>.elf` and Build Configuration to TestComm (or the same with TestTimers); set Build Configuration in "<node> Debug" to Debug, so each launch builds what it flashes.
 
 | Action | Expected |
 |---|---|
