@@ -5,16 +5,18 @@
 #define CRC16_H
 
 #include <stdint.h>
+#include "result.h"
 
-static inline uint16_t Crc16(const uint8_t *data, uint16_t len)
+static inline Result Crc16(const uint8_t *data, uint16_t len, uint16_t *crc)
 {
-    uint16_t crc = 0xFFFF;
+    uint16_t c = 0xFFFF;
     for (uint16_t i = 0; i < len; i++) {
-        crc ^= data[i];
+        c ^= data[i];
         for (int bit = 0; bit < 8; bit++)
-            crc = (crc & 1u) ? (crc >> 1) ^ 0xA001u : (crc >> 1);
+            c = (c & 1u) ? (c >> 1) ^ 0xA001u : (c >> 1);
     }
-    return crc;                                    // sent low byte first
+    *crc = c;                                       // sent low byte first
+    return RESULT(RES_OK);
 }
 
 #endif

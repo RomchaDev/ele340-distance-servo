@@ -2,7 +2,7 @@
 
 #include "operations_config.h"
 
-#ifndef COMM_TEST                           // real operations; the test ones are in operations_config_test.c
+#ifndef TEST_BUILD                          // real operations; the tests are in operations_config_*_test.c
 #include "operation_constructors.h"
 #include "pid_controller.h"
 #include "modbus_registers.h"
@@ -10,35 +10,50 @@
 #include "stream_messages.h"
 #include "linmot.h"
 #include "health.h"
+#include "calibration.h"
+#include "curve.h"
+#include "messages.h"
 
 PeriodicOperation operations[OPERATION_COUNT];
 const int operationCount = OPERATION_COUNT;
 
-void Operations_Init(void)
+#define OP(id) &operations[id], id          // the first two arguments of every constructor
+
+// Returns the first error; the operations are created in any case.
+Result Operations_Init(void)
 {
-    UART_Init(UART_RS422);                  // baud rates etc. in CubeMX
-    UART_Init(UART_PC);
-    LinMot_Init();
-    Registers_Init();
+    Result r = UART_Init(UART_RS422);       // baud rates etc. in CubeMX
+    r = Result_First(r, UART_Init(UART_PC));
+    r = Result_First(r, LinMot_Init());
+    r = Result_First(r, Registers_Init());
+    r = Result_First(r, Curve_Init());     // no stored curve: the servo refuses to run until calibrated
+    Curve curve;
+    Curve_Get(&curve);
+    r = Result_First(r, Report_Curve(&curve));
 
-    //                                                   id                period [ms]  ...
-    // RS-422: one operation per message type; each also registers its type as accepted
-    operations[OP_ID_DISTANCE]       = MakeUartStreamOperation(OP_ID_DISTANCE,        1, UART_RS422, MSG_DISTANCE,      HandleDistance);
-    operations[OP_ID_ACCELERATION]   = MakeUartStreamOperation(OP_ID_ACCELERATION,    1, UART_RS422, MSG_ACCELERATION,  HandleAcceleration);
-    operations[OP_ID_SENSOR_STATUS]  = MakeUartStreamOperation(OP_ID_SENSOR_STATUS,  50, UART_RS422, MSG_SENSOR_STATUS, HandleSensorStatus);
+    //                                                           id                period [ms]  ...
+    // RS-422: the core operation receives, then one operation per message type takes its frames
+    r = Result_First(r, MakeStreamCoreOperation(OP(OP_ID_SENSOR_LINK),     1, UART_RS422));
+    r = Result_First(r, MakeUartStreamOperation(OP(OP_ID_VOLTAGE),         1, UART_RS422, MSG_VOLTAGE,       HandleVoltage));
+    r = Result_First(r, MakeUartStreamOperation(OP(OP_ID_ACCELERATION),    1, UART_RS422, MSG_ACCELERATION,  HandleAcceleration));
+    r = Result_First(r, MakeUartStreamOperation(OP(OP_ID_SENSOR_STATUS),  50, UART_RS422, MSG_SENSOR_STATUS, HandleSensorStatus));
 
-    operations[OP_ID_PC_LINK]        = MakeModbusCoreOperation(OP_ID_PC_LINK,         1, UART_PC, registers, REG_COUNT);
-    operations[OP_ID_SETPOINT_REG]   = MakeModbusRegOperation (OP_ID_SETPOINT_REG,    5, &registers[REG_SETPOINT],   HandleSetpoint);
-    operations[OP_ID_COMMAND_REG]    = MakeModbusRegOperation (OP_ID_COMMAND_REG,    10, &registers[REG_COMMAND],    HandleCommand);
-    operations[OP_ID_CONTROLLER_REG] = MakeModbusRegOperation (OP_ID_CONTROLLER_REG, 10, &registers[REG_CONTROLLER], HandleController);
+    r = Result_First(r, MakeModbusCoreOperation(OP(OP_ID_PC_LINK),         1, UART_PC, registers, REG_COUNT));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_SETPOINT_REG),    5, &registers[REG_SETPOINT],   HandleSetpoint));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_COMMAND_REG),    10, &registers[REG_COMMAND],    HandleCommand));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CONTROLLER_REG), 10, &registers[REG_CONTROLLER], HandleController));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_STROKE_REG),     10, &registers[REG_STROKE],     HandleStroke));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CAL_TARGET_REG),  5, &registers[REG_CAL_TARGET], HandleCalibrationTarget));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CURVE_REG),      10, &registers[REG_CURVE_COUNT], HandleCurve));
 
-    operations[OP_ID_PID_CONTROLLER] = MakeTaskOperation      (OP_ID_PID_CONTROLLER, PID_PERIOD_MS, HandlePidController);
+    r = Result_First(r, MakeTaskOperation      (OP(OP_ID_PID_CONTROLLER), PID_PERIOD_MS, HandlePidController));
+    r = Result_First(r, MakeTaskOperation      (OP(OP_ID_CALIBRATION),    CALIBRATION_PERIOD_MS, HandleCalibration));
 
-    //                                                                                   port   pin        trigger inverted
-    operations[OP_ID_START_STOP_BUTTON] = MakeGpioOperation(OP_ID_START_STOP_BUTTON, 10, GPIOA, GPIO_PIN_0, true,  false, HandleStartStopButton);  // Discovery USER button, pressed = HIGH
-    operations[OP_ID_ESTOP_STATE]       = MakeGpioOperation(OP_ID_ESTOP_STATE,       10, GPIOF, GPIO_PIN_4, false, true,  HandleEstopState);       // SW1, pressed = LOW; the stop itself: estop.c
+    //                                                                    port   pin        trigger inverted
+    r = Result_First(r, MakeGpioOperation(OP(OP_ID_START_STOP_BUTTON), 10, GPIOA, GPIO_PIN_0, true,  false, HandleStartStopButton));  // Discovery USER button, pressed = HIGH
+    r = Result_First(r, MakeGpioOperation(OP(OP_ID_ESTOP_STATE),       10, GPIOF, GPIO_PIN_4, false, true,  HandleEstopState));       // SW1, pressed = LOW; the stop itself: estop.c
 
-    operations[OP_ID_HEALTH_CHECK] = MakeTaskOperation(OP_ID_HEALTH_CHECK, HEALTH_PERIOD_MS, HandleHealthCheck);
+    return Result_First(r, MakeTaskOperation(OP(OP_ID_HEALTH_CHECK), HEALTH_PERIOD_MS, HandleHealthCheck));
 }
 
 #endif

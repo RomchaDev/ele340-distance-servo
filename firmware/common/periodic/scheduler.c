@@ -4,17 +4,18 @@
 #include "scheduler.h"
 #include "operations_config.h"
 
-void Scheduler_Tick(void)                  // every 1 ms, from Core_Tick in the SysTick interrupt
+Result Scheduler_Tick(void)                // every 1 ms, from Core_Tick in the SysTick interrupt
 {
     for (int i = 0; i < operationCount; i++) {
         PeriodicOperation *op = &operations[i];
         if (!op->enabled) continue;
         if (++op->ticks >= op->period) {
-            op->ticks = 0;                  // always reset, also after a processor error
-            if (op->due) op->missedCount++; // previous run has not happened yet: deadline missed
+            op->ticks = 0;                  // also after a processor error
+            if (op->due) op->missedCount++; // last run still pending: deadline missed
             op->due = true;
         }
     }
+    return RESULT(RES_OK);
 }
 
 static Result run(PeriodicOperation *op)
@@ -25,7 +26,8 @@ static Result run(PeriodicOperation *op)
     return r;
 }
 
-void RunDueOperations(void)                // from Core_Run, in the main loop
+// The results are consumed by HandleErr; the loop itself cannot fail.
+Result RunDueOperations(void)              // from Core_Run, in the main loop
 {
     for (int i = 0; i < operationCount; i++) {
         PeriodicOperation *op = &operations[i];
@@ -33,6 +35,7 @@ void RunDueOperations(void)                // from Core_Run, in the main loop
         op->due = false;
         run(op);
     }
+    return RESULT(RES_OK);
 }
 
 Result RunOperationNow(int id)
@@ -44,9 +47,9 @@ Result RunOperationNow(int id)
 
 // Write order matters because SysTick may interrupt: enable sets `enabled` last, disable clears it
 // first. The operation's own state is kept while disabled.
-void SetOperationEnabled(int id, bool enabled)
+Result SetOperationEnabled(int id, bool enabled)
 {
-    if (id < 0 || id >= operationCount) return;
+    if (id < 0 || id >= operationCount) return RESULT(RES_ERR_KIND);
     PeriodicOperation *op = &operations[id];
     if (enabled) {
         op->ticks = 0;
@@ -56,11 +59,13 @@ void SetOperationEnabled(int id, bool enabled)
         op->enabled = false;
         op->due = false;
     }
+    return RESULT(RES_OK);
 }
 
-// Counts errors per operation. TODO: fault codes, LEDs, safe state.
-void HandleErr(PeriodicOperation *op, Result r)
+// Counts failed runs per operation. TODO: fault codes, LEDs, safe state.
+Result HandleErr(PeriodicOperation *op, Result r)
 {
     (void)r;
     op->errorCount++;
+    return RESULT(RES_OK);
 }

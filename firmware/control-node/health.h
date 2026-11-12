@@ -4,8 +4,12 @@
 #ifndef HEALTH_H
 #define HEALTH_H
 
+#include <stdbool.h>
+#include "result.h"
+
 #define HEALTH_PERIOD_MS 100u
 
-void HandleHealthCheck(void);
+Result HandleHealthCheck(void);
+Result Health_IsPcConnected(bool *out);    // a request within PC_LINK_TIMEOUT_MS, as of the last check
 
 #endif

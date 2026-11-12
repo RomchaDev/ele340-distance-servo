@@ -6,8 +6,10 @@
 #include "periodic_operation.h"
 #include "build_config.h"
 
-#ifdef COMM_TEST
-#include "operations_config_test.h"         // the test operation list instead
+#if defined(COMM_TEST)                      // a test operation list instead
+#include "operations_config_comm_test.h"
+#elif defined(TIMER_TEST)
+#include "operations_config_timer_test.h"
 #else
 enum {
     OP_ID_DISTANCE,
@@ -20,6 +22,6 @@ enum {
 extern PeriodicOperation operations[OPERATION_COUNT];
 extern const int operationCount;
 
-void Operations_Init(void);
+Result Operations_Init(void);
 
 #endif

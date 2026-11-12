@@ -2,7 +2,7 @@
 
 #include "operations_config.h"
 
-#ifndef COMM_TEST                           // real operations; the test ones are in operations_config_test.c
+#ifndef TEST_BUILD                          // real operations; the tests are in operations_config_*_test.c
 #include "sensor_operations.h"
 #include "distance_sensor.h"
 #include "accelerometer.h"
@@ -10,19 +10,23 @@
 PeriodicOperation operations[OPERATION_COUNT];
 const int operationCount = OPERATION_COUNT;
 
-void Operations_Init(void)
-{
-    UART_Init(UART_RS422);                  // baud rate etc. in CubeMX
-    bool distanceOk = DistanceSensor_Init();
-    bool accelOk = Accelerometer_Init();
-    Sensor_SetStatusFlag(SENSOR_STATUS_INIT_ERROR, !(distanceOk && accelOk));
+#define OP(id) &operations[id], id          // the first two arguments of every constructor
 
-    // Line load at 115200 baud (~11,500 B/s): acceleration 2,400 + distance 400 + status 140 B/s
-    // (6 framing bytes per frame) = ~26 %.
-    //                                                    id                 period [ms]
-    operations[OP_ID_DISTANCE]      = MakeDistanceOperation    (OP_ID_DISTANCE,      20);   // GP2Y0A02YK0F updates every 38.3 +- 9.6 ms
-    operations[OP_ID_ACCELERATION]  = MakeAccelerationOperation(OP_ID_ACCELERATION,   5);
-    operations[OP_ID_SENSOR_STATUS] = MakeSensorStatusOperation(OP_ID_SENSOR_STATUS, 50);
+// Returns the first error. A sensor that does not start is also sent as a status bit, and the
+// operations are created in any case, so the control node learns about it.
+Result Operations_Init(void)
+{
+    Result r = UART_Init(UART_RS422);       // baud rate etc. in CubeMX
+    Result sensors = Result_First(DistanceSensor_Init(), Accelerometer_Init());
+    r = Result_First(r, sensors);
+    r = Result_First(r, Sensor_SetStatusFlag(SENSOR_STATUS_INIT_ERROR, sensors.code != RES_OK));
+
+    // Line load at 115200 baud (~11,500 B/s): acceleration 2,400 + voltage 800 + status 180 B/s
+    // (6 framing bytes per frame) = ~29 %.
+    //                                                            id                 period [ms]
+    r = Result_First(r, MakeDistanceOperation    (OP(OP_ID_DISTANCE),      10));    // GP2Y0A02YK0F updates every 38.3 +- 9.6 ms
+    r = Result_First(r, MakeAccelerationOperation(OP(OP_ID_ACCELERATION),   5));
+    return Result_First(r, MakeSensorStatusOperation(OP(OP_ID_SENSOR_STATUS), 50));
 }
 
 #endif

@@ -4,9 +4,10 @@
 #define ACCELEROMETER_H
 
 #include <stdbool.h>
+#include "result.h"
 #include "stream_messages.h"
 
-bool Accelerometer_Init(void);              // after MX_I2C1_Init
-bool Accelerometer_Read(Acceleration *a);   // blocking I2C read (~1 ms); false on an I2C error
+Result Accelerometer_Init(void);            // after MX_I2C1_Init; RES_ERR_HW on an I2C error
+Result Accelerometer_Read(Acceleration *a); // blocking I2C read (~1 ms); RES_ERR_HW on an I2C error
 
 #endif

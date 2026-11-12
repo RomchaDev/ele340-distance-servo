@@ -7,7 +7,7 @@
 #include "result.h"
 #include "stream_messages.h"
 
-Result Report_Distance(int16_t mm);
+Result Report_Voltage(uint16_t tenthMv);
 Result Report_Acceleration(const Acceleration *a);
 Result Report_SensorStatus(const SensorStatus *s);
 

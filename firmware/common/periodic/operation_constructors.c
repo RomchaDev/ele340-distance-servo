@@ -1,50 +1,63 @@
 #include "operation_constructors.h"
 #include "operation_processors.h"
 
-PeriodicOperation MakeGpioOperation(int id, uint32_t periodMs,
-                                    GPIO_TypeDef *port, uint16_t pin, bool isTrigger, bool isInverted,
-                                    GpioOperationHandler handler)
+Result MakeGpioOperation(PeriodicOperation *op, int id, uint32_t periodMs,
+                         GPIO_TypeDef *port, uint16_t pin, bool isTrigger, bool isInverted,
+                         GpioOperationHandler handler)
 {
-    return (PeriodicOperation){
+    *op = (PeriodicOperation){
         .id = id, .enabled = true, .period = periodMs, .processor = ProcessGpioOperation,
         .data.gpio = { .port = port, .pin = pin, .isTrigger = isTrigger,
                        .isInverted = isInverted, .handler = handler },
     };
+    return RESULT(RES_OK);
 }
 
-PeriodicOperation MakeUartStreamOperation(int id, uint32_t periodMs, UartKey uartKey, uint8_t type,
-                                          UartStreamOperationHandler handler)
+Result MakeStreamCoreOperation(PeriodicOperation *op, int id, uint32_t periodMs, UartKey uartKey)
 {
-    Stream_Accept(uartKey, type);
-    return (PeriodicOperation){
+    *op = (PeriodicOperation){
+        .id = id, .enabled = true, .period = periodMs, .processor = ProcessStreamCoreOperation,
+        .data.streamCore = { .uartKey = uartKey },
+    };
+    return RESULT(RES_OK);
+}
+
+Result MakeUartStreamOperation(PeriodicOperation *op, int id, uint32_t periodMs, UartKey uartKey,
+                               uint8_t type, UartStreamOperationHandler handler)
+{
+    *op = (PeriodicOperation){
         .id = id, .enabled = true, .period = periodMs, .processor = ProcessUartStreamOperation,
         .data.uartStream = { .uartKey = uartKey, .type = type, .handler = handler },
     };
+    return Stream_Accept(uartKey, type);
 }
 
-PeriodicOperation MakeModbusCoreOperation(int id, uint32_t periodMs, UartKey uartKey,
-                                          ModbusRegister *registers, uint16_t count)
+Result MakeModbusCoreOperation(PeriodicOperation *op, int id, uint32_t periodMs, UartKey uartKey,
+                               ModbusRegister *registers, uint16_t count)
 {
-    return (PeriodicOperation){
+    *op = (PeriodicOperation){
         .id = id, .enabled = true, .period = periodMs, .processor = ProcessModbusCoreOperation,
         .data.modbusCore.slave = { .uartKey = uartKey, .registers = registers, .count = count },
     };
+    return RESULT(RES_OK);
 }
 
-PeriodicOperation MakeModbusRegOperation(int id, uint32_t periodMs, const ModbusRegister *reg,
-                                         ModbusRegOperationHandler handler)
+Result MakeModbusRegOperation(PeriodicOperation *op, int id, uint32_t periodMs,
+                              const ModbusRegister *reg, ModbusRegOperationHandler handler)
 {
-    return (PeriodicOperation){
+    *op = (PeriodicOperation){
         .id = id, .enabled = true, .period = periodMs, .processor = ProcessModbusRegOperation,
         .data.modbusReg = { .reg = reg, .handler = handler,
-                               .lastSeen = reg->writeCount },   // earlier writes do not trigger
+                            .lastSeen = reg->writeCount },  // earlier writes do not trigger
     };
+    return RESULT(RES_OK);
 }
 
-PeriodicOperation MakeTaskOperation(int id, uint32_t periodMs, TaskOperationHandler handler)
+Result MakeTaskOperation(PeriodicOperation *op, int id, uint32_t periodMs, TaskOperationHandler handler)
 {
-    return (PeriodicOperation){
+    *op = (PeriodicOperation){
         .id = id, .enabled = true, .period = periodMs, .processor = ProcessTaskOperation,
         .data.task = { .handler = handler },
     };
+    return RESULT(RES_OK);
 }

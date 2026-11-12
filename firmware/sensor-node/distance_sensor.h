@@ -6,8 +6,9 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "result.h"
 
-bool DistanceSensor_Init(void);             // after the MX_..._Init calls: filter clock, ADC with DMA
-bool DistanceSensor_ReadMm(int16_t *mm);    // average of the last 20 ms; false if outside 20-150 cm (then clamped)
+Result DistanceSensor_Init(void);           // after the MX_..._Init calls: filter clock, ADC with DMA
+Result DistanceSensor_ReadVoltage(uint16_t *tenthMv);   // newest sample at PB1 [0.1 mV]
 
 #endif

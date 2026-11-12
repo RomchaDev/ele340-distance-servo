@@ -8,10 +8,18 @@ Result ProcessGpioOperation(PeriodicOperation *op)
     bool value = HAL_GPIO_ReadPin(g->port, g->pin) == GPIO_PIN_SET;
     value ^= g->isInverted;
 
+    Result r = RESULT(RES_OK);
     if (g->handler && (!g->isTrigger || value != g->lastValue))
-        g->handler(value);
+        r = g->handler(value);
     g->lastValue = value;
-    return RESULT(RES_OK);
+    return r;
+}
+
+// The only receiver of its UART, so link errors are returned here and belong to this operation.
+Result ProcessStreamCoreOperation(PeriodicOperation *op)
+{
+    if (op->processor != ProcessStreamCoreOperation) return RESULT(RES_ERR_KIND);
+    return Stream_Poll(op->data.streamCore.uartKey);
 }
 
 Result ProcessUartStreamOperation(PeriodicOperation *op)
@@ -20,9 +28,9 @@ Result ProcessUartStreamOperation(PeriodicOperation *op)
     UartStreamOperationData *s = &op->data.uartStream;
 
     StreamFrame f;
-    Result r = Stream_Receive(s->uartKey, s->type, &f);
-    if (r.code == RES_OK && s->handler) s->handler(&f);
-    return r;
+    Result r = Stream_Take(s->uartKey, s->type, &f);
+    if (r.code != RES_OK || s->handler == NULL) return r;
+    return s->handler(&f);
 }
 
 Result ProcessModbusCoreOperation(PeriodicOperation *op)
@@ -40,13 +48,11 @@ Result ProcessModbusRegOperation(PeriodicOperation *op)
 
     if (s->reg->writeCount == s->lastSeen) return RESULT(RES_NO_DATA);
     s->lastSeen = s->reg->writeCount;
-    s->handler(s->reg->value);
-    return RESULT(RES_OK);
+    return s->handler(s->reg->value);
 }
 
 Result ProcessTaskOperation(PeriodicOperation *op)
 {
     if (op->processor != ProcessTaskOperation) return RESULT(RES_ERR_KIND);
-    op->data.task.handler();
-    return RESULT(RES_OK);
+    return op->data.task.handler();
 }

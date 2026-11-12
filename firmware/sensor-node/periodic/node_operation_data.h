@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 typedef struct {
-    int16_t distanceMm;             // last distance sent
+    uint16_t tenthMv;               // last voltage sent [0.1 mV]
 } DistanceOperationData;
 
 typedef union {

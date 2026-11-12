@@ -3,8 +3,10 @@
 #ifndef PID_CONTROLLER_H
 #define PID_CONTROLLER_H
 
+#include "result.h"
+
 #define PID_PERIOD_MS 5u                    // TODO: from the control design
 
-void HandlePidController(void);
+Result HandlePidController(void);
 
 #endif

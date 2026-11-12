@@ -9,7 +9,7 @@
 
 volatile bool estopActive;
 
-// Called by the HAL for every EXTI line (one callback for all pins).
+// Called by the HAL for every EXTI line; signature fixed by the HAL, nobody to return to.
 void HAL_GPIO_EXTI_Callback(uint16_t pin)
 {
     if (pin != ESTOP_PIN) return;
@@ -17,7 +17,8 @@ void HAL_GPIO_EXTI_Callback(uint16_t pin)
     estopActive = true;
 }
 
-void Estop_Clear(void)
+Result Estop_Clear(void)
 {
     estopActive = false;
+    return RESULT(RES_OK);
 }

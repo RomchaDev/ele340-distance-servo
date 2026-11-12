@@ -1,5 +1,6 @@
 // Periodic operation types. `processor` identifies which member of `data` is used (no type tag).
-// Each node adds its own types in node_operation_data.h.
+// Each node adds its own types in node_operation_data.h. Handlers return a Result like any
+// public function; the processor passes it on to the scheduler.
 
 #ifndef PERIODIC_OPERATION_H
 #define PERIODIC_OPERATION_H
@@ -15,7 +16,7 @@
 
 // ---------------------------------------------------------------- GPIO
 
-typedef void (*GpioOperationHandler)(bool value);
+typedef Result (*GpioOperationHandler)(bool value);
 
 typedef struct {
     GPIO_TypeDef *port;
@@ -26,9 +27,17 @@ typedef struct {
     GpioOperationHandler handler;        // optional (NULL allowed)
 } GpioOperationData;
 
-// ---------------------------------------------------------------- UART stream, one operation per message type
+// ---------------------------------------------------------------- stream core operation
+// One per UART: receives all frames of the link into the slots of their types.
 
-typedef void (*UartStreamOperationHandler)(const StreamFrame *frame);
+typedef struct {
+    UartKey uartKey;
+} StreamCoreOperationData;
+
+// ---------------------------------------------------------------- UART stream, one operation per message type
+// Takes the newest frame of its type from the slot the stream core operation filled.
+
+typedef Result (*UartStreamOperationHandler)(const StreamFrame *frame);
 
 typedef struct {
     UartKey uartKey;
@@ -45,7 +54,7 @@ typedef struct {
 // ---------------------------------------------------------------- Modbus register operation
 // Reacts to PC writes into one register; the register's validator has already checked the value.
 
-typedef void (*ModbusRegOperationHandler)(uint16_t value);
+typedef Result (*ModbusRegOperationHandler)(uint16_t value);
 
 typedef struct {
     const ModbusRegister *reg;
@@ -56,7 +65,7 @@ typedef struct {
 // ---------------------------------------------------------------- task
 // Calls its handler every period, e.g. a controller.
 
-typedef void (*TaskOperationHandler)(void);
+typedef Result (*TaskOperationHandler)(void);
 
 typedef struct {
     TaskOperationHandler handler;   // required
@@ -73,6 +82,7 @@ typedef Result (*Processor)(PeriodicOperation *op);
 
 typedef union {
     GpioOperationData gpio;
+    StreamCoreOperationData streamCore;
     UartStreamOperationData uartStream;
     ModbusCoreOperationData modbusCore;
     ModbusRegOperationData modbusReg;
@@ -87,7 +97,7 @@ struct PeriodicOperation {
     volatile uint32_t ticks;        // shared with SysTick ISR
     volatile bool due;              // set by SysTick, cleared when the processor runs
     volatile uint32_t missedCount;  // SysTick found `due` still set: deadline missed
-    uint32_t errorCount;
+    uint32_t errorCount;            // failed runs (error results)
     Processor processor;            // does the operation's work; one function per operation type
     PeriodicOperationData data;     // type-specific data: one union member per operation type
 };

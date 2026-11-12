@@ -7,29 +7,41 @@
 #include "stream_messages.h"
 
 // RS-422 stream, one handler per message type
-void HandleDistance(const StreamFrame *frame);
-void HandleAcceleration(const StreamFrame *frame);
-void HandleSensorStatus(const StreamFrame *frame);
+Result HandleVoltage(const StreamFrame *frame);
+Result HandleAcceleration(const StreamFrame *frame);
+Result HandleSensorStatus(const StreamFrame *frame);
 
 // Modbus register operations (values already validated)
-void HandleSetpoint(uint16_t value);
-void HandleCommand(uint16_t value);
-void HandleController(uint16_t value);
+Result HandleSetpoint(uint16_t value);
+Result HandleCommand(uint16_t value);
+Result HandleController(uint16_t value);
+Result HandleStroke(uint16_t value);
+Result HandleCalibrationTarget(uint16_t value);
+Result HandleCurve(uint16_t count);        // stores the curve the PC wrote
 
 // GPIO
-void HandleStartStopButton(bool pressed);
-void HandleEstopState(bool pressed);
+Result HandleStartStopButton(bool pressed);
+Result HandleEstopState(bool pressed);
 
 #define DISTANCE_TIMEOUT_MS 100u            // older distance must not drive the motor
+#define SENSOR_LINK_TIMEOUT_MS 150u         // three periods of the sensor status frame
+#define DISTANCE_MIN_MM 200                 // valid range of the converted distance; TODO: from the calibration
+#define DISTANCE_MAX_MM 1500
 
-// Application state used by the controller and the health check
-int16_t App_DistanceMm(void);
-bool App_IsDistanceTimeout(void);           // true before the first frame or after the timeout
-uint16_t App_DistanceTimeouts(void);        // times the distance became older than DISTANCE_TIMEOUT_MS
-Acceleration App_Acceleration(void);
-SensorStatus App_SensorStatus(void);        // last status received from the sensor node
-int16_t App_SetpointMm(void);
-bool App_IsRunning(void);
-void App_SetSpeedCommand(float speed);
+// Application state used by the controller and the health check; values through *out
+Result App_DistanceMm(int16_t *out);
+Result App_IsDistanceTimeout(bool *out);    // true before the first frame or after the timeout
+Result App_DistanceTimeouts(uint16_t *out); // times the distance became older than DISTANCE_TIMEOUT_MS
+Result App_Acceleration(Acceleration *out);
+Result App_SensorStatus(SensorStatus *out); // last status received from the sensor node
+Result App_IsOutOfRange(bool *out);        // last converted distance outside DISTANCE_MIN_MM..MAX_MM
+Result App_RangeEvents(uint16_t *out);     // times the distance went out of range
+Result App_IsSensorLinkLost(bool *out);     // true before the first status frame or after the timeout
+Result App_SetpointMm(int16_t *out);
+Result App_IsRunning(bool *out);
+Result App_IsCalibrating(bool *out);
+Result App_CalibrationTarget(uint16_t *out);  // [0.1 mm] from the zero
+Result App_StopCalibration(void);          // e.g. when the PC link is lost
+Result App_SetSpeedCommand(float speed);
 
 #endif

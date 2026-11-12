@@ -1,7 +1,7 @@
 # STM32CubeIDE build output and personal settings
 Debug/
 Release/
-Test/
+Test*/
 .settings/
 .metadata/
 *.launch

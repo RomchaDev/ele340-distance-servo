@@ -4,8 +4,10 @@
 #ifndef CORE_H
 #define CORE_H
 
-void Core_Start(void);      // creates the node's operations and starts its UARTs
-void Core_Run(void);        // never returns: runs the due operations
-void Core_Tick(void);       // every 1 ms, from SysTick_Handler
+#include "result.h"
+
+Result Core_Start(void);    // creates the node's operations and starts its UARTs
+void Core_Run(void);        // never returns, so no Result: runs the due operations
+Result Core_Tick(void);     // every 1 ms, from SysTick_Handler
 
 #endif

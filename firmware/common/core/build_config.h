@@ -3,8 +3,11 @@
 #ifndef BUILD_CONFIG_H
 #define BUILD_CONFIG_H
 
-// Communication test: each node runs its test operations (operations_config_test.c) instead of the real
-// ones. Build and flash both nodes with the same setting.
-// #define COMM_TEST
+// Set with -D by the build configuration, not here:
+//   COMM_TEST  (TestComm):   each node runs operations_config_comm_test.c; flash both nodes with it
+//   TIMER_TEST (TestTimers): each node runs operations_config_timer_test.c
+#if defined(COMM_TEST) || defined(TIMER_TEST)
+#define TEST_BUILD                          // a test replaces the real operations
+#endif
 
 #endif

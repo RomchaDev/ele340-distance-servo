@@ -10,18 +10,22 @@ static float integral;
 static float lastDistance;
 
 // The newest distance comes from the stream operations, which run every 1 ms
-void HandlePidController(void)
+Result HandlePidController(void)
 {
-    bool timeout = App_IsDistanceTimeout(); // stale distance: stop until a new one arrives
-    if (!App_IsRunning() || timeout) {
+    bool timeout, running;
+    App_IsDistanceTimeout(&timeout);        // stale distance: stop until new data
+    App_IsRunning(&running);
+    if (!running || timeout) {
         integral = 0.0f;
-        App_SetSpeedCommand(0.0f);
-        return;
+        return App_SetSpeedCommand(0.0f);
     }
 
+    int16_t distanceMm, setpointMm;
+    App_DistanceMm(&distanceMm);
+    App_SetpointMm(&setpointMm);
     const float dt = PID_PERIOD_MS / 1000.0f;
-    float distance = (float)App_DistanceMm();
-    float error = distance - (float)App_SetpointMm();
+    float distance = (float)distanceMm;
+    float error = distance - (float)setpointMm;
 
     integral += error * dt;
 
@@ -29,5 +33,5 @@ void HandlePidController(void)
     lastDistance = distance;
 
     float output = PID_KP * error + PID_KI * integral + PID_KD * derivative;   // TODO: limits, anti-windup, D-term filtering
-    App_SetSpeedCommand(output);
+    return App_SetSpeedCommand(output);
 }

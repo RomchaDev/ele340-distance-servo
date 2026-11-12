@@ -4,6 +4,8 @@
 #include "operations_config.h"
 #include "stream.h"
 
+#ifndef TEST_BUILD                          // reads operations of the real operation list
+
 #define PC_LINK_TIMEOUT_MS   1000u          // the PC must send a request at least this often
 #define BLINK_HALF_PERIOD_MS 200u           // a multiple of HEALTH_PERIOD_MS, so the blink is even
 
@@ -14,6 +16,7 @@
 static uint32_t pcRequests;                 // the slave's request count at the last change
 static uint32_t pcRequestTick;              // when it last changed
 static bool isPcStartup = true;             // no PC request yet
+static bool pcConnected;
 
 static void set(int reg, uint32_t value)    // counters keep their low 16 bits and wrap
 {
@@ -26,40 +29,58 @@ static void set_led(uint16_t pin, bool on)
 }
 
 // The counters are owned by the modules that count them; this only reads them.
-void HandleHealthCheck(void)
+Result HandleHealthCheck(void)
 {
     uint32_t now = HAL_GetTick();
     const ModbusStats *pc = &operations[OP_ID_PC_LINK].data.modbusCore.slave.stats;
-    const StreamStats *link = Stream_Stats(UART_RS422);
-    SensorStatus sensor = App_SensorStatus();
-
-    bool linkLost = App_IsDistanceTimeout();
-    uint16_t sensorState = linkLost ? REG_SENSOR_LINK_LOST : sensor.flags;   // flags would be stale
+    StreamStats link;
+    SensorStatus sensor;
+    bool linkLost, outOfRange;
+    uint16_t timeouts, rangeEvents;
+    Stream_Stats(UART_RS422, &link);
+    App_SensorStatus(&sensor);
+    App_IsSensorLinkLost(&linkLost);
+    App_DistanceTimeouts(&timeouts);
+    App_IsOutOfRange(&outOfRange);
+    App_RangeEvents(&rangeEvents);
+    // without the link, the sensor node's flags and the range would be stale
+    uint16_t sensorState = linkLost ? REG_SENSOR_LINK_LOST
+                                    : (uint16_t)(sensor.flags | (outOfRange ? REG_SENSOR_OUT_OF_RANGE : 0u));
 
     set(REG_SENSOR_STATE, sensorState);
-    set(REG_LOST_FRAMES, link->lost);
-    set(REG_RX_ERRORS, link->errors);
+    set(REG_LOST_FRAMES, link.lost);
+    set(REG_RX_ERRORS, link.errors);
     set(REG_PC_ERRORS, pc->errors);
     set(REG_ACCEL_ERRORS, sensor.accelErrors);
-    set(REG_RANGE_EVENTS, sensor.rangeEvents);
-    set(REG_DISTANCE_TIMEOUTS, App_DistanceTimeouts());
+    set(REG_RANGE_EVENTS, rangeEvents);
+    set(REG_DISTANCE_TIMEOUTS, timeouts);
 
-    uint32_t faults = 0;
+    uint32_t failed = 0;
     for (int i = 0; i < operationCount; i++) {
-        faults += operations[i].errorCount;
+        failed += operations[i].errorCount;
         set(REG_MISSED_DEADLINES + i, operations[i].missedCount);
     }
-    set(REG_SOFTWARE_FAULTS, faults);
+    set(REG_FAILED_RUNS, failed);
 
     if (pc->requests != pcRequests) {
         pcRequests = pc->requests;
         pcRequestTick = now;
         isPcStartup = false;
     }
-    bool pcConnected = !isPcStartup && (uint32_t)(now - pcRequestTick) < PC_LINK_TIMEOUT_MS;
+    uint32_t pcAge = now - pcRequestTick;
+    pcConnected = !isPcStartup && pcAge < PC_LINK_TIMEOUT_MS;
 
     // Sensor LED: on = OK, blinking = sensor status bit set, off = link lost.
     bool blinkOn = (now / BLINK_HALF_PERIOD_MS) % 2u == 0;
     set_led(SENSOR_LED_PIN, !linkLost && (sensorState == 0 || blinkOn));
     set_led(PC_LED_PIN, pcConnected);
+    return RESULT(RES_OK);
 }
+
+Result Health_IsPcConnected(bool *out)
+{
+    *out = pcConnected;
+    return RESULT(RES_OK);
+}
+
+#endif

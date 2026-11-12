@@ -8,44 +8,42 @@ extern TIM_HandleTypeDef htim4;
 // CubeMX: ADC3 IN1 (PB1): 181.5 cycles, 12 bit
 extern ADC_HandleTypeDef hadc3;
 
-// MAX7407: f_clk = 100 x corner; 50 Hz lies between the sensor's ~26 Hz update rate and the 80 Hz RC.
-// The ADC samples on the same clock, so the filter's clock ripple becomes a constant offset.
-#define FILTER_CORNER_HZ 50u
+// MAX7407: f_clk = 100 x corner. 40 Hz passes the sensor's steps (up to 1 / 28 ms = 36 Hz) and damps
+// about 60 dB from 48 Hz (transition ratio 1.2): mains hum and everything above half the 100 Hz send
+// rate is gone. The ADC samples on the same clock, so the filter's clock ripple becomes a constant
+// offset.
+#define FILTER_CORNER_HZ 40u
 #define SAMPLE_HZ        (FILTER_CORNER_HZ * 100u)
-#define BUF_LEN          100u               // 20 ms at 5 kHz
 
 #define VDDA_V  3.0f                        // TODO: measure VDD (= VREF+) at the Discovery 3V pin
-#define WIPER_V 0.33f                       // TODO: measure at TP15; PB1 = sensor voltage - wiper
 
-static volatile uint16_t samples[BUF_LEN];
+static volatile uint16_t sample;            // the newest conversion, written by the DMA
 static PwmOut filterClock;                  // 50 % duty (MAX7407: 40-60 %); its update event triggers the ADC
 
-bool DistanceSensor_Init(void)
+Result DistanceSensor_Init(void)
 {
-    if (!PwmOut_Init(&filterClock, &htim4)) return false;
+    Result r = PwmOut_Init(&filterClock, &htim4);
+    if (r.code != RES_OK) return r;
     PwmOut_SetFrequency(&filterClock, SAMPLE_HZ);
 
     // Calibrate internal ADC error
-    if (HAL_ADCEx_Calibration_Start(&hadc3, ADC_SINGLE_ENDED) != HAL_OK) return false;
+    if (HAL_ADCEx_Calibration_Start(&hadc3, ADC_SINGLE_ENDED) != HAL_OK) return RESULT(RES_ERR_HW);
 
-    // Activate DMA writing of ADC into our samples array
-    if (HAL_ADC_Start_DMA(&hadc3, (uint32_t *)samples, BUF_LEN) != HAL_OK) return false;
+    // The DMA writes every conversion into `sample` (circular, one element). The value is only read
+    // when it is sent, so the DMA interrupts would just cost time at 4 kHz.
+    if (HAL_ADC_Start_DMA(&hadc3, (uint32_t *)&sample, 1) != HAL_OK) return RESULT(RES_ERR_HW);
+    __HAL_DMA_DISABLE_IT(hadc3.DMA_Handle, DMA_IT_TC | DMA_IT_HT);
 
-    PwmOut_Start(&filterClock);             // clock and ADC trigger on
-    return true;
+    return PwmOut_Start(&filterClock);      // clock and ADC trigger on
 }
 
-bool DistanceSensor_ReadMm(int16_t *mm)
+// PB1 = sensor voltage - RP1 wiper (LT1789, gain 1). The control node's calibrated curve maps this
+// voltage to the distance, so the wiper offset needs no correction here. No averaging: the sensor's
+// own noise changes only with its output (every 28-48 ms), so averaging the samples in between would
+// only add delay; the controller filters across sensor updates.
+Result DistanceSensor_ReadVoltage(uint16_t *tenthMv)
 {
-    uint32_t sum = 0;
-    for (uint32_t i = 0; i < BUF_LEN; i++) sum += samples[i];
-
-    float vSensor = (float)sum / BUF_LEN * VDDA_V / 4095.0f + WIPER_V;
-    float cm = 77.0f / (vSensor + 0.05f) - 9.0f;        // TODO: calibrate on the real sensor
-
-    bool inRange = cm >= 20.0f && cm <= 150.0f;     // below 20 cm the sensor curve folds back
-    if (cm < 20.0f) cm = 20.0f;
-    if (cm > 150.0f) cm = 150.0f;
-    *mm = (int16_t)(cm * 10.0f + 0.5f);     // round to nearest
-    return inRange;
+    float v = (float)sample * VDDA_V / 4095.0f;
+    *tenthMv = (uint16_t)(v * 10000.0f + 0.5f);   // round to nearest; at most 30000 at VDDA
+    return RESULT(RES_OK);
 }

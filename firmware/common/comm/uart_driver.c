@@ -19,29 +19,29 @@ typedef struct {
 static Uart uarts[UART_KEY_COUNT];          // one per UART of the node (uart_config.h)
 
 // Starts reception into rx; the HAL interrupts on an idle line and on errors.
-static void start_rx(Uart *u)
+static bool start_rx(Uart *u)
 {
     u->rxTail = 0;
     // circular DMA: runs until stopped
-    HAL_UARTEx_ReceiveToIdle_DMA(u->huart, u->rx, RX_SIZE);
+    return HAL_UARTEx_ReceiveToIdle_DMA(u->huart, u->rx, RX_SIZE) == HAL_OK;
 }
 
-void UART_Init(UartKey key)
+Result UART_Init(UartKey key)
 {
     uarts[key].huart = uartHandles[key];
-    start_rx(&uarts[key]);
+    return start_rx(&uarts[key]) ? RESULT(RES_OK) : RESULT(RES_ERR_HW);
 }
 
-bool UART_ReadByte(UartKey key, uint8_t *b)
+Result UART_ReadByte(UartKey key, uint8_t *b)
 {
     Uart *u = &uarts[key];
     // position the DMA writes next
     uint16_t head = RX_SIZE - __HAL_DMA_GET_COUNTER(u->huart->hdmarx);
     if (head == RX_SIZE) head = 0;
-    if (u->rxTail == head) return false;    // nothing to read
+    if (u->rxTail == head) return RESULT(RES_NO_DATA);      // nothing to read
     *b = u->rx[u->rxTail];
     u->rxTail = (u->rxTail + 1u) % RX_SIZE;
-    return true;
+    return RESULT(RES_OK);
 }
 
 // Sends the queue in one block, up to the buffer end if it wraps.
@@ -58,12 +58,12 @@ static void start_tx(Uart *u)
 
 // Queues the message and returns immediately; the bytes go out in the background.
 // The message is queued completely or not at all.
-bool UART_Send(UartKey key, const uint8_t *data, uint16_t len)
+Result UART_Send(UartKey key, const uint8_t *data, uint16_t len)
 {
     Uart *u = &uarts[key];
     uint16_t head = u->txHead;
     uint16_t used = (head - u->txTail + TX_SIZE) % TX_SIZE;
-    if (len > TX_SIZE - 1u - used) return false;           // not enough room
+    if (len > TX_SIZE - 1u - used) return RESULT(RES_ERR_SEND);    // not enough room
 
     for (uint16_t i = 0; i < len; i++) {
         u->tx[head] = data[i];
@@ -73,24 +73,26 @@ bool UART_Send(UartKey key, const uint8_t *data, uint16_t len)
 
     // Nothing being sent: start now; otherwise the TX-complete callback sends it.
     if (u->txChunkLen == 0) start_tx(u);
-    return true;
+    return RESULT(RES_OK);
 }
 
-bool UART_TakeIdle(UartKey key)
+Result UART_TakeIdle(UartKey key)
 {
-    if (!uarts[key].idle) return false;
+    if (!uarts[key].idle) return RESULT(RES_NO_DATA);
     uarts[key].idle = false;
-    return true;
+    return RESULT(RES_OK);
 }
 
-bool UART_TakeRxError(UartKey key)
+Result UART_TakeRxError(UartKey key)
 {
-    if (!uarts[key].rxError) return false;
+    if (!uarts[key].rxError) return RESULT(RES_OK);
     uarts[key].rxError = false;
-    return true;
+    return (Result){ .code = RES_ERR_LINK, .err = 1 };
 }
 
 // ---------------------------------------------------------------- HAL callbacks (interrupt context)
+// Their signatures are fixed by the HAL. Nobody waits for them, so they only set flags, which the
+// main context takes with UART_TakeIdle and UART_TakeRxError.
 
 static Uart *find(UART_HandleTypeDef *huart)
 {
