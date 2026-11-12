@@ -27,6 +27,10 @@ def read_lines(lines):
         lines.put(input().strip().lower())
 
 
+def send(slave, letter):     # test command to the control node (function 06)
+    slave.write_register(REG_TEST_COMMAND, ord(letter), functioncode=FC_WRITE_ONE)
+
+
 def main():
     slave = minimalmodbus.Instrument(PORT, SLAVE_ADDRESS)
     slave.serial.baudrate = BAUD
@@ -40,11 +44,11 @@ def main():
         try:
             while not lines.empty():
                 if lines.get() == "k":
-                    slave.write_register(REG_TEST_COMMAND, ord("k"), functioncode=FC_WRITE_ONE)
+                    send(slave, "k")
             pressed_ms = slave.read_register(REG_TEST_VALUE)
             if pressed_ms != 0:
                 print(f"USER button pressed for {pressed_ms / 1000:.2f} s")
-                slave.write_register(REG_TEST_COMMAND, ord("r"), functioncode=FC_WRITE_ONE)
+                send(slave, "r")
         except (minimalmodbus.ModbusException, OSError) as error:
             print(f"no valid reply: {error}")
         time.sleep(0.1)
