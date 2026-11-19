@@ -1,0 +1,5 @@
+   0.35 s  {'state': 'calibrating', 'cmd': 3, 'reg9': '0x0000', 'lost': 22, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 2, 'pos': 0.0}
+   0.38 s  {'state': 'calibrating', 'cmd': 3, 'reg9': '0x0000', 'lost': 22, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 2, 'pos': 0.2}
+  11.00 s  {'state': 'emergency stop', 'cmd': 0, 'reg9': '0x0000', 'lost': 22, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 2, 'pos': 5.2}
+  13.43 s  {'state': 'stopped', 'cmd': 0, 'reg9': '0x0000', 'lost': 22, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 2, 'pos': 5.2}
+  40.42 s  end: {'state': 'stopped', 'cmd': 0, 'reg9': '0x0000', 'lost': 22, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 2, 'pos': 5.2}

@@ -1,0 +1,4 @@
+   0.35 s  {'state': 'calibrating', 'cmd': 3, 'reg9': '0x0000', 'lost': 22, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 1, 'pos': 0.0}
+   0.91 s  at 10.8 mm: PC stops polling for 2.0 s
+   2.92 s  PC back: {'state': 'stopped', 'cmd': 0, 'reg9': '0x0000', 'lost': 22, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 2, 'pos': 30.8}
+   3.95 s  1 s later: pos 30.8 mm (must not have moved)

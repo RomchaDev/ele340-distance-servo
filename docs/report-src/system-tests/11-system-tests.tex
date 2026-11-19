@@ -1,0 +1,210 @@
+\section{System Integration Tests}\label{sec:sys}
+
+This chapter tests the parts of the system whose behaviour depends on the full load and the real
+cabling: the RS-422 link between the nodes, the supply current and ripple of both boards, and the
+error paths of the firmware. Section~\ref{sec:sys-setup} gives the setup, the following sections one
+test each; all screenshots and readings that are not in this chapter are in
+Appendix~\ref{app:sys}.
+
+\subsection{Setup}\label{sec:sys-setup}
+
+The control node carries our board (board~1 in this chapter), the sensor node the second board
+(board~2), so the sensor sits on the board with the shorter path from J3 (Figure~\ref{fig:lay-j3}).
+The LinMot card sits in mikroBUS socket~3 of the control node and drives the LinMot through X13; the
+Sharp sensor is on J3 of the sensor node, with JMP2 and JMP3 closed. The DA15 cable connects J2 of the
+two boards. The lab supply feeds \SI{24}{V} into J1 of the control node only; the sensor node takes its
+\SI{24}{V} through the DA15 cable, selected with JMP1. Both nodes run the normal firmware, except for the
+button test in Section~\ref{sec:sys-comm}, which uses the communication test firmware. All
+measurements use the Keysight MSO-X~3012T with \(\times\)10 probes.
+
+The supply's current limit must allow the inrush of both nodes: at \SI{100}{mA} the supply went into
+current limit at power-up, its voltage collapsed and the bucks of both boards ran far below their input
+range, so neither board started and L1 of the sensor node got hot. With the limit at \SI{0.3}{A} both
+nodes start every time.
+
+\subsection{Communication Between the Nodes}\label{sec:sys-comm}
+
+\paragraph{Button test.} With the communication test firmware (Section~\ref{sec:fw-commtest}), the USER button of one node sends a
+test frame that toggles LD3 on the other node. Sensor to control worked at once; control to sensor did
+not. The oscilloscope followed the frame from the control node's driver to the sensor node's
+microcontroller (Figure~\ref{fig:sys-rs422-fault}, Appendix~\ref{app:sys}): it arrived with the full
+swing at the sensor node's receiver inputs RX+ and RX$-$ (TP3, TP4), and the receiver output RO (TP5)
+switched between \SI{0}{V} and \SI{3.2}{V}, but the USART input PD9 stayed at \SI{0.2}{V}. The
+multimeter then showed \SI{0.9}{M\ohm} between TP5 and pin~14 of mikroBUS~1, where \SI{68}{\ohm} (R2)
+was expected: an open solder joint in the R2 path on board~2. After the joint was redone, the button
+test passed in both directions.
+
+\paragraph{Signal quality.} With the frame of the button test as the stimulus, we measured the link in
+both directions at the receiving board: RX+ and RX$-$ on TP3 and TP4 with the oscilloscope's math
+function showing RX+~$-$~RX$-$, and the delay from the sending board's driver input DI (TP8) to the
+receiving board's receiver output RO (TP5). Table~\ref{tab:sys-rs422} gives the results and
+Figure~\ref{fig:sys-rs422-c2s} the captures for control to sensor; the captures for the other direction
+are in Appendix~\ref{app:sys}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Quantity & Control \(\rightarrow\) sensor & Sensor \(\rightarrow\) control & Expected \\
+\midrule
+Differential swing [V] & $+2.30$ / $-2.27$ & $+2.30$ / $-2.30$ & $\geq 1.5$ into \SI{60}{\ohm} \\
+Bit time [\si{\micro s}] & 8.67 & 8.67 & 8.68 (\SI{115200}{baud}) \\
+Fall time, 10--90\,\% [ns] & 734 & 742 & 400--1200, typ.\ 700 \\
+Rise time, 10--90\,\% [ns] & 746 & 746 & 400--1200, typ.\ 700 \\
+Delay DI \(\rightarrow\) RO, falling [\si{\micro s}] & 1.30 & 1.31 & 0.63--1.52, typ.\ 0.98 \\
+Delay DI \(\rightarrow\) RO, rising [\si{\micro s}] & 1.25 & 1.25 & 0.63--1.52, typ.\ 0.98 \\
+\bottomrule
+\end{tabular}
+\caption{RS-422 link between the nodes, measured at the receiving board with the DA15 cable. Expected
+values from the ADM3488 datasheet: differential output voltage \(V_\mathrm{OD}\), Table~2 (p.~3), \(R_L = \SI{60}{\ohm}\); differential output
+transition time \(t_\mathrm{TD}\), Table~4 (p.~5), \(R_L = \SI{60}{\ohm}\); delay = driver differential
+output delay \(t_\mathrm{DD}\) (Table~4, \SIrange{600}{1400}{ns}, typ.\ \SI{900}{ns}) plus receiver
+propagation delay \(t_\mathrm{RPLH}\), \(t_\mathrm{RPHL}\) (Table~5, p.~6, \SIrange{25}{120}{ns}, typ.\
+\SI{75}{ns}).}
+\label{tab:sys-rs422}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-rs422-c2s.png}
+\caption{RS-422 link, control node to sensor node, one button-test frame. (a), (c), (d): at the sensor
+node, yellow RX+ (TP3), green RX$-$ (TP4), pink RX+~$-$~RX$-$, \SI{1}{V/div}; the side panels of (c) and
+(d) show the fall and rise time. (b): yellow DI on the control node (TP8), green RO on the sensor node
+(TP5), \SI{1}{V/div}. Single trigger on the first falling edge. The orange cursor lines carry no
+meaning.}
+\label{fig:sys-rs422-c2s}
+\end{figure}
+
+Both directions agree within a few nanoseconds, the edges are smooth without overshoot or ringing, and
+all values lie inside the datasheet ranges. The delays lie in the upper half of their range; the cable
+itself adds only a few nanoseconds per metre. A low pulse of two bits (\SI{17.39}{\micro s} at DI)
+arrives as \SI{17.33}{\micro s} at RO, so the link distorts the pulse width by about \SI{60}{ns}, under
+\SI{1}{\percent} of a bit.
+
+\paragraph{Normal firmware.} With both nodes on the normal firmware, the control node received
+100.2~voltage frames per second (designed: 100), with no lost frames and no receive errors.
+
+\subsection{Supply Current}\label{sec:sys-current}
+
+Table~\ref{tab:sys-current} compares the current from the \SI{24}{V} supply with the estimate of
+Section~\ref{sec:current-summary}. The USB cables were unplugged for this test, so the supply fed the
+Discovery boards too. The sensor's pulsed current makes the reading jump, so the table gives the range.
+For the control node alone, the DA15 cable was unplugged.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Measured [mA] & Estimate, typ.\ / max [mA] \\
+\midrule
+Both nodes & 98--102 & 116.9 / 161.9 \\
+Control node alone & 48--50 & 65.0 / 98.6 \\
+Sensor node (difference) & about 50 & 51.9 / 63.3 \\
+\bottomrule
+\end{tabular}
+\caption{Current from the \SI{24}{V} supply, both nodes running the normal firmware, LinMot standing.
+Estimates from Table~\ref{tab:current-summary}.}
+\label{tab:sys-current}
+\end{table}
+
+Without the DA15 cable, the control node's RS-422 driver loses the far \SI{120}{\ohm} termination, so it
+drives \SI{120}{\ohm} instead of \SI{60}{\ohm} and draws about \SI{18}{mA} less at \SI{3.3}{V}, about
+\SI{3.5}{mA} less at \SI{24}{V}. In the full system the control node therefore draws about \SI{53}{mA}
+and the sensor node about \SI{47}{mA}. Both stay below the typical estimate, which assumed a buck
+efficiency of \SI{70}{\percent} (Section~\ref{sec:5v-supply}).
+
+\subsection{Supply Ripple and Buck Converter}\label{sec:sys-ripple}
+
+The ripple measurements of Section~\ref{sec:asm-ripple} were repeated on the assembled system and,
+for a direct comparison of the two boards, on each board alone on the bench. One method was used
+throughout: one probe, DC coupling, \SI{10}{mV/div} around the rail, full bandwidth, \SI{1}{\micro
+s/div}, five acquisitions of 10\,000 samples. The band is the spread between the 5th and the 95th
+percentile of the samples, which leaves out the switching spikes, as the median of the five
+acquisitions. At \SI{10}{mV/div} the band takes values only in steps of about \SI{1.6}{mV}. The floor is
+the same measurement with tip and clip on the ground pin. The ground clip sits on the ground pin on the
+digital side, away from L1 (TG2 on board~1, TG1 on board~2, whose layout swaps the two), or on TP16 for
+the analog rails.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Assembled system [mV]} & \multicolumn{2}{c}{Board alone [mV]} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Rail & Control (board~1) & Sensor (board~2) & Board~1 & Board~2 \\
+\midrule
+Floor, digital ground pin & 16.1 & 12.9 & 4.8 & 4.8 \\
+V5 & 19.3 & 12.9 & 6.4 & 4.8 \\
+V3.3\_D & 14.5 & 14.5 & 4.8 & 6.4 \\
+Floor, TP16 & 14.5 & 11.3 & 4.8 & 4.8 \\
+V3.3\_A & 16.1 & 11.3 & 4.8 & 4.8 \\
+\(V_\mathrm{BIAS}\) & 16.1 & 12.9 & 6.4 & 4.8 \\
+\bottomrule
+\end{tabular}
+\caption{Ripple band (5--95\,\% spread, median of five acquisitions), resolution \SI{1.6}{mV}. Levels:
+V5 \SI{4.97}{V}, V3.3\_D \SI{3.289}{V} (board~1) and \SI{3.300}{V} (board~2), V3.3\_A \SI{3.298}{V},
+\(V_\mathrm{BIAS}\) \SI{1.647}{V}, the same in all four columns within \SI{1}{mV}. Screenshots in
+Appendix~\ref{app:sys}.}
+\label{tab:sys-ripple}
+\end{table}
+
+On the bench every rail of both boards is at its floor or one resolution step above it, and the one-step
+differences go both ways, so the boards behave the same. In the assembled system all floors are two to
+three times higher: the probe loop picks up the second buck, which is not synchronised with the first,
+the Discovery boards and the LinMot drive, which keeps switching on its own supply next to the control
+node. With all our boards switched off, the floor was still \SI{8.0}{mV} at the control node and
+\SI{6.4}{mV} at the sensor node. Each rail stays within one step of its floor except V5 on the control
+node, about \SI{3}{mV} above, and the probe lead alone changed that reading by \SI{6}{mV} when it was
+moved. The ripple on every rail is therefore below what the probe resolves in the assembled system. A
+moving LinMot (calibration mode, \SI{20}{mm/s}) did not change the sensor node's analog rails either
+(Appendix~\ref{app:sys}).
+
+\paragraph{Buck converter at full load.} Figure~\ref{fig:sys-buck} shows the switch node of the sensor
+node's buck, measured at the terminal of L1 that is not connected to V5. The converter switches at
+\SI{523}{kHz} with a duty cycle of \SI{22.2}{\percent}, slightly above \(V_o/V_i = 5/24 =
+\SI{20.8}{\percent}\) because D1's forward voltage (\SI{0.6}{V} in the capture) adds to the output
+voltage during the off phase. The off phase stays at D1's forward voltage until the next turn-on, without
+the ring-up to V5 that marks the end of the coil current: the buck runs in continuous conduction mode.
+This agrees with the load: about \SI{170}{mA} at \SI{5}{V} for the sensor node, far above half the coil's ripple
+current, \(\Delta I_L/2 \approx \SI{40}{mA}\) at \SI{24}{V} and the measured duty cycle (formula in
+Section~\ref{sec:asm-results}), below which the coil current would fall to zero.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/sys-buck-swnode.png}
+\caption{Switch node of the sensor node's buck converter in the assembled system, \SI{5}{V/div},
+\SI{1}{\micro s/div}: \SI{523}{kHz}, duty cycle \SI{22.2}{\percent}, \SI{24.4}{V} high, \SI{-0.6}{V}
+low (D1 conducting).}
+\label{fig:sys-buck}
+\end{figure}
+
+A second probe on the switch node cannot serve as a timing reference for the ripple measurement: its
+input capacitance draws current pulses at every \SI{24}{V} edge through the shared ground clip, which
+raised the floor at TG1 from \SI{12.9}{mV} to \SI{24.1}{mV} with spikes of \SI{400}{mV}. The ripple
+was therefore measured with one probe only.
+
+\subsection{Error Paths}\label{sec:sys-errors}
+
+The error paths of Section~\ref{sec:fw-errors} were tested on the assembled system with the normal
+firmware, a PC polling the status every \SI{50}{ms} and the LinMot in calibration mode where motion was
+needed.
+
+\begin{itemize}
+    \item \textbf{Sensor link lost.} Pulling the DA15 cable cuts the sensor node's supply and the link.
+    Register~9 changed to \texttt{0x8000} (link lost) and the control node's green LD6 went out; the blue
+    LD4 (PC link) stayed on. After the cable was plugged in again, the sensor node restarted, register~9
+    returned to 0 and LD6 came on, with no receive errors. The lost-frames counter rose by 22 at the
+    reconnection because the restarted sensor node begins its sequence numbers again. When the PC
+    stopped polling at the end of the test, LD4 went out.
+    \item \textbf{PC link lost during calibration.} The PC stopped polling while the LinMot moved towards
+    \SI{50}{mm} at \SI{20}{mm/s}, at \SI{10.8}{mm}. The control node stopped the calibration by itself
+    and the LinMot stood at \SI{30.8}{mm}, \SI{20}{mm} = \SI{1.0}{s} further, the PC timeout. It did not
+    move again.
+    \item \textbf{Emergency stop.} Pressing SW1 on the control node during a calibration move stopped the
+    LinMot at once and set the state to emergency stop; after the release the state changed to stopped
+    and the LinMot stayed where it was. The USER button did not start it again, because running needs a
+    stored calibration curve.
+\end{itemize}

@@ -1,0 +1,2 @@
+   0.01 s  {'state': 'stopped', 'cmd': 0, 'reg9': '0x0000', 'lost': 0, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 1, 'pos': 0.0}
+  39.97 s  {'state': 'stopped', 'cmd': 0, 'reg9': '0x8000', 'lost': 0, 'rxerr': 0, 'pcerr': 1, 'tmo': 0, 'failed': 1, 'pos': 0.0}
