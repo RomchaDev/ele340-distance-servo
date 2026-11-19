@@ -8,6 +8,8 @@
 #include "linmot.h"
 #include "curve.h"
 #include "calibration.h"
+#include "scheduler.h"
+#include "operations_config.h"
 
 typedef enum { MODE_STOPPED = 0, MODE_RUNNING = 1, MODE_CALIBRATING = 3 } Mode;   // = command values
 
@@ -16,6 +18,7 @@ static uint16_t sampleCount;                // voltage frames received, wraps
 static bool isOutOfRange;                   // last converted distance outside the valid range
 static uint16_t rangeEvents;
 static int16_t distanceMm;
+static uint16_t distanceCount;              // valid distances, wraps
 static uint32_t distanceTick;               // HAL_GetTick() of the last valid distance
 static bool isStartup = true;               // no valid distance yet
 static bool isTimeout = true;               // result of the last check, so each timeout is counted once;
@@ -85,6 +88,7 @@ Result HandleVoltage(const StreamFrame *frame)         // MSG_VOLTAGE
     if (outOfRange) return r;
 
     distanceMm = (int16_t)lroundf(mm);
+    distanceCount++;
     distanceTick = HAL_GetTick();
     isStartup = false;
     r = Result_First(r, Report_Distance(distanceMm));
@@ -121,11 +125,18 @@ Result HandleCommand(uint16_t value)
     return set_mode((Mode)value);
 }
 
+// Only the chosen controller variant runs; they share the PID state, so switching while running
+// does not jump. 1 (linearised) does not exist yet and runs the plain PID.
 Result HandleController(uint16_t value)
 {
     controllerChoice = (uint8_t)value;
-    // TODO: SetOperationEnabled() so that only the chosen controller variant runs
+#ifndef TEST_BUILD                          // the test operation lists have no controllers
+    bool kalman = value == CONTROLLER_KALMAN;
+    Result r = SetOperationEnabled(OP_ID_PID_CONTROLLER, !kalman);
+    return Result_First(r, SetOperationEnabled(OP_ID_PID_KALMAN_CONTROLLER, kalman));
+#else
     return RESULT(RES_OK);
+#endif
 }
 
 Result HandleStroke(uint16_t value)
@@ -177,6 +188,7 @@ Result HandleEstopState(bool pressed)
 // ---------------------------------------------------------------- state for the controller
 
 Result App_DistanceMm(int16_t *out)        { *out = distanceMm;       return RESULT(RES_OK); }
+Result App_DistanceCount(uint16_t *out)    { *out = distanceCount;    return RESULT(RES_OK); }
 Result App_Acceleration(Acceleration *out) { *out = acceleration;     return RESULT(RES_OK); }
 Result App_SensorStatus(SensorStatus *out) { *out = sensorStatus;     return RESULT(RES_OK); }
 Result App_IsOutOfRange(bool *out)         { *out = isOutOfRange;     return RESULT(RES_OK); }
@@ -216,5 +228,6 @@ Result App_SetSpeedCommand(float speed)
     if (mode == MODE_CALIBRATING) return RESULT(RES_OK);     // the calibration drives the LinMot; not a failed run
     bool on;
     App_IsRunning(&on);
-    return on ? LinMot_SetSpeed(speed) : LinMot_Stop();
+    Result r = Report_SpeedCommand(on ? speed : 0.0f);
+    return Result_First(r, on ? LinMot_SetSpeed(speed) : LinMot_Stop());
 }

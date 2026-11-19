@@ -23,7 +23,9 @@ enum {
     OP_ID_STROKE_REG,
     OP_ID_CAL_TARGET_REG,
     OP_ID_CURVE_REG,
-    OP_ID_PID_CONTROLLER,   // controllers: alternatives, only one enabled
+    OP_ID_ESTIMATOR,        // Kalman estimate of the distance, before the controllers, in every mode
+    OP_ID_PID_CONTROLLER,   // controllers: alternatives, only one enabled (REG_CONTROLLER)
+    OP_ID_PID_KALMAN_CONTROLLER,
     OP_ID_CALIBRATION,      // drives the LinMot in calibration mode instead of the controllers
     OP_ID_START_STOP_BUTTON,
     OP_ID_ESTOP_STATE,

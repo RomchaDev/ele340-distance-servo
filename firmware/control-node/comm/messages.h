@@ -19,5 +19,8 @@ Result Report_LinMotPosition(int16_t tenthMm);
 Result Report_CalibrationTarget(uint16_t tenthMm);  // reset when calibration starts
 Result Report_Curve(const Curve *c);       // the curve in use, so the PC can read it back
 Result Read_Curve(uint16_t count, Curve *out);     // the curve the PC wrote into the registers
+Result Read_Float(int reg, float *out);     // a float parameter in two registers (high word first)
+Result Report_SpeedCommand(float mmS);      // rounded to whole mm/s
+Result Report_Kalman(float mm, float gain); // estimate [mm], gain 0..1 (stored x 1000)
 
 #endif

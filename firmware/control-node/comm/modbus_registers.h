@@ -11,7 +11,7 @@
 enum {                      // index = address
     REG_SETPOINT,           // 0  read/write: setpoint [mm]
     REG_COMMAND,            // 1  read/write: 0 = stop, 1 = start, 3 = calibrate (the LinMot is at its zero now)
-    REG_CONTROLLER,         // 2  read/write: 0 = linear, 1 = linearised, 2 = Kalman-filter based
+    REG_CONTROLLER,         // 2  read/write: 0 = PID on the measured distance, 1 = linearised (not implemented: as 0), 2 = PID on the Kalman estimate
     REG_DISTANCE,           // 3  read only:  distance [mm] from the calibration curve
     REG_DEVIATION,          // 4  read only:  distance - setpoint [mm], signed (two's complement)
     REG_STATE,              // 5  read only:  0 = stopped, 1 = running, 2 = emergency stop, 3 = calibrating
@@ -38,7 +38,17 @@ enum {                      // index = address
     REG_CURVE_OFFSET,       // 26, 27 float:  x = (u - offset) / scale; floats: high word first
     REG_CURVE_SCALE = REG_CURVE_OFFSET + 2,     // 28, 29 float
     REG_CURVE_COEF = REG_CURVE_SCALE + 2,       // 30-51 float: distance [mm] = c0 + c1 x + c2 x^2 + ...
-    REG_MISSED_DEADLINES = REG_CURVE_COEF + 2 * CURVE_MAX_COEFS,   // 52 + OP_ID counter: missed deadlines of each operation
+    REG_PID_KP = REG_CURVE_COEF + 2 * CURVE_MAX_COEFS,   // 52, 53 float: Kp [1/s] = (mm/s) per mm
+    REG_PID_TI = REG_PID_KP + 2,                // 54, 55 float: Ti [s]; 0 = no integral action
+    REG_PID_TD = REG_PID_TI + 2,                // 56, 57 float: Td [s]; 0 = no derivative action
+    REG_PID_TF = REG_PID_TD + 2,                // 58, 59 float: Tf [s], filter of the measurement for the D term
+    REG_PID_B = REG_PID_TF + 2,                 // 60, 61 float: setpoint weight b 0..1; 1 = no setpoint filter
+    REG_TEST_SPEED = REG_PID_B + 2,             // 62 read/write: open-loop test speed [mm/s], signed (plan 3.3, mode not implemented yet)
+    REG_SPEED_COMMAND,      // 63 read only:  speed commanded to the LinMot [mm/s], signed
+    REG_KALMAN_Q,           // 64, 65 float:  Kalman process noise Q [mm^2] per sample
+    REG_KALMAN_DISTANCE = REG_KALMAN_Q + 2,     // 66 read only: Kalman estimate of the distance [mm], signed
+    REG_KALMAN_GAIN,        // 67 read only:  Kalman gain x 1000 (0 = model only, 1000 = sensor only)
+    REG_MISSED_DEADLINES,   // 68 + OP_ID counter: missed deadlines of each operation
     REG_COUNT = REG_MISSED_DEADLINES + OPERATION_COUNT
 };
 

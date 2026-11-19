@@ -5,6 +5,8 @@
 #ifndef TEST_BUILD                          // real operations; the tests are in operations_config_*_test.c
 #include "operation_constructors.h"
 #include "pid_controller.h"
+#include "estimator.h"
+#include "scheduler.h"
 #include "modbus_registers.h"
 #include "app_handlers.h"
 #include "stream_messages.h"
@@ -46,7 +48,10 @@ Result Operations_Init(void)
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CAL_TARGET_REG),  5, &registers[REG_CAL_TARGET], HandleCalibrationTarget));
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CURVE_REG),      10, &registers[REG_CURVE_COUNT], HandleCurve));
 
+    r = Result_First(r, MakeTaskOperation      (OP(OP_ID_ESTIMATOR),      ESTIMATOR_PERIOD_MS, HandleEstimator));
     r = Result_First(r, MakeTaskOperation      (OP(OP_ID_PID_CONTROLLER), PID_PERIOD_MS, HandlePidController));
+    r = Result_First(r, MakeTaskOperation      (OP(OP_ID_PID_KALMAN_CONTROLLER), PID_PERIOD_MS, HandlePidKalmanController));
+    r = Result_First(r, SetOperationEnabled(OP_ID_PID_KALMAN_CONTROLLER, false));   // REG_CONTROLLER starts at 0 (plain PID)
     r = Result_First(r, MakeTaskOperation      (OP(OP_ID_CALIBRATION),    CALIBRATION_PERIOD_MS, HandleCalibration));
 
     //                                                                    port   pin        trigger inverted

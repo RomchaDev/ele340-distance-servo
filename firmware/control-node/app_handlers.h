@@ -14,7 +14,9 @@ Result HandleSensorStatus(const StreamFrame *frame);
 // Modbus register operations (values already validated)
 Result HandleSetpoint(uint16_t value);
 Result HandleCommand(uint16_t value);
-Result HandleController(uint16_t value);
+Result HandleController(uint16_t value);    // CONTROLLER_...
+#define CONTROLLER_PID 0u                  // REG_CONTROLLER values
+#define CONTROLLER_KALMAN 2u
 Result HandleStroke(uint16_t value);
 Result HandleCalibrationTarget(uint16_t value);
 Result HandleCurve(uint16_t count);        // stores the curve the PC wrote
@@ -30,6 +32,7 @@ Result HandleEstopState(bool pressed);
 
 // Application state used by the controller and the health check; values through *out
 Result App_DistanceMm(int16_t *out);
+Result App_DistanceCount(uint16_t *out);   // +1 per valid distance, wraps: the controllers run once per new value
 Result App_IsDistanceTimeout(bool *out);    // true before the first frame or after the timeout
 Result App_DistanceTimeouts(uint16_t *out); // times the distance became older than DISTANCE_TIMEOUT_MS
 Result App_Acceleration(Acceleration *out);

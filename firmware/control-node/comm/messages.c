@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 #include "messages.h"
 #include "modbus.h"
@@ -62,4 +63,27 @@ Result Report_Acceleration(const Acceleration *a)
     Result r = Modbus_Set(&registers[REG_ACCEL_X], (uint16_t)a->x);
     r = Result_First(r, Modbus_Set(&registers[REG_ACCEL_Y], (uint16_t)a->y));
     return Result_First(r, Modbus_Set(&registers[REG_ACCEL_Z], (uint16_t)a->z));
+}
+
+Result Read_Float(int reg, float *out)
+{
+    *out = get_float(reg);
+    return RESULT(RES_OK);
+}
+
+// Rounded and limited to int16, NaN -> 0.
+static uint16_t to_reg16(float v)
+{
+    if (!(v == v)) return 0;
+    if (v > 32767.0f) v = 32767.0f;
+    if (v < -32768.0f) v = -32768.0f;
+    return (uint16_t)(int16_t)lroundf(v);
+}
+
+Result Report_SpeedCommand(float mmS) { return Modbus_Set(&registers[REG_SPEED_COMMAND], to_reg16(mmS)); }
+
+Result Report_Kalman(float mm, float gain)
+{
+    Result r = Modbus_Set(&registers[REG_KALMAN_DISTANCE], to_reg16(mm));
+    return Result_First(r, Modbus_Set(&registers[REG_KALMAN_GAIN], to_reg16(gain * 1000.0f)));
 }

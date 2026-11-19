@@ -18,7 +18,13 @@ static uint8_t validate_command(uint16_t value)
 
 static uint8_t validate_controller(uint16_t value)
 {
-    return (value <= 2) ? 0 : MODBUS_EX_ILLEGAL_VALUE;                      // 0 linear, 1 linearised, 2 Kalman
+    return (value <= 2) ? 0 : MODBUS_EX_ILLEGAL_VALUE;                      // 0 PID, 1 linearised (as 0), 2 PID + Kalman
+}
+
+static uint8_t validate_test_speed(uint16_t value)
+{
+    int16_t v = (int16_t)value;
+    return (v >= -200 && v <= 200) ? 0 : MODBUS_EX_ILLEGAL_VALUE;          // [mm/s], LINMOT_MAX_SPEED_MM_S
 }
 
 static uint8_t validate_stroke(uint16_t value)
@@ -54,13 +60,23 @@ ModbusRegister registers[REG_COUNT] = {
     [REG_STROKE]       = { .writable = true, .validate = validate_stroke },
     [REG_CURVE_COUNT]  = { .writable = true, .validate = validate_curve_count },
     [REG_CURVE_INPUT]  = { .writable = true, .validate = validate_curve_input },
+    // Floats, high word first: Kp = 1.0, Ti = 0, Td = 0, Tf = 0.05, b = 1.0, Q = 0.25 (KALMAN_Q_DEFAULT)
+    [REG_PID_KP]       = { .value = 0x3F80 },
+    [REG_PID_TF]       = { .value = 0x3D4C }, [REG_PID_TF + 1] = { .value = 0xCCCD },
+    [REG_PID_B]        = { .value = 0x3F80 },
+    [REG_TEST_SPEED]   = { .writable = true, .validate = validate_test_speed },
+    [REG_KALMAN_Q]     = { .value = 0x3E80 },
 };
 
 Result Registers_Init(void)
 {
     for (uint16_t i = 0; i < REG_COUNT; i++)
         registers[i].address = i;
-    for (uint16_t r = REG_CURVE_OFFSET; r < REG_MISSED_DEADLINES; r++)
-        registers[r].writable = true;     // float halves: every bit pattern accepted, checked when stored
+    // Float halves: every bit pattern accepted; the curve is checked when stored, the PID and Kalman
+    // parameters are sanitised when used.
+    for (uint16_t r = REG_CURVE_OFFSET; r < REG_TEST_SPEED; r++)
+        registers[r].writable = true;
+    registers[REG_KALMAN_Q].writable = true;
+    registers[REG_KALMAN_Q + 1].writable = true;
     return RESULT(RES_OK);
 }
