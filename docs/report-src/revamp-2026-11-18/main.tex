@@ -1,0 +1,109 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{microtype,xcolor,graphicx,booktabs,tabularx,longtable,array,amsmath,amssymb,siunitx,listings,enumitem,fancyhdr,caption,float}
+\usepackage{pdfpages}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{uisblue}{HTML}{005B82}
+\definecolor{todogray}{HTML}{666666}
+\definecolor{codegray}{HTML}{F4F6F7}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\setlength{\headheight}{14pt}
+\setcounter{tocdepth}{2}
+
+% Fill in these fields.
+\newcommand{\groupnumber}{XX}
+\newcommand{\students}{Ivan Krasilnyi, Artem Nykyforov, Roman Kozlov, Artur Vasylkov}
+\newcommand{\testdate}{DD.MM.2026}
+\newcommand{\cubever}{STM32CubeIDE 2.2.0}
+\newcommand{\pythonver}{Python 3.14.6 / Visual Studio Code}
+\newcommand{\board}{STM32F3 Discovery with ELE340 shield board}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{ELE340 -- Distance Servo}
+\rhead{}
+\cfoot{\thepage}
+
+\lstset{language=C,backgroundcolor=\color{codegray},basicstyle=\ttfamily\small,
+keywordstyle=\color{uisblue}\bfseries,commentstyle=\color{todogray},numbers=left,
+numberstyle=\tiny\color{todogray},frame=single,breaklines=true,
+showstringspaces=false,columns=fullflexible}
+
+\newcommand{\todo}[1]{\textcolor{todogray}{\textit{[FILL IN: #1]}}}
+\newcommand{\reportfigure}[3][0.88\linewidth]{%
+\begin{figure}[H]\centering
+\IfFileExists{figures/#2}{\includegraphics[width=#1,height=.38\textheight,keepaspectratio]{figures/#2}}{%
+\fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+\texttt{figures} folder:\[4pt]\texttt{\detokenize{#2}}}}}
+\caption{#3}\end{figure}}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{22mm}
+{\Large University of Stavanger\par}
+\vspace{16mm}
+{\color{uisblue}\rule{\linewidth}{1.2pt}\par}
+\vspace{8mm}
+{\Huge\bfseries Distance Servo Project Report\par}
+\vspace{4mm}
+{\Large ELE340 Electronics Development and System Design\par}
+\vspace{8mm}
+{\color{uisblue}\rule{\linewidth}{1.2pt}\par}
+\vfill
+{\large \students\par}
+\vfill
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\input{sections/00-innledning}
+
+\clearpage
+\part{Specifications}\label{part:specs}
+\input{sections/00a-behovsspesifikasjon}
+\input{sections/00b-funksjonsspesifikasjon}
+\input{sections/00c-systemdesign}
+
+\clearpage
+\part{Hardware}\label{part:hardware}
+\input{sections/05-grsn-board}
+\input{sections/09-oppgave-6.4}
+\input{sections/10-oppgave-6.6}
+
+\clearpage
+\part{Firmware}\label{part:firmware}
+\input{sections/09a-firmware-architecture}
+\input{sections/09b-firmware-communication}
+\input{sections/09b2-firmware-timers}
+\input{sections/09b3-firmware-sensor}
+\input{sections/09b4-firmware-linmot}
+\input{sections/09c-firmware-errors}
+\input{sections/09d-firmware-cubemx}
+
+\clearpage
+\part{System Tests}\label{part:tests}
+\input{sections/11-system-tests}
+
+\clearpage
+\part{Discussion}\label{part:discussion}
+\input{sections/12-ai-workflow}
+\input{sections/13-conclusion}
+
+\clearpage
+\appendix
+\input{sections/A0a-schematic}
+\input{sections/A0-current-details}
+\input{sections/A1-assembly-records}
+\input{sections/A2-system-test-records}
+\input{sections/A5-firmware-details}
+\input{sections/A3-platform-tests}
+
+\end{document}

@@ -1,0 +1,35 @@
+\section{Conclusion}\label{sec:conclusion}
+
+\subsection{What the Product Does}
+
+The distance servo consists of a sensor node, a control node, a LinMot drive and a PC application, and
+the parts that are finished work together in the assembled system:
+\begin{itemize}
+\item \textbf{Supply.} Both nodes run from one \SI{24}{V} supply and together draw about
+\SI{100}{mA}, below the estimate (Section~\ref{sec:sys-current}). No regulator is loaded above
+\SI{20}{\percent} of its maximum output current (Section~\ref{sec:regulator-limits}), and the ripple on
+every rail is below what the probe resolves in the assembled system (Section~\ref{sec:sys-ripple}).
+\item \textbf{Link between the nodes.} The RS-422 link meets the datasheet values in both directions,
+and the control node receives the designed 100 voltage frames per second without losses or receive
+errors (Section~\ref{sec:sys-comm}).
+\item \textbf{Motor output.} The control node outputs the step pulses at the commanded frequency and
+changes the frequency only at the end of a period (Section~\ref{sec:fw-timer-test}).
+\item \textbf{Safety.} The emergency stop stops the LinMot at once, and a lost sensor link or a lost PC
+link during calibration is detected and handled (Section~\ref{sec:sys-errors}).
+\item \textbf{Calibration.} The PC application calibrates the sensor by moving the LinMot and stores the
+calibration curve on the control node. \todo{Result of the calibration: curve, accuracy, noise.}
+\end{itemize}
+\todo{Closed-loop result: step response and tracking of a moving object, once the controller is tuned.}
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item The Sharp sensor measures \SIrange{20}{150}{cm} and updates its output only every
+\SIrange{28}{48}{ms}, which limits how fast the servo can follow the object.
+\todo{Behaviour below \SI{20}{cm}, where the sensor output falls again, and the solution chosen.}
+\item When the PC link is lost during calibration, the LinMot keeps moving until the PC timeout of
+\SI{1}{s} has passed (\SI{20}{mm} at the calibration speed, Section~\ref{sec:sys-errors}).
+\item The VBIAS output has no bypass capacitor, so disturbances on it are not filtered
+(Section~\ref{sec:capacitors}).
+\item \todo{Further limitations found in the closed-loop tests.}
+\end{itemize}

@@ -9,9 +9,7 @@ Things to do in the firmware part of the report (Overleaf) that are easy to forg
 ef{sec:fw-sensor}`) for the sample buffer. Point it to the subsection on the ADC buffer once it exists.
 - **Timer Output (14.1), Choice of mode, sensor node bullet:** says the ADC samples have to come at the filter clock frequency, with `\ref{sec:fw-sensor}` to the whole Sensor Node section. Point it to the subsection that explains why, once it exists.
 
-- **Task 6.6 (`10-oppgave-6.6.tex`), intro:** "The full function test of the board is described in the system integration chapter." Replace with `\ref` to that chapter once it exists.
-- **Task 6.6, RS-422 Loopback Test (`sec:asm-rs422`), last paragraph:** "We therefore measure it with the oscilloscope in the system integration test, on the real link." Point it to that subsection once it exists. The measurements to do there (differential swing, rise/fall time against ADM3488 Table 4 p. 5, DI→RO delay, on the receiving board's TP3/TP4): `ele340-distance-servo-extras/docs-hardware/GRSN_test_plan_RS422_loopback.md`, Part A.
-- **Task 6.6, Supply Ripple, Result paragraph:** "we repeat the same measurements at full load in the system integration test." Point it to the full-load ripple subsection once it exists.
+- **Task 6.6, Sensor input and filter (stage list):** "The filtering itself needs a clock from the microcontroller and is tested in the system integration." Not tested yet; point it to the calibration / Sensor Node section once the filtered signal is measured, or reword.
 
 ## Open decisions
 
@@ -19,25 +17,22 @@ ef{sec:fw-sensor}`) for the sample buffer. Point it to the subsection on the ADC
 
 - **Sensor calibration (firmware and PC app done 2026-10-30, report partly):** `docs/sensor-calibration.md`. The sensor-control communication in the report is updated (09b: voltage message, line load, timing, `fw-stream-frame`; 09c: range check on the control node, register 9 bit 0 and 14, listings, `fw-errors`; 09a: `fw-operations`). Still to write: the calibration itself (Sensor Node chapter: voltage measurement, curve, PC app, noise; 09c's range paragraph already refers to `sec:fw-sensor` for the curve).
 
-- **No averaging, 40 Hz filter (firmware, PC app and docs done 2026-11-12, report not):** the sensor node sends one ADC sample every 10 ms; MAX7407 corner 40 Hz (TIM4 4 kHz) as in the lectures. Report changes:
-  - Sensor Node chapter, the reason not to average (Roman wants it stated): the GP2Y0A02YK0F updates every 28-48 ms, and its own noise (±20 mV, Sharp FAQ in lecture 10-28 p. 1: ±10 mm at 20 cm to ±50-60 mm at 150 cm) changes only with its output, so all ADC samples between two updates carry the same error. Averaging them removes only ADC noise (LSB 0.73 mV) and adds delay: a 20 ms mean shows a new sensor value fully only 20-40 ms after it appears. The 40 Hz corner damps about 60 dB from 48 Hz, so mains hum and everything above half the 100 Hz send rate is gone before sampling; each new sensor value reaches the control node within 10 ms. Noise across sensor updates is left to the controller's filter.
-  - 09b: voltage message every 10 ms: messages table 100 frames/s, 800 B/s, total 320 frames/s and 3,380 B/s, 29 %; reading may stop for 256 / 3380 ≈ 76 ms; any "20 ms" for the voltage in the text and timing table.
-  - 09c: "converts every voltage frame (20 ms)" becomes 10 ms.
-  - 09a: `fw-operations` re-rendered (`docs/report-src/fw-operations.png`: "Distance, 10 ms", "ADC sample, voltage"); upload.
-  - 09d ADC paragraph: TIM4 at 4 kHz, next trigger 250 µs later (not 200 µs at 5 kHz), DMA writes into one variable (circular) instead of a buffer, DMA interrupts off.
-  - Timer Output (14): filter clock 4 kHz instead of 5 kHz, wherever stated or calculated; hardware chapters that give the MAX7407 corner as 50 Hz, if any.
+- **No averaging, 40 Hz filter (firmware, PC app, docs and report done 2026-11-17, except the Sensor Node chapter):** 09a/09b/09c/09d/Timer Output/6.2 and `fw-operations` are updated. Still to write in the Sensor Node chapter, the reason not to average (Roman wants it stated): the GP2Y0A02YK0F updates every 28-48 ms, and its own noise (±20 mV, Sharp FAQ in lecture 10-28 p. 1: ±10 mm at 20 cm to ±50-60 mm at 150 cm) changes only with its output, so all ADC samples between two updates carry the same error. Averaging them removes only ADC noise (LSB 0.73 mV) and adds delay: a 20 ms mean shows a new sensor value fully only 20-40 ms after it appears. The 40 Hz corner damps about 60 dB from 48 Hz, so mains hum and everything above half the 100 Hz send rate is gone before sampling; each new sensor value reaches the control node within 10 ms. Noise across sensor updates is left to the controller's filter.
   - Open: `PID_PERIOD_MS` is 5 ms (TODO), so the PID sees each distance twice; set it to 10 ms or run it on each new value when the control is designed.
 
 - **Distance fold-back below 15 cm:** paused until the sensor is measured; the distance message is decided (the sensor node sends every voltage, the control node converts it) ("Measure first" in `docs/distance-fold-back.md`: LT1789 clipping, calibration sweep with the LinMot, noise, update timing). Then decide which safety net to implement and whether the near side can extend the range; the report gets a paragraph with the spacer as solution and the others as alternatives considered.
 
 ## Waiting for measurements
 
-- **Task 6.6, stage 8 buck paragraph (discontinuous mode, `10-oppgave-6.6.tex`):** currently argued from the calculation (ΔI_L/2 ≈ 24 mA at 10 V = board load) and Artur's remark about ringing before turn-on; no capture of our own in the report. Rewrite once the switch node is scoped at 24 V, board alone and full system (procedure in `ele340-distance-servo-extras/docs-hardware/GRSN_test_notes_2026-10-22.md`, section 5, "To do: measure the buck's conduction mode"): add the screenshots as a figure, state the measured duty cycle against the CCM value (≈ 22 % at 24 V), and also update the Supply Ripple "Result" paragraph.
+- **Task 6.6, stage 8 buck paragraph:** now ends with a reference to the CCM capture at full load in the System Integration Tests (`sec:sys-ripple`, `sys-buck-swnode.png`). Optional: a capture of the switch node with the board alone at 24 V (DCM) as a figure next to it.
 - **Task 6.6, "The Assembled Boards" (`10-oppgave-6.6.tex`, end of the chapter):** `\todo` and an empty framed placeholder (`fig:asm-photos`). Fill in photos of both assembled boards, top and bottom, once the second board is soldered.
 - **Task 6.6, appendix "RS-422 Loopback Test" (`app:asm-rs422`, Table `tab:asm-rs422`):** the chapter says the test passed on both boards. Fill in the second board's two results (normal loopback, pairs swapped); `\todo{result}` marks the cells.
 - **Task 6.6, appendix "Second Board" (`A1-assembly-records.tex`):** `\todo` for the second board's stage readings (filled plan or a table like the first board's).
+- **Task 6.6, appendix: ripple of the second board.** Test kit in `docs/tests/ripple-board2/` (also `Downloads\ripple-board2.zip`; README for the people, AGENT.md for their Claude). The testers add the table `tab:asm-ripple-board2` and the screenshots to the appendix themselves; Roman gets a message only if the result differs. Afterwards: check their appendix addition, and add one sentence in the Supply Ripple section that both boards were measured. On board 2, TG1/TG2 swap position (TG2 is next to the buck), so the pins differ from ours for the same function.
 
 - **Error handling (15.4, Limitations):** update once the raw ADC value of a disconnected sensor and of a target beyond 150 cm are measured.
+
+- **LinMot bring-up 2026-11-12 (firmware and docs done, report not):** drive settings in `firmware/README.md`, LinMot output section (Position Indexing, Step Dir, 1 µm, VA limits 0.3 m/s / 10 m/s², homing, zero offset 0, position limit = stroke); DIR low = positive (tested); 10 → 50 mm measured about 40 mm. Goes into the LinMot Output chapter. Also two firmware fixes found at bring-up: (1) the UART driver takes the idle line from the IRQ handler (`UART_IrqIdle`) — described in 09b (UART Driver) on 2026-11-17. (2) The PID operation no longer counts as a failed run while calibrating. (3) Calibrate right after power-up was stopped at once: "PC connected" came from the 100 ms health check, so for the first 100 ms it read "not connected"; now computed at call time (`update_pc_connected`). (4) The stroke register operation runs every 1 ms, so a calibrate command in the next request sees the new stroke (with 10 ms both could fall into one pass, command first). Also calibration now starts after the drive's homing instead of pushing the slider by hand (`docs/sensor-calibration.md`).
 
 - **LinMot position and limits (firmware done, report not):** `linmot.c` now counts the pulses in hardware (TIM2 clocked by TIM3 via ITR2) and brakes before soft limits (v = sqrt(2 a d)). Goes into the LinMot Output chapter; the MCU configuration chapter (pins/timers) then needs TIM2 too. Report frozen until the system is assembled.
 
@@ -46,6 +41,8 @@ ef{sec:fw-sensor}`) for the sample buffer. Point it to the subsection on the ADC
   - Modes: command 3 = calibrate, state 3 = calibrating, running needs a stored curve (`set_mode` in `app_handlers.c`); 09a listing of `HandleStartStopButton` (now `set_mode`) and the operation-list line numbers; the new operations (stroke, calibration target and curve registers; calibration) are not in `fw-operations`.
   - 09c: errors around calibration (PC link lost during calibration stops it; a curve written while not stopped is refused; no curve: running refused) are in `docs/error-handling.md` only.
   - 09d: TIM2 as the LinMot pulse counter (set up in `linmot.c`, not CubeMX); the last flash page reserved for the curve (linker script).
+
+- **System Integration Tests (`11-system-tests.tex`, `A2-system-test-records.tex`, written 2026-11-17):** sources and figure script in `docs/report-src/system-tests/`, data in `docs/tests/system/results-2026-11-16.md`. To add after calibration: the raw ADC values (sensor unplugged, target beyond 150 cm) for 15.4 Limitations, the link counters during calibration, and the step signal at maximum speed (PID bring-up).
 
 ## Sections still to write
 
@@ -65,3 +62,12 @@ ef{sec:fw-sensor}`) for the sample buffer. Point it to the subsection on the ADC
 ## Report sources
 
 - `docs/report-src/` keeps the LaTeX sources and figure scripts that are not only in Overleaf (the scratchpad is cleaned regularly): `09c-template.tex`, `09d-firmware-cubemx.tex`, `fw_clock.py`. Overleaf stays the master; copy edits back here.
+
+## Report revamp 2026-11-18 (product documentation)
+
+Sources and change log in `docs/report-src/revamp-2026-11-18/README.md`. Follow-ups:
+
+- **ADC sampling time:** decided 2026-11-18 to keep 181.5 cycles (R_AIN max 15 kOhm, about three times U6's output impedance); 601.5 cycles is named in Appendix `app:cur-adc` as the alternative.
+- **Titles in the other session's chapters:** `09-oppgave-6.4.tex` and `10-oppgave-6.6.tex` still say "Task 6.4:" / "Task 6.6:", and 6.6 says "(Task 6.2: Current Consumption Analysis)"; the chapter is now "Current Consumption and Supply Capacity" (`sec:task62`). The current details 6.6 refers to (`sec:rs422-interface`, `sec:digital-power-supply`) moved to Appendix A, labels unchanged.
+- **`\todo`s added:** intro photo of the assembled servo; AI chapter (other tools, LinMot setup, which chapters were AI-drafted, four team opinions, overall view); conclusion (calibration result, closed loop, below-20-cm behaviour, further limitations); 00c functional tests (calibration, LinMot output, closed loop references).
+- **PC application:** no chapter yet; the product documentation needs one (calibration app, bring-up tool, simulator).

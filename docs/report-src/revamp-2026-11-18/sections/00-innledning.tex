@@ -1,0 +1,28 @@
+\section{Introduction}\label{sec:intro}\label{sec:intro-product}
+
+The distance servo keeps the distance between a movable platform and an object that moves along one
+axis constant. A Sharp GP2Y0A02YK0F infrared sensor on the platform measures the distance to the object
+(\SIrange{20}{150}{cm}), and a LinMot linear motor moves the platform. The system has four parts
+(block diagram in Figure~\ref{fig:systemskjema}):
+\begin{itemize}[nosep]
+\item \textbf{Sensor node}, on the platform: samples the sensor voltage through a filter and an
+amplifier and sends it every \SI{10}{ms} to the control node over an RS-422 link.
+\item \textbf{Control node}, stationary: converts the voltage into a distance with a calibration curve,
+runs the controller and drives the LinMot with step and direction pulses. It stops the motor at once
+when its emergency-stop button is pressed or a fault is detected.
+\item \textbf{LinMot drive and motor}: a C1100 drive with a PS01 linear motor, which moves one step per
+pulse in the commanded direction.
+\item \textbf{PC application}: a Python program connected to the control node over USB, which sets the
+desired distance, starts and stops the servo, calibrates the sensor and shows and logs the
+measurements.
+\end{itemize}
+Both nodes consist of an STM32F3DISCOVERY board (STM32F303 microcontroller), the STM32F3 Discovery Shield
+and our interface board ELE340\_GRSN (Section~\ref{sec:grsn}). The control node takes \SI{24}{V} from a
+lab supply and passes it on to the sensor node through the DA15 cable that also carries the RS-422 link.
+\todo{Photo of the assembled distance servo (both nodes, LinMot, sensor, target).}
+
+Part~\ref{part:specs} gives the needs, the functions and the system design. Part~\ref{part:hardware}
+describes the interface board, its design and its assembly, Part~\ref{part:firmware} the firmware of
+both nodes and Part~\ref{part:tests} the tests of the assembled system. Part~\ref{part:discussion}
+describes how AI tools were used in the development and concludes. The appendices hold the details and
+measurement records the main text refers to.
