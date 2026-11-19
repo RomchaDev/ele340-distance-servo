@@ -39,6 +39,20 @@
    "Td": 0.0,
    "Tf": 0.05
   },
+  "Fast": {
+   "name": "SIMC PI, Tc = 0.6 tau: faster, small overshoot, more jitter",
+   "Kp": 9.226245691043362,
+   "Ti": 0.4263974643622792,
+   "Td": 0.0,
+   "Tf": 0.05
+  },
+  "Calm": {
+   "name": "P only, Tc = 3 tau: calm at standstill, no overshoot, lags a moving target",
+   "Kp": 3.6904982764173444,
+   "Ti": 0.0,
+   "Td": 0.0,
+   "Tf": 0.05
+  },
   "F": {
    "name": "PID: A + Td = tau/2 (series), parallel form",
    "Kp": 7.842308837386857,
