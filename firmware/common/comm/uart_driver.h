@@ -17,4 +17,6 @@ Result UART_Send(UartKey key, const uint8_t *data, uint16_t len);  // queues and
 Result UART_TakeIdle(UartKey key);      // RES_OK once per silent period (1 character) after data, else RES_NO_DATA
 Result UART_TakeRxError(UartKey key);   // RES_ERR_LINK once after a receive error (parity, noise, framing, overrun or DMA), else RES_OK
 
+void UART_IrqIdle(UART_HandleTypeDef *huart);   // call first in each UART's IRQ handler (stm32f3xx_it.c)
+
 #endif

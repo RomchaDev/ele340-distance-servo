@@ -50,6 +50,13 @@ static void update_position(void)
     position += forward ? (int32_t)n : -(int32_t)n;
 }
 
+// DIR low = the drive's positive direction, away from its homing stop (tested on the rig, 2026-11-12).
+static void set_direction(bool fwd)
+{
+    HAL_GPIO_WritePin(DIR_PORT, DIR_PIN, fwd ? GPIO_PIN_RESET : GPIO_PIN_SET);
+    forward = fwd;
+}
+
 // Caps the target speed towards a limit so that the ramp can still stop there:
 // v <= sqrt(2 a d), with d shortened by the travel until the next call (|v| dt).
 static float brake_for_limits(float target, float dt)
@@ -69,6 +76,7 @@ Result LinMot_Init(void)
 {
     stopped = true;
     limited = false;
+    set_direction(false);                   // the pin matches `forward` from the start
     Result r = PwmOut_Init(&pulses, &htim3);    // first: the counter check needs TIM3 stopped, output low
     return Result_First(r, start_counter());
 }
@@ -114,8 +122,7 @@ Result LinMot_SetSpeed(float target)
         if (fwd != forward) {               // direction changes only while no pulses are output
             PwmOut_Stop(&pulses);
             update_position();              // the last pulses still belong to the old direction
-            HAL_GPIO_WritePin(DIR_PORT, DIR_PIN, fwd ? GPIO_PIN_SET : GPIO_PIN_RESET);   // TODO: which level is which direction (test)
-            forward = fwd;
+            set_direction(fwd);
         }
         r = Result_First(PwmOut_SetFrequency(&pulses, hz), PwmOut_Start(&pulses));   // Start: no effect while pulsing
     }

@@ -10,7 +10,7 @@
 
 enum {                      // index = address
     REG_SETPOINT,           // 0  read/write: setpoint [mm]
-    REG_COMMAND,            // 1  read/write: 0 = stop, 1 = start, 3 = calibrate (the LinMot is at its start now)
+    REG_COMMAND,            // 1  read/write: 0 = stop, 1 = start, 3 = calibrate (the LinMot is at its zero now)
     REG_CONTROLLER,         // 2  read/write: 0 = linear, 1 = linearised, 2 = Kalman-filter based
     REG_DISTANCE,           // 3  read only:  distance [mm] from the calibration curve
     REG_DEVIATION,          // 4  read only:  distance - setpoint [mm], signed (two's complement)

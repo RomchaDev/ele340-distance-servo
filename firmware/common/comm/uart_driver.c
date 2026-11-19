@@ -101,12 +101,13 @@ static Uart *find(UART_HandleTypeDef *huart)
     return NULL;
 }
 
-// Called on idle line, and on half/full buffer (DMA). Only the idle event matters to us.
-void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size)
+// Idle line, from the UART's IRQ handler before the HAL's, which then clears the flag. Not from
+// HAL_UARTEx_RxEventCallback: the HAL reports no idle event when the data end exactly at the end of
+// the circular buffer, so every request ending there was missed (2 of 32 Modbus reads).
+void UART_IrqIdle(UART_HandleTypeDef *huart)
 {
-    (void)size;
     Uart *u = find(huart);
-    if (u != NULL && HAL_UARTEx_GetRxEventType(huart) == HAL_UART_RXEVENT_IDLE)
+    if (u != NULL && __HAL_UART_GET_FLAG(huart, UART_FLAG_IDLE) && __HAL_UART_GET_IT_SOURCE(huart, UART_IT_IDLE))
         u->idle = true;
 }
 

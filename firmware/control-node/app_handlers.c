@@ -38,7 +38,7 @@ static Result update_state(void)
 
 // Stop, run and calibrate, the same for the PC (command register) and the PA0 button. Running needs
 // a stored calibration curve, calibrating the stroke; nothing starts while the e-stop is active.
-// Entering calibration takes the LinMot's position as the zero: the user has retracted it by hand.
+// Entering calibration takes the LinMot's position as the zero: the drive has homed to its 0 mm.
 // Running and calibrating only start from stopped; switching directly between them stops.
 // The command register always shows the actual mode.
 static Result set_mode(Mode m)
@@ -213,7 +213,7 @@ Result App_IsDistanceTimeout(bool *out)
 // In calibration mode the calibration operation drives the LinMot, so the controllers' commands are ignored.
 Result App_SetSpeedCommand(float speed)
 {
-    if (mode == MODE_CALIBRATING) return RESULT(RES_DISABLED);
+    if (mode == MODE_CALIBRATING) return RESULT(RES_OK);     // the calibration drives the LinMot; not a failed run
     bool on;
     App_IsRunning(&on);
     return on ? LinMot_SetSpeed(speed) : LinMot_Stop();

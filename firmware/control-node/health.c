@@ -28,6 +28,19 @@ static void set_led(uint16_t pin, bool on)
     HAL_GPIO_WritePin(LED_PORT, pin, on ? GPIO_PIN_SET : GPIO_PIN_RESET);
 }
 
+// From the PC link's request count at call time, so a calibrate right after the first request
+// does not see a result up to HEALTH_PERIOD_MS old ("not connected") and stop at once.
+static void update_pc_connected(uint32_t now)
+{
+    const ModbusStats *pc = &operations[OP_ID_PC_LINK].data.modbusCore.slave.stats;
+    if (pc->requests != pcRequests) {
+        pcRequests = pc->requests;
+        pcRequestTick = now;
+        isPcStartup = false;
+    }
+    pcConnected = !isPcStartup && now - pcRequestTick < PC_LINK_TIMEOUT_MS;
+}
+
 // The counters are owned by the modules that count them; this only reads them.
 Result HandleHealthCheck(void)
 {
@@ -62,13 +75,7 @@ Result HandleHealthCheck(void)
     }
     set(REG_FAILED_RUNS, failed);
 
-    if (pc->requests != pcRequests) {
-        pcRequests = pc->requests;
-        pcRequestTick = now;
-        isPcStartup = false;
-    }
-    uint32_t pcAge = now - pcRequestTick;
-    pcConnected = !isPcStartup && pcAge < PC_LINK_TIMEOUT_MS;
+    update_pc_connected(now);
 
     // Sensor LED: on = OK, blinking = sensor status bit set, off = link lost.
     bool blinkOn = (now / BLINK_HALF_PERIOD_MS) % 2u == 0;
@@ -79,6 +86,7 @@ Result HandleHealthCheck(void)
 
 Result Health_IsPcConnected(bool *out)
 {
+    update_pc_connected(HAL_GetTick());
     *out = pcConnected;
     return RESULT(RES_OK);
 }

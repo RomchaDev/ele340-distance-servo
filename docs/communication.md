@@ -68,7 +68,7 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | Address | Register | Access | Values |
 |---|---|---|---|
 | 0 | setpoint [mm] | read/write | 200–1500 |
-| 1 | command | read/write | 0 = stop, 1 = run (needs a stored curve), 3 = calibrate (the LinMot is at its start now: the zero; needs register 23); also changed by the USER button and the e-stop |
+| 1 | command | read/write | 0 = stop, 1 = run (needs a stored curve), 3 = calibrate (the LinMot is at its zero now, after homing; needs register 23); also changed by the USER button and the e-stop |
 | 2 | controller choice | read/write | 0 = linear, 1 = linearised, 2 = Kalman-filter based |
 | 3 | distance [mm] | read | from the voltage and the stored curve; not updated outside 200-1500 mm or without a curve |
 | 4 | deviation [mm] | read | distance − setpoint, signed |

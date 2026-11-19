@@ -42,7 +42,7 @@ Result Operations_Init(void)
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_SETPOINT_REG),    5, &registers[REG_SETPOINT],   HandleSetpoint));
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_COMMAND_REG),    10, &registers[REG_COMMAND],    HandleCommand));
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CONTROLLER_REG), 10, &registers[REG_CONTROLLER], HandleController));
-    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_STROKE_REG),     10, &registers[REG_STROKE],     HandleStroke));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_STROKE_REG),      1, &registers[REG_STROKE],     HandleStroke));    // in the pass of the write: a calibrate right after it sees the stroke
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CAL_TARGET_REG),  5, &registers[REG_CAL_TARGET], HandleCalibrationTarget));
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CURVE_REG),      10, &registers[REG_CURVE_COUNT], HandleCurve));
 
