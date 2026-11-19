@@ -15,7 +15,7 @@ The curve of the Sharp GP2Y0A02YK0F (voltage over distance) is measured on the r
 ## Procedure (PC app)
 
 1. Connect (COM port of the FT232R, or "Simulator"). Enter the usable stroke, the nearest and farthest distance and the step; the app shows the rounds and the estimated time.
-2. Start. The app asks to disable the drive, push the slider fully to its start by hand, enable the drive, and place the target at the nearest distance, measured carefully (the absolute reference). Continue writes the stroke and command 3: the control node takes this position as the zero.
+2. Start. The app asks to home the drive (Home button; the slider stops at the drive's 0 mm, 10 mm from the end stop) and place the target at the nearest distance, measured carefully (the absolute reference). Continue writes the stroke and command 3: the control node takes this position as the zero.
 3. Each round: the LinMot steps out (default 1 mm), waits the settle time (150 ms), and the app reads 6 new 10 ms readings (40 in the overlaps; the sensor gives a new value only every 28-48 ms); every 20 steps it stands for 2.5 s (noise dwell). Progress bar with the remaining time.
 4. After a round the LinMot returns to the zero. The app asks to move the target to the next round's start distance; roughly is enough.
 5. After the last round the app stops the control node, aligns the rounds, fits the curve and shows: points, fit and the noise band (mean ± 2σ); fit error and noise in mm over the distance; the coefficients and the noise table. The degree (2-10, +/-), the input (1/V or V) and the fit range can be changed.
@@ -65,12 +65,12 @@ From the LinMot manual "Motion Control SW" for A1100/C1100/C1200/E1200/E1400 (20
 - **Homing:** the homing state "is used to define the position of the system according a mechanical reference, a home switch or an index", optionally followed by a move to an initial position, which should be "a little apart from this mechanical stop to avoid overheating of the motor" (sections 3.9 and 3.11). LinMot Talk 6 calls "Mechanical Stop Negative Search" the most frequently used homing mode. The status word has a "Homed" bit and the warn word "Motor Not Homed".
 - **Limits:** jogging moves "to the maximal position" / "to the minimal position" (sections 3.16, 3.17), so the drive has a position range; the manual does not say whether the range clamps the indexing target or raises an error. The drive also has limit switch inputs (X4.8, X4.9, section 7.2.3).
 
-**Decision: by hand once, then by the pulse count.** Before round 1, the user retracts the slider by hand with the drive disabled and confirms in the PC app; the firmware sets its position to 0. In every later round, the firmware returns to 0 by sending as many pulses back as it sent out (it knows the travel of each round), so the user only moves the target. This needs no homing and never pushes the slider against the stop.
+**Decision: the drive's homing once, then the pulse count.** Before round 1, the user homes the drive (Home button: mechanical stop negative search, then to the drive's 0 mm, 10 mm from the stop; settings in `firmware/README.md`) and confirms in the PC app; the firmware sets its position to 0. In every later round, the firmware returns to 0 by sending as many pulses back as it sent out (it knows the travel of each round), so the user only moves the target. Only the homing touches the stop.
 
 Conditions (to check on the rig):
 
-- The drive stays enabled from the confirmation to the end of the calibration; if it is disabled or goes into an error state, the reference is lost and the flow restarts with retracting by hand.
-- Enabling the drive at the retracted position does not move the slider (the position indexing starts from the actual position, no jump to an old count).
+- The drive stays enabled from the confirmation to the end of the calibration; if it is disabled or goes into an error state, the reference is lost and the flow restarts with homing.
+- After homing, indexing starts at the drive's 0 mm (Zero Position Offset 0), so the slider does not jump.
 
 Alternatives considered: the drive's own homing against the mechanical stop (needs the homing set up in LinMot Talk for the Step/Dir run mode), and a timed run into the stop from the firmware (only usable if the drive clamps at its limit without an error and without keeping the excess counts).
 

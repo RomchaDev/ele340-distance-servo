@@ -210,7 +210,7 @@ class CalibrationRun:
         sign = 1.0 if s.away else -1.0
         first = self.rounds[0].zero_distance(s.away)
         self._wait_user(
-            "1. Disable the drive and push the slider fully to its start by hand, then enable the drive.\n"
+            "1. Home the drive (Home button): the slider stops at its 0 mm, 10 mm from the end stop.\n"
             f"2. Place the target {first:.0f} mm from the sensor. Measure carefully: this is the absolute "
             "reference of the whole curve.\nThen press Continue.", need_calibrating=False)
         self.link.user_placed_target(first)
@@ -264,28 +264,49 @@ class CalibrationRun:
 
 
 # ---------------------------------------------------------------- after the sweep
+CLIP_MARGIN_V = 0.02        # points closer than this to the lowest voltage count as clipped (amplifier floor)
+MIN_ALIGN_SLOPE = 2e-5      # V/mm; a flatter overlap cannot tell the distance, so the round keeps its placement
+
+
+def clip_floor_v(data):
+    """Voltage below which a point is at the amplifier's floor (the far end clipped by the offset)."""
+    v = np.array([p["voltage_v"] for p in data.points])
+    return float(np.percentile(v, 1)) + CLIP_MARGIN_V
+
+
+def usable_d_max(data):
+    """Farthest distance whose voltage is above the clip floor."""
+    d, v = data.arrays()
+    above = d[v > clip_floor_v(data)]
+    return float(above.max()) if above.size else float(d.max())
+
+
 def align_rounds(data):
     """Shifts each round so that its overlap with the previous round lies on it; returns the shifts [mm].
     The same distance gives the same voltage in both rounds, so the shift is the placement error.
     A straight line through the previous round's overlap (short enough to be straight) turns each
-    voltage of the new round into a distance; averaging over the overlap keeps the noise down."""
+    voltage of the new round into a distance; averaging over the overlap keeps the noise down.
+    Clipped points (at the amplifier's floor) say nothing about the distance and are left out; a round
+    without a usable overlap keeps its hand placement (shift 0)."""
+    floor = clip_floor_v(data)
     shifts = [0.0]
     rounds = sorted({p["round"] for p in data.points})
     for k in rounds[1:]:
-        prev = [p for p in data.points if p["round"] == k - 1]
+        prev = [p for p in data.points if p["round"] == k - 1 and p["voltage_v"] > floor]
         cur = [p for p in data.points if p["round"] == k]
-        cd = np.array([p["distance_mm"] for p in cur])
-        cv = np.array([p["voltage_v"] for p in cur])
-        lo, hi = cd.min(), cd.max()
-        po = [p for p in prev if lo <= p["distance_mm"] <= hi]     # the previous round's part of the overlap
+        use = [p for p in cur if p["voltage_v"] > floor]
         shift = 0.0
-        if len(po) >= 5:
-            pd = np.array([p["distance_mm"] for p in po])
-            pv = np.array([p["voltage_v"] for p in po])
-            a, b = np.polyfit(pd, pv, 1)                            # V = a d + b
-            ov = (cd >= pd.min()) & (cd <= pd.max())
-            if ov.sum() >= 5 and abs(a) > 1e-6:
-                shift = float(np.mean((cv[ov] - b) / a - cd[ov]))
+        if use:
+            cd = np.array([p["distance_mm"] for p in use])
+            cv = np.array([p["voltage_v"] for p in use])
+            po = [p for p in prev if cd.min() <= p["distance_mm"] <= cd.max()]  # previous round's part of the overlap
+            if len(po) >= 5:
+                pd = np.array([p["distance_mm"] for p in po])
+                pv = np.array([p["voltage_v"] for p in po])
+                a, b = np.polyfit(pd, pv, 1)                        # V = a d + b
+                ov = (cd >= pd.min()) & (cd <= pd.max())
+                if ov.sum() >= 5 and abs(a) > MIN_ALIGN_SLOPE:
+                    shift = float(np.mean((cv[ov] - b) / a - cd[ov]))
         for p in cur:
             p["distance_mm"] += shift
         for w in data.dwells:

@@ -1,14 +1,19 @@
 """Distance sensor calibration for the ELE340 distance servo (control node over Modbus RTU).
 
-    python calibration_app.py
+    python calibration_app.py [--api-port 8770]
 
 Choose the FT232R's COM port, or "Simulator" to try everything without the rig.
 Procedure and background: docs/sensor-calibration.md.
+The app also serves its functions as tools on http://127.0.0.1:8770 (api_server.py; GET /tools lists them),
+so scripts and AI assistants can drive it while it owns the serial port.
 """
 
+import argparse
 import datetime
 import os
 import queue
+import statistics
+import threading
 import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -19,6 +24,7 @@ from matplotlib.figure import Figure
 from serial.tools import list_ports
 
 import calibration as cal
+from api_server import DEFAULT_PORT, ToolServer
 from servo_link import COMMAND_STOP, INPUT_INVERSE, INPUT_VOLTAGE, ServoLink
 from servo_sim import SimServo
 
@@ -42,7 +48,7 @@ def fmt_time(seconds):
 
 
 class App(tk.Tk):
-    def __init__(self):
+    def __init__(self, api_port=DEFAULT_PORT):
         super().__init__()
         self.title("ELE340 distance sensor calibration")
         self.geometry("1250x780")
@@ -54,6 +60,11 @@ class App(tk.Tk):
         self.live = {}                      # round -> ([d], [v]) for the live plot
         self.live_dirty = False
         self.live_drawn = 0.0             # time of the last live redraw
+        self.tk_calls = queue.Queue()       # API calls that must run on the GUI thread
+        self.log = []                       # events for the API: {"i", "t", "kind", "text"}
+        self.last_status = None
+        self.run_progress = None            # (fraction, eta_s) of the running calibration
+        self.points_this_run = 0
 
         self._build_top()
         nb = ttk.Notebook(self)
@@ -68,6 +79,13 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll_events)
         self.after(500, self._poll_status)
+        self.api = ToolServer(api_port)
+        self._register_tools()
+        try:
+            self.api.start()
+            self.title(f"ELE340 distance sensor calibration  (API on 127.0.0.1:{api_port})")
+        except OSError as e:
+            self._log("warning", f"API not started: {e}")
 
     # ---------------------------------------------------------------- top bar: connection and status
     def _build_top(self):
@@ -112,6 +130,7 @@ class App(tk.Tk):
                 messagebox.showerror("Stop failed", str(e))
 
     def _show_status(self, st):
+        self.last_status = st
         self.status.set(f"{self.link.name}: {st.state_name} | voltage {st.voltage_v:.4f} V | "
                         f"distance {st.distance_mm} mm | LinMot {st.linmot_mm:.1f} mm | "
                         f"curve: {st.curve_count or 'none'} coefficients")
@@ -221,6 +240,9 @@ class App(tk.Tk):
         self.canvas_live.draw_idle()
         self.progress["value"] = 0
         self.progress_text.set("")
+        self.points_this_run = 0
+        self.run_progress = (0.0, cal.estimate_s(s))
+        self._log("start", f"calibration started: {s}")
         self.run = cal.CalibrationRun(self.link, s, lambda kind, **d: self.events.put((kind, d)))
         self.btn_start.config(state="disabled")
         self.btn_cancel.config(state="normal")
@@ -248,11 +270,24 @@ class App(tk.Tk):
                 self._handle(kind, d)
         except queue.Empty:
             pass
+        try:
+            while True:
+                self.tk_calls.get_nowait()()
+        except queue.Empty:
+            pass
         if self.live_dirty and time.monotonic() - self.live_drawn > 1.0:     # redrawing is slow with many points
             self._draw_live()
         self.after(150, self._poll_events)
 
     def _handle(self, kind, d):
+        if kind in ("instruction", "warning", "error"):
+            self._log(kind, d["text"] + (" [waiting for Continue]" if d.get("wait") else ""))
+        elif kind in ("done", "cancelled"):
+            self._log(kind, f"{self.points_this_run} points")
+        if kind == "progress":
+            self.run_progress = (d["fraction"], d["eta_s"])
+        elif kind == "point":
+            self.points_this_run += 1
         if kind == "instruction":
             self.instruction.set(d["text"])
             self.btn_continue.config(state="normal" if d["wait"] else "disabled")
@@ -351,12 +386,13 @@ class App(tk.Tk):
         self.canvas_res.get_tk_widget().pack(fill="both", expand=True)
 
     def _set_default_range(self):
-        """From the end of the clipped plateau (if any) to the farthest point."""
+        """From the end of the clipped plateau at the near end (if any) to the farthest point above the
+        amplifier's floor at the far end."""
         d, v = self.data.arrays()
         top = d[v >= v.max() - 0.005]
         lo = top.max() + 5.0 if top.size and top.max() < d.max() - 50 else d.min()
         self.d_min.set(f"{lo:.0f}")
-        self.d_max.set(f"{d.max():.0f}")
+        self.d_max.set(f"{cal.usable_d_max(self.data):.0f}")
 
     def _change_degree(self, delta):
         self.degree.set(min(MAX_DEGREE, max(MIN_DEGREE, self.degree.get() + delta)))
@@ -503,6 +539,249 @@ class App(tk.Tk):
         self._refit()
         self.nb.select(self.tab_res)
 
+    # ---------------------------------------------------------------- local tool API (api_server.py)
+    def _log(self, kind, text):
+        self.log.append({"i": len(self.log), "t": datetime.datetime.now().strftime("%H:%M:%S"),
+                         "kind": kind, "text": text})
+
+    def _on_tk(self, fn, timeout_s=20):
+        """Runs fn on the GUI thread (from an API thread) and returns its result."""
+        done, box = threading.Event(), {}
+
+        def call():
+            try:
+                box["r"] = fn()
+            except Exception as e:          # handed back to the API caller
+                box["e"] = e
+            finally:
+                done.set()
+        self.tk_calls.put(call)
+        if not done.wait(timeout_s):
+            raise TimeoutError("the GUI did not answer (a dialog box open?)")
+        if "e" in box:
+            raise box["e"]
+        return box["r"]
+
+    def _status_dict(self, st):
+        if st is None:
+            return None
+        return {"state": st.state_name, "voltage_v": st.voltage_v, "distance_mm": st.distance_mm,
+                "linmot_mm": st.linmot_mm, "cal_target_mm": st.cal_target_mm, "stroke_mm": st.stroke_mm,
+                "sensor_state": f"0x{st.sensor_state:04X}", "sample_count": st.sample_count,
+                "curve_count": st.curve_count}
+
+    def _register_tools(self):
+        a = self.api.add
+        a("status", "App and control node state: connection, live status, calibration progress, fit.", {},
+          self._api_status)
+        a("ports", "Serial ports the app can use.", {},
+          lambda: [p.device for p in list_ports.comports()] + [SIMULATOR])
+        a("connect", "Connect to the control node (or the simulator).", {"port": "str, e.g. COM7 or 'Simulator'"},
+          self._api_connect)
+        a("disconnect", "Close the serial port (not while calibrating).", {}, lambda: self._on_tk(self._api_disconnect))
+        a("stop", "Stop the LinMot at once (also cancels a calibration).", {}, lambda: self._on_tk(self._api_stop))
+        a("get_settings", "Calibration settings as in the form.", {}, lambda: self._on_tk(self._api_get_settings))
+        a("set_settings", "Change calibration settings; unknown names are rejected. Returns the round plan.",
+          {"values": "dict: " + ", ".join(f[0] for f in FIELDS) + ", direction ('away'|'towards'), note"},
+          lambda values: self._on_tk(lambda: self._api_set_settings(values)))
+        a("start_calibration", "Start a calibration with the current settings (same as the Start button).", {},
+          lambda: self._on_tk(self._api_start))
+        a("continue", "Press Continue (after the user has done what the instruction says).", {},
+          lambda: self._on_tk(self._api_continue))
+        a("cancel_calibration", "Cancel the running calibration and stop the LinMot.", {},
+          lambda: self._on_tk(self._api_cancel))
+        a("log", "Event log (instructions, warnings, errors, start/done) from index 'since'.",
+          {"since": "int, default 0"}, lambda since=0: self.log[since:])
+        a("readings", "Record new voltage readings (each sample counter value once): mean, std, min, max, "
+                      "how often the value changed. Not while calibrating.",
+          {"n": "int, number of readings (default 100, 10 ms each)", "values": "bool, include the raw values"},
+          self._api_readings)
+        a("fit", "Refit the loaded or last calibration. Omitted arguments keep the current choice.",
+          {"degree": "int 2-10", "input": "'1/V' or 'V'", "d_min": "mm", "d_max": "mm"},
+          lambda **kw: self._on_tk(lambda: self._api_fit(**kw)))
+        a("write_curve", "Store the current fit in the control node's flash (only while stopped).", {},
+          lambda: self._on_tk(self._api_write_curve))
+        a("load_file", "Load a calibration file (path, or a file name in pc-app/calibrations).",
+          {"path": "str"}, lambda path: self._on_tk(lambda: self._api_load(path)))
+        a("list_files", "Calibration files in pc-app/calibrations, newest first.", {},
+          lambda: sorted(os.listdir(SAVE_DIR), reverse=True) if os.path.isdir(SAVE_DIR) else [])
+
+    def _api_status(self):
+        st = None
+        if self.link is not None and self.run is None:
+            try:
+                st = self.link.read_status()
+            except Exception as e:
+                return {"connected": True, "error": str(e)}
+        st = st or self.last_status
+        fit = None
+        if self.fit is not None:
+            c = self.fit.curve
+            fit = {"degree": c.count - 1, "input": "1/V" if c.input else "V", "d_range": list(self.fit.d_range),
+                   "rms_mm": self.fit.rms_mm, "max_mm": self.fit.max_mm}
+        return {"connected": self.link is not None, "port": getattr(self.link, "name", None),
+                "status": self._status_dict(st),
+                "calibration": None if self.run is None else {
+                    "instruction": self.instruction.get(),
+                    "waiting_for_continue": str(self.btn_continue["state"]) == "normal",
+                    "fraction": self.run_progress[0] if self.run_progress else None,
+                    "eta_s": self.run_progress[1] if self.run_progress else None,
+                    "points": self.points_this_run},
+                "data_loaded": self.data is not None, "fit": fit, "log_length": len(self.log)}
+
+    def _api_connect(self, port):
+        if self.link is not None:
+            raise RuntimeError(f"already connected to {self.link.name}")
+        link = SimServo(realtime_factor=10) if port.lower().startswith("sim") else ServoLink(port)
+        try:
+            st = link.read_status()
+        except Exception:
+            link.close()
+            raise
+
+        def install():
+            self.link = link
+            self.port.set(SIMULATOR if port.lower().startswith("sim") else port)
+            self.btn_connect.config(text="Disconnect")
+            self._show_status(st)
+        self._on_tk(install)
+        self._log("connect", link.name)
+        return self._status_dict(st)
+
+    def _api_disconnect(self):
+        if self.run is not None:
+            raise RuntimeError("calibration running; cancel it first")
+        if self.link is not None:
+            self.link.close()
+            self.link = None
+            self.btn_connect.config(text="Connect")
+            self.status.set("Not connected.")
+        return "disconnected"
+
+    def _api_stop(self):
+        if self.run is not None:
+            self.run.cancel.set()
+        if self.link is None:
+            raise RuntimeError("not connected")
+        self.link.set_command(COMMAND_STOP)
+        self._log("stop", "LinMot stopped (API)")
+        return "stopped"
+
+    def _api_get_settings(self):
+        out = {attr: self.vars[attr].get() for attr, *_ in FIELDS}
+        out.update(direction=self.direction.get(), note=self.note.get(), estimate=self.estimate.get())
+        return out
+
+    def _api_set_settings(self, values):
+        if self.run is not None:
+            raise RuntimeError("calibration running")
+        names = {f[0] for f in FIELDS} | {"direction", "note"}
+        bad = set(values) - names
+        if bad:
+            raise ValueError(f"unknown settings {sorted(bad)}; known: {sorted(names)}")
+        for k, v in values.items():
+            if k == "direction":
+                self.direction.set("away from the target" if str(v).startswith("away") else "towards the target")
+            elif k == "note":
+                self.note.set(str(v))
+            else:
+                self.vars[k].set(f"{v:g}" if isinstance(v, (int, float)) else str(v))
+        self._update_estimate()
+        self._settings()                    # raises if a value is invalid
+        return self._api_get_settings()
+
+    def _api_start(self):
+        if self.link is None:
+            raise RuntimeError("not connected")
+        if self.run is not None:
+            raise RuntimeError("calibration already running")
+        self._settings()
+        self._start()
+        return "started; follow the instructions with the log tool, then call continue"
+
+    def _api_continue(self):
+        if self.run is None:
+            raise RuntimeError("no calibration running")
+        if str(self.btn_continue["state"]) != "normal":
+            raise RuntimeError("the calibration is not waiting for Continue now")
+        self._continue()
+        return "continued"
+
+    def _api_cancel(self):
+        if self.run is None:
+            raise RuntimeError("no calibration running")
+        self.run.cancel.set()
+        return "cancelling"
+
+    def _api_readings(self, n=100, values=False):
+        if self.link is None:
+            raise RuntimeError("not connected")
+        if self.run is not None:
+            raise RuntimeError("calibration running; its readings are in the result")
+        vals, last = [], None
+        t_end = time.monotonic() + n * 0.010 * 3 + 1.0
+        while len(vals) < n and time.monotonic() < t_end:
+            st = self.link.read_status()
+            if st.sample_count != last:
+                last = st.sample_count
+                vals.append(st.voltage_v)
+            time.sleep(0.004)
+        if len(vals) < 2:
+            raise RuntimeError("no new voltage frames (sensor link?)")
+        mv = [v * 1000 for v in vals]
+        out = {"n": len(vals), "mean_v": statistics.mean(vals), "std_mv": statistics.stdev(mv),
+               "min_mv": min(mv), "max_mv": max(mv),
+               "changes": sum(1 for x, y in zip(vals, vals[1:]) if x != y)}
+        if values:
+            out["values_v"] = vals
+        return out
+
+    def _api_fit(self, degree=None, input=None, d_min=None, d_max=None):
+        if self.data is None:
+            raise RuntimeError("no calibration data; run one or load_file")
+        if degree is not None:
+            self.degree.set(min(MAX_DEGREE, max(MIN_DEGREE, int(degree))))
+        if input is not None:
+            self.input_kind.set(INPUT_INVERSE if str(input).startswith("1") else INPUT_VOLTAGE)
+        if d_min is not None:
+            self.d_min.set(f"{float(d_min):g}")
+        if d_max is not None:
+            self.d_max.set(f"{float(d_max):g}")
+        self.fit = cal.fit_curve(self.data, self.degree.get(), self.input_kind.get(),
+                                 float(self.d_min.get()), float(self.d_max.get()))
+        self._draw_result()
+        c = self.fit.curve
+        return {"degree": c.count - 1, "input": "1/V" if c.input else "V", "d_range": list(self.fit.d_range),
+                "rms_mm": self.fit.rms_mm, "max_mm": self.fit.max_mm, "coef": list(c.coef),
+                "offset": c.offset, "scale": c.scale,
+                "noise": cal.noise_table(self.data, c)}
+
+    def _api_write_curve(self):
+        if self.fit is None or self.link is None:
+            raise RuntimeError("connect and fit first")
+        if self.link.read_status().state != 0:
+            raise RuntimeError("the control node stores the curve only while stopped")
+        back = self.link.write_curve(self.fit.curve)
+        ok = back is not None and back.count == self.fit.curve.count and \
+            np.allclose(back.coef, self.fit.curve.coef, rtol=1e-6, atol=1e-9)
+        if not ok:
+            raise RuntimeError("the control node did not store the curve (read back differs)")
+        path = self._autosave(self.fit)
+        self._log("write_curve", f"curve stored; copy {path}")
+        return {"stored": True, "copy": path}
+
+    def _api_load(self, path):
+        if not os.path.isabs(path):
+            path = os.path.join(SAVE_DIR, path)
+        self.data, curve = cal.load(path)
+        self._set_default_range()
+        if curve is not None:
+            self.degree.set(curve.count - 1)
+            self.input_kind.set(curve.input)
+        self._refit()
+        self.nb.select(self.tab_res)
+        return {"loaded": path, "points": len(self.data.points)}
+
     def _on_close(self):
         if self.run is not None:
             if not messagebox.askyesno("Quit", "A calibration is running. Stop the LinMot and quit?"):
@@ -510,8 +789,11 @@ class App(tk.Tk):
             self._stop_now()
         if self.link is not None:
             self.link.close()
+        self.api.stop()
         self.destroy()
 
 
 if __name__ == "__main__":
-    App().mainloop()
+    ap = argparse.ArgumentParser(description="ELE340 distance sensor calibration")
+    ap.add_argument("--api-port", type=int, default=DEFAULT_PORT, help="local tool API port (default 8770)")
+    App(ap.parse_args().api_port).mainloop()

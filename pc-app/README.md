@@ -6,7 +6,10 @@ Python 3.10+ on the PC connected to the control node's USB (FT232R, Modbus RTU, 
 
 | File | What |
 |---|---|
+| `bringup.py` | Before the first calibration: `python bringup.py COM5` (or `--sim`). Single LinMot moves and live status, to check the sensor link, the LinMot direction and the um per pulse; voltage noise and how often the sensor value changes. Type `h` for the commands. |
 | `calibration_app.py` | Distance sensor calibration: `python calibration_app.py`. Choose the COM port, or "Simulator" to try it without the rig. |
+| `api_server.py` | Local tool API of the app (MCP-shaped): while `calibration_app.py` runs, `GET http://127.0.0.1:8770/tools` lists its tools and `POST /tools/<name>` with JSON arguments calls one (status, connect, settings, start/continue/cancel, log, readings, fit, write_curve, ...). The app stays the only owner of the serial port. A future MCP server forwards tools/list and tools/call to these two endpoints. |
+| `api_call.py` | Command-line client for the API: `python api_call.py` lists the tools, `python api_call.py status`, `python api_call.py readings '{"n": 200}'`. |
 | `calibration.py` | The sweep, round alignment, noise, curve fit and calibration files (no GUI). |
 | `servo_link.py` | Modbus link to the control node and the register map (keep in step with `firmware/control-node/comm/modbus_registers.h`). |
 | `servo_sim.py` | Simulated control node, LinMot and Sharp sensor with the same interface. |

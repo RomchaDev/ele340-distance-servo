@@ -118,7 +118,7 @@ class SimServo:
         self._update()
         if command == COMMAND_CALIBRATE and self.stroke > 0 and self.mode == COMMAND_STOP:
             self.mode = COMMAND_CALIBRATE
-            self.position = 0.0             # the user retracted it by hand: here is the zero
+            self.position = 0.0             # the drive has homed: here is the zero
             self.target = 0.0
         elif command == COMMAND_RUN and self.curve is not None and self.mode == COMMAND_STOP:
             self.mode = COMMAND_RUN
