@@ -36,7 +36,7 @@ DRIFT_MM, DRIFT_TC = 0.6, 0.5           # Ornstein-Uhlenbeck drift: std [mm], ti
 # the measured one minus that age (each frame carries the current held value: no further delay).
 HOLD_MEAN = (SENSOR_PERIOD[0] ** 2 + SENSOR_PERIOD[0] * SENSOR_PERIOD[1] + SENSOR_PERIOD[1] ** 2) / (3 * sum(SENSOR_PERIOD))
 HERE = os.path.dirname(os.path.abspath(__file__))
-COLORS = dict(A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f")
+COLORS = dict(Fast="#17becf", Calm="#bcbd22", A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f")
 
 
 # ---------------------------------------------------------------- plant from the step runs
@@ -144,6 +144,11 @@ def variants(K, tau_d):
     Kp, Ti = simc(K, tau_d, 0.8)
     v["D"] = dict(name="SIMC PI, Tc = 0.8 tau (fastest)", Kp=Kp, Ti=Ti, Td=0.0)
     v["E"] = dict(name="P only, Kp of A", Kp=v["A"]["Kp"], Ti=0.0, Td=0.0)
+    Kp, Ti = simc(K, tau_d, 0.6)
+    v["Fast"] = dict(name="SIMC PI, Tc = 0.6 tau: faster, small overshoot, more jitter", Kp=Kp, Ti=Ti, Td=0.0)
+    Kp, _ = simc(K, tau_d, 3.0)
+    v["Calm"] = dict(name="P only, Tc = 3 tau: calm at standstill, no overshoot, lags a moving target",
+                     Kp=Kp, Ti=0.0, Td=0.0)
     Kp, Ti, Td = series_to_parallel(v["A"]["Kp"], v["A"]["Ti"], tau_d / 2)
     v["F"] = dict(name="PID: A + Td = tau/2 (series), parallel form", Kp=Kp, Ti=Ti, Td=Td)
     best = None                                     # pole placement: the fastest poles that keep PM >= 40 deg

@@ -14,7 +14,9 @@ y0 + target motion - K p; the Sharp sensor reads it every 28.7-47.9 ms and holds
 control node after a pure delay (the measured dead time minus the hold's mean age, as control_model.simulate) with
 frame noise and a slow drift. Open loop (command 4) runs at the test speed; running (command 1) runs the firmware's PID
 (control_model.simulate's algorithm) once per frame. The recorder (registers 64-187) stores one sample per frame like
-the firmware: [t ms, distance 0.1 mm, voltage 0.1 mV, LinMot 0.1 mm, speed command mm/s].
+the firmware: [t ms, distance 0.1 mm, voltage 0.1 mV, LinMot 0.1 mm, speed command mm/s], into a ring of the last
+800 samples; REC_COUNT counts all samples (16 bit, wraps), a window index is the absolute sample number, and a sample
+that is not available reads as t_ms = 0xFFFF and zeros.
 """
 
 import math
@@ -26,7 +28,7 @@ import numpy as np
 
 from control_model import DRIFT_MM, DRIFT_TC, FRAME_NOISE_MM, HOLD_MEAN, READ_NOISE_MM, SENSOR_PERIOD
 from servo_link import (CAL_END_MARGIN_MM, COMMAND_CALIBRATE, COMMAND_OPEN_LOOP, COMMAND_RUN, COMMAND_STOP,
-                        MAX_ACCEL_MM_S2, MAX_SPEED_MM_S, REC_CAPACITY, REC_NO_DISTANCE, REC_NO_EVENT,
+                        MAX_ACCEL_MM_S2, MAX_SPEED_MM_S, REC_CAPACITY, REC_NO_DISTANCE, REC_NO_EVENT, REC_SENTINEL,
                         REC_SAMPLE_REGS, REC_WINDOW_SAMPLES, SAMPLE_PERIOD_S, CurveParams, Status)
 
 # GP2Y0A02YK0F, datasheet Fig. 2 (white paper), far side
@@ -101,8 +103,10 @@ class SimServo:
         self.curve = None
         self._rec_on = False
         self._rec_t0 = 0.0
-        self._rec = []
+        self._rec = deque(maxlen=REC_CAPACITY)     # the ring
+        self._rec_total = 0                         # samples since the start (absolute)
         self._rec_event = REC_NO_EVENT
+        self._out_of_range = False          # REG_SENSOR_STATE bit 0: the last reading outside 180-1150 mm
         self._frame(0.0)                    # the sensor node has been sending for a while
 
     def close(self):
@@ -259,22 +263,24 @@ class SimServo:
             d = self._hist[0] + ((self._drift + self._nrng.normal(0.0, FRAME_NOISE_MM)) if self.noise else 0.0)
             self._ym = d
             valid = DISTANCE_MIN_MM <= d <= DISTANCE_MAX_MM
+            self._out_of_range = not valid
             if valid:
                 self._reg_distance = int(round(d))
                 if self.mode == COMMAND_RUN:
                     self._pid(d)
+            elif self.mode == COMMAND_RUN:
+                self.u = 0.0                # no valid distance: the firmware's distance timeout stops the LinMot
         else:
             v = sensor_voltage(self._true_distance())
             d = float(self.curve.distance_mm(v)) if self.curve is not None else 0.0
             valid = self.curve is not None and DISTANCE_MIN_MM <= d <= DISTANCE_MAX_MM
-        if self._rec_on:
-            if len(self._rec) >= REC_CAPACITY:
-                self._rec_on = False            # full: stops by itself
-                return
+        if self._rec_on:                    # records continuously into the ring
             dist = int(round(d * 10)) & 0xFFFF if valid else REC_NO_DISTANCE
             volt = int(round(max(sensor_voltage(d), 0.0) * 10000)) if valid else 0
-            self._rec.append([int(round((t - self._rec_t0) * 1000)) & 0xFFFF, dist, volt,
+            t_ms = int(round((t - self._rec_t0) * 1000)) & 0xFFFF
+            self._rec.append([t_ms if t_ms != REC_SENTINEL else 0xFFFE, dist, volt,
                               int(round(self.position * 10)) & 0xFFFF, self.read_speed_command() & 0xFFFF])
+            self._rec_total += 1
 
     def _true_distance(self):
         return self._target_distance + self.direction * self._physical()
@@ -300,7 +306,8 @@ class SimServo:
         self._update()
         sample = int(self.clock() / SAMPLE_PERIOD_S)
         v = max(self._voltage(), 0.0)
-        return Status(command=self.mode, state=self.mode, distance_mm=self._distance_register(v), sensor_state=0,
+        return Status(command=self.mode, state=self.mode, distance_mm=self._distance_register(v),
+                      sensor_state=1 if self._out_of_range else 0,
                       voltage_v=round(v * 10000) / 10000.0, sample_count=sample & 0xFFFF,
                       linmot_mm=round(self.position * 10) / 10.0, cal_target_mm=self.target, stroke_mm=self.stroke,
                       curve_count=self.curve.count if self.curve else 0)
@@ -311,7 +318,8 @@ class SimServo:
         sample = int(self.clock() / SAMPLE_PERIOD_S)
         v = max(self._voltage(), 0.0)
         d = {"distance_mm": self._distance_register(v), "state": self.mode, "voltage_v": round(v * 10000) / 10000.0,
-             "sample_count": sample & 0xFFFF, "linmot_mm": round(self.position * 10) / 10.0, "sensor_state": 0}
+             "sample_count": sample & 0xFFFF, "linmot_mm": round(self.position * 10) / 10.0,
+             "sensor_state": 1 if self._out_of_range else 0}
         if with_speed:
             self._wire(0.0015)
             d["speed_cmd"] = self.read_speed_command()
@@ -403,14 +411,16 @@ class SimServo:
     # ---------------------------------------------------------------- recorder (registers 64-187)
     def _stamp_event(self):
         if self._rec_on:
-            self._rec_event = min(int(round((self.clock() - self._rec_t0) * 1000)), 0xFFFE)
+            ms = int(round((self.clock() - self._rec_t0) * 1000)) & 0xFFFF
+            self._rec_event = ms if ms != REC_NO_EVENT else 0xFFFE
 
     def rec_start(self):
         self._wire(0.0015)
         self._update()
         self._rec_on = True
         self._rec_t0 = self.clock()
-        self._rec = []
+        self._rec.clear()
+        self._rec_total = 0
         self._rec_event = REC_NO_EVENT
 
     def rec_stop(self):
@@ -421,13 +431,18 @@ class SimServo:
     def rec_status(self):
         self._wire(0.002)
         self._update()
-        return {"recording": self._rec_on, "count": len(self._rec),
+        return {"recording": self._rec_on, "count": self._rec_total & 0xFFFF,
                 "event_ms": None if self._rec_event == REC_NO_EVENT else self._rec_event}
 
     def rec_window(self, index):
         self._wire(0.0015 + 0.022)          # write the index, read 120 registers
         self._update()
         regs = []
-        for i in range(index, index + REC_WINDOW_SAMPLES):
-            regs += self._rec[i] if i < len(self._rec) else [0] * REC_SAMPLE_REGS
+        n_total, held = self._rec_total, len(self._rec)
+        for k in range(REC_WINDOW_SAMPLES):
+            d = (n_total - (index + k)) % 65536     # how many samples back from the newest (1 = newest)
+            if 1 <= d <= held:
+                regs += self._rec[held - d]
+            else:                                   # not recorded yet or overwritten
+                regs += [REC_SENTINEL] + [0] * (REC_SAMPLE_REGS - 1)
         return regs

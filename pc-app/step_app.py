@@ -92,6 +92,11 @@ QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ backgr
 QAbstractSpinBox::up-arrow {{ image: url(UP_SVG); width: 9px; height: 9px; }}
 QAbstractSpinBox::down-arrow {{ image: url(DOWN_SVG); width: 9px; height: 9px; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox QAbstractItemView {{ background: #ffffff; color: {INK}; border: 1px solid #cfd6e0; outline: 0;
+    selection-background-color: #e8efff; selection-color: {INK}; }}
+QComboBox QAbstractItemView::item {{ min-height: 24px; padding: 2px 8px; color: {INK}; background: #ffffff; }}
+QComboBox QAbstractItemView::item:selected, QComboBox QAbstractItemView::item:hover {{ background: #e8efff; color: {INK}; }}
+QToolTip {{ background: #ffffff; color: {INK}; border: 1px solid #cfd6e0; padding: 4px; }}
 QComboBox::down-arrow {{ image: url(DOWN_SVG); width: 10px; height: 10px; }}
 QTableWidget {{ font-size: 9pt; }}
 QProgressBar {{ border: 1px solid #cfd6e0; border-radius: 6px; background: #eef2f7; text-align: center; height: 16px; }}
@@ -457,7 +462,7 @@ class LinkThread(QtCore.QThread):
             st = link.rec_status()
             state["phase"] = "upload"
             emit(force=True)
-            state["rec_full"] = st["count"] >= REC_CAPACITY
+            state["rec_full"] = st["count"] > REC_CAPACITY     # the ring keeps the last 8 s
             state["rec"] = upload_recording(link, st["count"])
 
         try:
@@ -549,7 +554,8 @@ class LinkThread(QtCore.QThread):
         if len(arr):
             arr[:, 0] -= t_cmd
         if state["rec_full"]:
-            state["warnings"].append("the recording was full (8 s): the end of the run is missing")
+            state["warnings"].append("the recording was longer than 8 s: the control node's ring kept its last 8 s, "
+                                     "the start of the run is missing")
         self.run_done.emit({
             "params": p, "polls": arr, "rec": state["rec"], "event_step_ms": state["event_step"],
             "event_stop_ms": state["event_stop"], "settled_at": state["settled_at"],

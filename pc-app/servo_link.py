@@ -40,12 +40,13 @@ REG_PID_TF = 58             # Tf [s], filter of the measurement for the D term
 REG_TEST_SPEED = 62         # open-loop test speed [mm/s], signed, -200..200
 REG_SPEED_COMMAND = 63      # speed commanded to the LinMot [mm/s], signed, read only
 REG_REC_CONTROL = 64        # recorder: write 1 = start (clears, time 0 = now), 0 = stop; reads 1 while recording
-REG_REC_COUNT = 65          # samples stored, max REC_CAPACITY
-REG_REC_EVENT_MS = 66       # ms from the start of the last PC write of the test speed or setpoint; 0xFFFF = none
-REG_REC_INDEX = 67          # first sample of the readout window
+REG_REC_COUNT = 65          # samples recorded since the start, uint16, wraps; the ring keeps the last REC_CAPACITY
+REG_REC_EVENT_MS = 66       # ms from the start of the last PC write of the test speed or setpoint (wraps); 0xFFFF = none
+REG_REC_INDEX = 67          # absolute sample number (wrapping like REC_COUNT) of the first sample of the window
 REG_REC_WINDOW = 68         # 68..187: REC_WINDOW_SAMPLES samples x REC_SAMPLE_REGS registers from REG_REC_INDEX
 REG_MISSED_DEADLINES = 188  # + OP_ID
-REC_CAPACITY = 800          # one sample per 10 ms frame: 8 s
+REC_CAPACITY = 800          # ring of the last 800 samples (one per 10 ms frame: 8 s)
+REC_SENTINEL = 0xFFFF       # t_ms of a sample that is not available (not recorded yet, or overwritten)
 REC_WINDOW_SAMPLES = 24
 REC_SAMPLE_REGS = 5         # t [ms], distance [0.1 mm] (0x8000 = none), voltage [0.1 mV], LinMot [0.1 mm], speed [mm/s]
 REC_NO_EVENT = 0xFFFF
@@ -146,26 +147,80 @@ def parse_fast(r):
             "sensor_state": k(REG_SENSOR_STATE)}
 
 
+def decode_sample(r):
+    """One sample (5 registers) as [t_ms (raw, wraps), distance_mm (nan = none), voltage_v, linmot_mm, speed_cmd];
+    None for the sentinel (not available)."""
+    t, d, v, p, s = r
+    if t == REC_SENTINEL:
+        return None
+    return [float(t), float("nan") if d == REC_NO_DISTANCE else signed16(d) / 10.0, v / 10000.0,
+            signed16(p) / 10.0, float(signed16(s))]
+
+
 def decode_rec_window(regs, n):
-    """The first n samples of a readout window as rows [t_ms, distance_mm (nan = none), voltage_v, linmot_mm,
-    speed_cmd]."""
-    rows = []
-    for i in range(n):
-        t, d, v, p, s = regs[i * REC_SAMPLE_REGS:(i + 1) * REC_SAMPLE_REGS]
-        rows.append([float(t), float("nan") if d == REC_NO_DISTANCE else signed16(d) / 10.0, v / 10000.0,
-                     signed16(p) / 10.0, float(signed16(s))])
-    return rows
+    """The available samples among the first n of a readout window."""
+    rows = [decode_sample(regs[i * REC_SAMPLE_REGS:(i + 1) * REC_SAMPLE_REGS]) for i in range(n)]
+    return [r for r in rows if r is not None]
 
 
 def upload_recording(link, count):
-    """All `count` samples of the control node's recorder (works for ServoLink and SimServo), as an array with
-    the columns REC_COLUMNS."""
+    """The recorder's samples after it stopped (works for ServoLink and SimServo), as an array with the columns
+    REC_COLUMNS (t_ms unwrapped). count: REG_REC_COUNT; only the last REC_CAPACITY samples are kept by the ring, so a
+    longer recording returns its last 8 s."""
     import numpy as np
+    start = max(0, count - REC_CAPACITY)
     rows = []
-    for start in range(0, count, REC_WINDOW_SAMPLES):
-        n = min(REC_WINDOW_SAMPLES, count - start)
-        rows += decode_rec_window(link.rec_window(start), n)
-    return np.array(rows, dtype=float).reshape(-1, REC_SAMPLE_REGS)
+    for i in range(start, count, REC_WINDOW_SAMPLES):
+        rows += decode_rec_window(link.rec_window(i & 0xFFFF), min(REC_WINDOW_SAMPLES, count - i))
+    a = np.array(rows, dtype=float).reshape(-1, REC_SAMPLE_REGS)
+    if len(a):
+        a[:, 0] = np.unwrap(a[:, 0], period=65536)
+    return a
+
+
+class RecStream:
+    """Reads the recorder's ring while it records: call poll() at least every few seconds (the ring holds 8 s).
+    Unwraps REC_COUNT and t_ms (both 16 bit); `lost` counts samples that were overwritten before they were read."""
+
+    def __init__(self, link):
+        self.link = link
+        self.next = 0               # absolute number of the next sample to read
+        self.total = 0              # absolute REC_COUNT
+        self.lost = 0
+        self._t_last = None
+        self._t_off = 0.0
+
+    def _unwrap_t(self, t):
+        t += self._t_off
+        if self._t_last is not None and t < self._t_last - 32768:
+            self._t_off += 65536
+            t += 65536
+        self._t_last = t
+        return t
+
+    def poll(self, max_windows=6):
+        """New samples since the last call (rows as REC_COLUMNS, t_ms unwrapped) and the recorder status."""
+        st = self.link.rec_status()
+        self.total += (st["count"] - self.total) & 0xFFFF
+        if self.total - self.next > REC_CAPACITY - REC_WINDOW_SAMPLES:
+            skip = self.total - (REC_CAPACITY - REC_WINDOW_SAMPLES) - self.next
+            self.lost += skip
+            self.next += skip
+        rows = []
+        for _ in range(max_windows):
+            if self.next >= self.total:
+                break
+            n = min(REC_WINDOW_SAMPLES, self.total - self.next)
+            regs = self.link.rec_window(self.next & 0xFFFF)
+            for k in range(n):
+                r = decode_sample(regs[k * REC_SAMPLE_REGS:(k + 1) * REC_SAMPLE_REGS])
+                if r is None:
+                    self.lost += 1
+                    continue
+                r[0] = self._unwrap_t(r[0])
+                rows.append(r)
+            self.next += n
+        return rows, st
 
 
 def parse_curve(regs):
