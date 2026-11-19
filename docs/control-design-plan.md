@@ -7,6 +7,16 @@ tell the human instead of guessing.
 
 Written 2026-11-19 by Roman's Claude session, which built and tested the firmware, the PC app and the rig.
 
+**Who does what.** A team member (the human) is at the rig for every lab step: they plug cables, press
+Home, clamp and move the target, watch the slider and keep a finger near the emergency stop SW1. You
+(the agent) write the code, build, flash, run the scripts, analyse the data and write the report text.
+Before every motion, tell the human in one or two plain sentences what will move, how far and how fast,
+and wait for "go". Never start motion without that answer.
+
+**Files in this package** (this plan is shared as a zip): `control-design-plan.md` (this file) and
+`lectures/` with the course lectures the plan is based on (see 1.5). Copy the lectures somewhere outside
+the repository; do not commit them.
+
 ---
 
 ## 0. What you are working on (read all of this first)
@@ -74,8 +84,19 @@ gains settable from the PC, an open-loop step test, and test/analysis scripts. T
    - **STM32CubeProgrammer CLI**: inside CubeIDE at
      `C:\ST\STM32CubeIDE_2.2.0\STM32CubeIDE\plugins\com.st.stm32cube.ide.mcu.externaltools.cubeprogrammer.win32_*\tools\bin\STM32_Programmer_CLI.exe`.
    - Python 3.10+ with `pip install minimalmodbus pyserial numpy matplotlib`.
-5. Read the lectures the human has (Canvas, ELE340): `10-28 Control system overview and discrete PID`,
-   `11-04 Skogestad PID tuning and exam review`, `11-04 Skogestad tuning example`. This plan follows them.
+5. Read the lectures in the `lectures/` folder of the zip (ELE340 autumn 2026, Canvas). This plan follows
+   them; cite them in the report by date and title, e.g. "(lecture 11-04, Skogestad tuning example)".
+
+   | File | Use it for |
+   |---|---|
+   | `10-28 - Control system overview and discrete PID.pdf` | loop structure, discrete PID equations, trapezoid integral, D on filtered measurement, filter constant a = Tf/(Tf+Ts), Tf > 5·Ts (handwritten slides: read them as images) |
+   | `10-28 - About the linear motor (slides).pdf` | how the LinMot synchronous linear motor works: slider with permanent magnets, stator with windings and position sensors (Norwegian) |
+   | `11-04 - Skogestad PID tuning and exam review.pdf` | SIMC method, the model K·e^(−τs)/s, measuring K and τ from the open-loop step, Tc = τ, series → parallel conversion (handwritten slides: read them as images) |
+   | `11-04 - Skogestad tuning example.pdf` | worked example (K = 1, τ = 0.5 → Kp = 1, Ti = 4 or 1.44), k1 = 4 vs 1.44 (Norwegian text) |
+   | `10-14 - Distance sensor, SCF filtering and TIM4 setup.pdf` | sensor timing and the switched-capacitor filter: parts of the dead time |
+
+   If anything in a lecture contradicts this plan, the lecture wins for the theory: **STOP** and tell the
+   human what differs.
 
 ### Build and flash
 
@@ -159,14 +180,15 @@ In `comm/modbus_registers.h`, insert these **before** `REG_MISSED_DEADLINES` (wh
 | 54, 55 | `REG_PID_TI` | R/W float | Ti [s]; 0 = no integral action |
 | 56, 57 | `REG_PID_TD` | R/W float | Td [s]; 0 = no derivative action |
 | 58, 59 | `REG_PID_TF` | R/W float | Tf [s], time constant of the measurement filter for the D term |
-| 60 | `REG_TEST_SPEED` | R/W int16 (two's complement) | open-loop test speed [mm/s], −200 … +200 |
-| 61 | `REG_SPEED_COMMAND` | R only, int16 | the speed the firmware currently commands to the LinMot [mm/s] |
-| 62 + OP_ID | `REG_MISSED_DEADLINES` | R | unchanged meaning, new start address |
+| 60, 61 | `REG_PID_B` | R/W float | setpoint weight b, 0 … 1 (3.4; 1 = no setpoint filter) |
+| 62 | `REG_TEST_SPEED` | R/W int16 (two's complement) | open-loop test speed [mm/s], −200 … +200 |
+| 63 | `REG_SPEED_COMMAND` | R only, int16 | the speed the firmware currently commands to the LinMot [mm/s] |
+| 64 + OP_ID | `REG_MISSED_DEADLINES` | R | unchanged meaning, new start address |
 
 Floats are stored like the curve: **high word first** (see `REG_CURVE_OFFSET` and `float_to_regs` in
 `pc-app/servo_link.py`). Mark the float halves writable without a validator (like the curve coefficients);
-the PID sanitises the values (3.4). Defaults in the register table: Kp = 1.0, Ti = 0, Td = 0, Tf = 0.05.
-Encode the float defaults as their two 16-bit halves.
+the PID sanitises the values (3.4). Defaults in the register table: Kp = 1.0, Ti = 0, Td = 0, Tf = 0.05,
+b = 1.0. Encode the float defaults as their two 16-bit halves.
 
 Also in `modbus_registers.c`:
 - `validate_setpoint`: allow **300–1000 mm** only (was 200–1500). Reason (write it in the comment): the
@@ -180,18 +202,19 @@ range; outside it the degree-6 polynomial extrapolates and must not be used).
 
 Update the register tables in `docs/communication.md` and `firmware/README.md`, and the constants in
 `pc-app/servo_link.py` (add `REG_PID_KP = 52`, `REG_PID_TI = 54`, `REG_PID_TD = 56`, `REG_PID_TF = 58`,
-`REG_TEST_SPEED = 60`, `REG_SPEED_COMMAND = 61`, `COMMAND_OPEN_LOOP = 4`, and `4: "open loop"` in
-`STATE_NAMES`). Add methods:
+`REG_PID_B = 60`, `REG_TEST_SPEED = 62`, `REG_SPEED_COMMAND = 63`, `COMMAND_OPEN_LOOP = 4`, and
+`4: "open loop"` in `STATE_NAMES`). Add methods:
 
 ```python
-    def set_pid(self, kp, ti, td, tf):
+    def set_pid(self, kp, ti, td, tf, b=1.0):
         with self._lock:
-            self._dev.write_registers(REG_PID_KP, float_to_regs(kp) + float_to_regs(ti) +
-                                      float_to_regs(td) + float_to_regs(tf))
+            self._dev.write_registers(REG_PID_KP, float_to_regs(kp) + float_to_regs(ti) + float_to_regs(td) +
+                                      float_to_regs(tf) + float_to_regs(b))
 
     def read_pid(self):
-        r = self._read(REG_PID_KP, 8)
-        return tuple(regs_to_float(r[i], r[i + 1]) for i in range(0, 8, 2))
+        """(kp, ti, td, tf, b)"""
+        r = self._read(REG_PID_KP, 10)
+        return tuple(regs_to_float(r[i], r[i + 1]) for i in range(0, 10, 2))
 
     def set_setpoint(self, mm):
         self._write(REG_SETPOINT, int(round(mm)))
@@ -200,14 +223,14 @@ Update the register tables in `docs/communication.md` and `firmware/README.md`, 
         self._write(REG_TEST_SPEED, int(round(mm_s)) & 0xFFFF)
 
     def read_fast(self):
-        """Registers 3..21 and 61 in two reads: distance, voltage, sample counter, LinMot position, speed."""
+        """Registers 3..21 and 63 in two reads: distance, voltage, sample counter, LinMot position, speed."""
         a = self._read(3, 19)        # 3..21
         b = self._read(REG_SPEED_COMMAND, 1)
         return {"distance_mm": signed16(a[0]), "state": a[2], "voltage_v": a[16] / 10000.0,
                 "sample_count": a[17], "linmot_mm": signed16(a[18]) / 10.0, "speed_cmd": signed16(b[0])}
 ```
 
-(`a[k]` is register `3 + k`.) If one read of 3..61 is simpler and fast enough (59 registers ≈ 11 ms at
+(`a[k]` is register `3 + k`.) If one read of 3..63 is simpler and fast enough (61 registers ≈ 11 ms at
 115200), that is fine too; measure the time per poll and report it.
 
 ### 3.2 Running mode: zero and soft limits on start
@@ -244,33 +267,58 @@ Replace `controllers/pid_controller.c` with a discrete PID that runs **once per 
 - Operation period **1 ms** (`PID_PERIOD_MS 1`); each run checks whether a new distance arrived since the last
   run (add a getter for the sample counter of valid distances in `app_handlers.c`, e.g. a counter incremented
   where `distanceTick` is set). Only then compute, with the fixed sample time **Ts = 0.010 s**.
-- Read Kp, Ti, Td, Tf from the registers on every computation (so the PC can change them live). Sanitise: a
-  NaN or negative value counts as 0; Ti = 0 means no integral, Td = 0 means no derivative.
-- Not running, e-stop, or distance timeout: reset `ui`, `e_1` and the filter state (so every start is
-  bumpless), command speed 0, return.
+- Read Kp, Ti, Td, Tf, b from the registers on every computation (so the PC can change them live).
+  Sanitise: a NaN or negative value counts as 0; Ti = 0 means no integral, Td = 0 means no derivative;
+  b is limited to 0 … 1, and a NaN b counts as 1.
+- Not running, e-stop, or distance timeout: set the reset flag (so every start is bumpless), command
+  speed 0, return.
 - The algorithm (lecture 10-28, adapted to **e = y − r** — the sign of the D term differs from the lecture,
-  whose error is r − y):
+  whose error is r − y). Two additions to the lecture's PID, both found necessary by simulating the loop with
+  the speed and acceleration limits (5.8):
+  - **Anti-windup by conditional integration**: the integral is not updated while the output is saturated
+    and the error would push it further into saturation. A plain clamp of the integral at ±200 mm/s lets it
+    wind up during every large step: simulated overshoot 50 % on a 50 mm step, with conditional integration
+    10 %.
+  - **Setpoint weight b by a setpoint prefilter**: the PI has a zero at s = −1/Ti, which gives ~30 %
+    overshoot after small setpoint steps even without saturation. Filtering the setpoint with
+    `F(s) = (b·Ti·s + 1)/(Ti·s + 1)` cancels part of the zero (b = 1: no filter; b = 0: the full zero is
+    cancelled). It is the textbook "setpoint weighting" written as a filter, because the usual form
+    `Kp·(y − b·r)` would need the integral to hold `Kp·(1 − b)·r` ≈ thousands of mm/s with our absolute
+    distances. **The prefilter changes only the response to setpoint changes; how the loop follows a moving
+    target (S(s)) stays the same.** Default b = 1.
 
 ```c
-// e = y - r: a distance above the setpoint gives a positive speed (towards the target)
-float e  = y - r;
-float up = kp * e;
-if (ti > 0.0f) ui = ui_1 + kp * TS / ti * (e + e_1) / 2.0f;     // trapezoid
-else           ui = 0.0f;
-if (ui >  U_MAX) ui =  U_MAX;                                    // anti-windup: clamp the integral
-if (ui < -U_MAX) ui = -U_MAX;
+// Discrete PID, called once per new distance y [mm]; r = setpoint [mm]; output u = speed [mm/s].
+// e = y - r: a distance above the setpoint gives a positive speed (towards the target).
+if (reset) {                                    // first sample after start: no jump, no derivative kick
+    ui_1 = 0.0f; rx_1 = r; ymf_1 = y; e_1 = y - r; reset = false;
+}
+float c   = (ti > 0.0f) ? ti / (ti + TS) : 0.0f;                 // setpoint prefilter (b*Ti*s+1)/(Ti*s+1)
+float rx  = c * rx_1 + (1.0f - c) * r;                            // lag part, time constant Ti
+float rf  = b * r + (1.0f - b) * rx;                              // b = 1: rf = r
+float e   = y - rf;
+float up  = kp * e;
 float a   = tf / (tf + TS);                                       // first-order filter on the measurement
 float ymf = a * ymf_1 + (1.0f - a) * y;
 float ud  = (td > 0.0f) ? kp * td / TS * (ymf - ymf_1) : 0.0f;    // D on the filtered measurement, + because e = y - r
-float u   = up + ui + ud;
+float ui  = 0.0f;
+if (ti > 0.0f) {
+    ui = ui_1 + kp * TS / ti * (e + e_1) / 2.0f;                  // trapezoid
+    float u_try = up + ui + ud;
+    bool  pushing_out = (u_try > U_MAX && e > 0.0f) || (u_try < -U_MAX && e < 0.0f);
+    if (pushing_out) ui = ui_1;                                   // anti-windup: conditional integration
+    if (ui >  U_MAX) ui =  U_MAX;                                 // and a hard bound
+    if (ui < -U_MAX) ui = -U_MAX;
+}
+float u = up + ui + ud;
 if (u >  U_MAX) u =  U_MAX;
 if (u < -U_MAX) u = -U_MAX;
-ui_1 = ui; e_1 = e; ymf_1 = ymf;
+ui_1 = ui; e_1 = e; ymf_1 = ymf; rx_1 = rx;
 App_SetSpeedCommand(u);
 ```
 
-  with `U_MAX = LINMOT_MAX_SPEED_MM_S` (200 mm/s) and `TS = 0.010f`. On the first computation after a reset,
-  set `ymf_1 = y` and `e_1 = e` before using them (no derivative kick).
+  with `U_MAX = LINMOT_MAX_SPEED_MM_S` (200 mm/s) and `TS = 0.010f`. All state variables are `static float`
+  in `pid_controller.c`; `reset` is a `static bool`, true at power-up.
 - `App_SetSpeedCommand` writes the commanded speed (after limiting) to `REG_SPEED_COMMAND` (int16, rounded).
 - Note in the code and in `firmware/README.md`: `LinMot_SetSpeed` limits the acceleration to
   `LINMOT_MAX_ACCEL_MM_S2` (2000 mm/s²). This ramp is part of the plant the step test measures.
@@ -279,8 +327,8 @@ App_SetSpeedCommand(u);
 
 1. Build all control-node configurations: 0 errors, 0 warnings.
 2. Flash, then with the rig set up (section 2):
-   - `read_pid()` returns the defaults (1.0, 0, 0, 0.05); `set_pid(2, 0.5, 0, 0.05)` then `read_pid()` returns
-     what was written.
+   - `read_pid()` returns the defaults (1.0, 0, 0, 0.05, 1.0); `set_pid(2, 0.5, 0, 0.05, 0.5)` then
+     `read_pid()` returns what was written.
    - Setpoint 250 is rejected (Modbus exception 3), 600 is accepted.
    - Command 4 without a stroke is refused (state stays stopped); `set_stroke(210)` then command 4 gives
      state 4; with test speed 0 nothing moves; `set_command(0)` stops.
@@ -330,54 +378,289 @@ For each run:
 3. **Ramp fit:** take the part where the LinMot runs at full speed (from the first time
    `speed_cmd == v` plus 0.2 s, until the stop command). Fit a straight line `y = y_a + s·t` (least squares).
 4. `K = −s / v` (minus because positive speed makes the distance smaller).
-5. **τ = the time where the fitted line crosses the baseline `y0`**: `τ = (y0 − y_a) / s`. This is the
-   professor's tangent method: the ramp extrapolated back to the starting level. It includes the LinMot's
-   acceleration ramp (about v / 2000 s), which belongs to the plant the controller sees.
-6. Plot per run: measured distance (dots), baseline, fitted ramp, the crossing point, `linmot_mm`
-   converted to the expected distance `y0 − linmot_mm` (to see the pure LinMot motion), and the step time.
+5. **τ_total = the time where the fitted line crosses the baseline `y0`**: `τ_total = (y0 − y_a) / s`. This
+   is the professor's tangent method: the ramp extrapolated back to the starting level, measured from the
+   speed command `t_cmd`. It contains the LinMot's acceleration ramp (the firmware ramps the speed at
+   2000 mm/s², which shifts the extrapolated line by `v / (2·2000)` s: 12.5 ms at 50 mm/s, 37.5 ms at 150 mm/s).
+6. **τ = the dead time without the acceleration ramp** (this is the value for the model and the tuning):
+   fit a second straight line to the commanded LinMot position, `p(t) = linmot_mm`, over the same time
+   window, and find where it crosses 0: `t_p`. Then `τ = τ_total − t_p`. Reason: `linmot_mm` is the firmware's
+   own pulse count, so `t_p` holds the acceleration ramp and the PC's write delay, and the difference holds
+   only what happens after the pulses: drive, slider, sensor, filter, ADC, RS-422 and the curve conversion.
+   The acceleration limit is a saturation (it only matters for large speed changes), not a linear delay, so it
+   stays out of the linear model; section 5.6 adds it to the simulation instead.
+   τ must come out the same for all three speeds (± ~5 ms). If it grows with v, **STOP** and report.
+7. Plot per run: measured distance (dots), baseline, fitted ramp, the crossing point, `y0 − linmot_mm`
+   (the commanded motion converted to distance) with its fitted line and crossing `t_p`, and the step time.
    Save as PNG next to the CSV.
-7. Print a table: run, v, K, τ, σ, R² of the ramp fit.
+8. Print a table: run, v, K, τ_total, t_p, τ, σ, R² of the ramp fit.
+
+The PC timestamps the polls, so each time has an uncertainty of about one poll period (3–5 ms). Averaging
+15 runs reduces it; report τ as mean ± standard deviation.
 
 Then: mean and standard deviation of K and τ over all 15 runs, and per speed. Check:
 - K between 0.95 and 1.05. If not, **STOP** and report (it would mean the LinMot scale or the calibration
   curve's slope is off; the curve's absolute offset is known to be uncertain by ~5 % because the targets were
   placed with an imprecise folding ruler, which affects K through the curve's slope).
-- τ similar for all three speeds (within ~10 ms). If τ grows with v by about v/4000 s, that is the
-  acceleration ramp; report it.
+- τ similar for all three speeds (see step 6).
+
+**Design dead time.** The PID computes a new speed once per distance sample and holds it for Ts = 10 ms
+(a zero-order hold). A hold delays the signal by Ts/2 on average, so the tuning uses
+**`τ_d = τ + Ts/2 = τ + 0.005 s`**. Everywhere in sections 5 and 6, "τ" in a formula means τ_d.
 
 Result of this section: **K and τ (mean ± std)**, the table, one representative plot per speed.
 Commit the scripts and the data (CSV + PNG).
 
 ---
 
-## 5. Skogestad (SIMC) tuning
+## 5. Model, Skogestad (SIMC) tuning and the closed-loop equations
 
-Lecture 11-04. The desired closed loop is `M(s) = e^(−τs)/(Tc·s + 1)`: after a setpoint step nothing happens
-for τ, then the distance moves to the new setpoint like a first-order lag with time constant **Tc**. Tc is our
-only tuning knob: smaller = faster and more aggressive; standard choice **Tc = τ**, never below 0.8·τ.
+Lecture 11-04 (SIMC table and example), lecture 10-28 (loop structure, discrete PID, D filter); both are in
+the `lectures/` folder next to this plan. Do every derivation below with **your measured K and τ_d**, put the
+numbers into a script `pc-app/control_model.py` (5.7) so nothing is calculated by hand, and copy the
+equations into the report (section 7). The worked numbers in this section use **K = 1.0 and τ_d = 0.060 s**
+only as an example; replace them.
 
-For `P(s) = K·e^(−τs)/s` the SIMC table gives a **PI** controller (no D):
+### 5.1 Signals and block diagram
 
-- `Kp = 1 / (K · (Tc + τ))`      [1/s]
-- `Ti = k1 · (Tc + τ)`           [s], with `k1 = 4` (good setpoint following, little overshoot) or
-  `k1 = 1.44` (faster integral action, better disturbance rejection, more overshoot) — both from the lecture.
-- `Td = 0`.
+| Symbol | Meaning | Unit |
+|---|---|---|
+| r | setpoint distance | mm |
+| y | measured distance sensor → target | mm |
+| e = y − r | control error (firmware convention) | mm |
+| u | speed command to the LinMot, positive = towards the target | mm/s |
+| p | LinMot position, positive = towards the target | mm |
+| d | target position change (the target moved away = positive) | mm |
+| K | plant gain (distance change per mm of LinMot travel) | – (≈ 1) |
+| τ_d | dead time used for the design (4.3) | s |
+| Ts | controller sample time, 0.010 | s |
 
-Worked example (replace with your measured values): K = 1.0, τ = 0.060 s, Tc = τ:
-`Tc + τ = 0.120 s`, `Kp = 1/0.120 = 8.33 1/s`, `Ti = 4 · 0.120 = 0.48 s`.
+Block diagram (draw it as a figure for the report, see 7):
+
+```
+ r ──►(−)──► e = y − r ──► C(s) ──► u ──► LinMot: p = u/s ──► ×K ──► e^(−τs) ──►(−)──►(+)──► y
+       ▲  (+ from y)                                                        ▲      ▲
+       │                                                         (minus: K·p)  │ d (target motion)
+       └──────────────────────────────────── y ────────────────────────────────┘
+```
+
+### 5.2 The plant (open loop, from the physics)
+
+The sensor rides on the LinMot. When the LinMot moves p mm towards the target, the distance drops by K·p,
+and the sensor chain reports it τ later. When the target moves d mm away, the distance grows by d:
+
+`y(t) = y_0 + d(t) − K·p(t − τ)`,  with `dp/dt = u`  →  in the Laplace domain (deviation from y_0):
+
+**`Y(s) = D(s) − P(s)·U(s)`,  with  `P(s) = K·e^(−τs) / s`**
+
+`1/s` is the LinMot (speed in, position out: an integrator), K the scale, `e^(−τs)` the dead time.
+
+### 5.3 Why positive gains work with e = y − r (the sign, derived once)
+
+The controller is `U(s) = C(s)·E(s) = C(s)·(Y(s) − R(s))`. Insert it into 5.2:
+
+`Y = D − P·C·(Y − R)`  →  `Y·(1 + P·C) = P·C·R + D`  →
+
+**`Y(s) = T(s)·R(s) + S(s)·D(s)`,  with  `L(s) = C(s)·P(s)`,  `T(s) = L/(1 + L)`,  `S(s) = 1/(1 + L)`**
+
+This is exactly the standard negative-feedback loop of the lecture (e = r − y, plant +P). The two minus
+signs (the error convention and "positive speed shortens the distance") cancel. So the textbook formulas
+apply unchanged with **K > 0 and positive Kp, Ti, Td**.
+- `L(s)` = **open-loop transfer function** (controller times plant, loop cut open).
+- `T(s)` = **closed-loop transfer function** from setpoint to distance.
+- `S(s)` = **sensitivity**: how a target movement d shows up in the distance (and in the error, since
+  e = y − r = S·d when r is constant).
+
+### 5.4 The controller
+
+Parallel PI (what the firmware runs, 3.4) in the Laplace domain:
+
+**`C(s) = Kp·(1 + 1/(Ti·s)) = Kp·(Ti·s + 1)/(Ti·s)`**
+
+With the D term on the filtered measurement (variant F only): for the loop (L, S, stability) it counts like
+a D term on the error: `C(s) = Kp·(1 + 1/(Ti·s) + Td·s/(Tf·s + 1))`. For setpoint steps it does not act
+(no derivative kick), so in T(s) only the PI part acts on r; say this in the report and use the PI form in T.
+
+Discrete form (the firmware, Ts = 10 ms): P part `Kp·e_k`; I part with the trapezoid rule
+`ui_k = ui_(k−1) + Kp·Ts/Ti·(e_k + e_(k−1))/2`; filter `ymf_k = a·ymf_(k−1) + (1 − a)·y_k` with
+`a = Tf/(Tf + Ts)` (backward-Euler form of `1/(Tf·s + 1)`); D part `Kp·Td/Ts·(ymf_k − ymf_(k−1))`.
+
+### 5.5 SIMC: where the formulas come from (derive this in the report, it is short)
+
+SIMC (Skogestad) chooses the closed loop it wants and solves for the controller. Desired closed loop:
+
+**`M(s) = e^(−τs) / (Tc·s + 1)`** — after a setpoint step nothing happens for τ (cannot be avoided), then y
+moves like a first-order lag with time constant **Tc** (the only tuning knob).
+
+Solve `T = L/(1 + L) = M` for C: `C = M / (P·(1 − M))`. Use `e^(−τs) ≈ 1 − τs` **only in `1 − M`**:
+
+`1 − M = (Tc·s + 1 − e^(−τs))/(Tc·s + 1) ≈ (Tc + τ)·s/(Tc·s + 1)`
+
+`C = [e^(−τs)/(Tc·s + 1)] · [s/(K·e^(−τs))] · [(Tc·s + 1)/((Tc + τ)·s)] = 1/(K·(Tc + τ))`
+
+So the plant needs only a P controller with **`Kp = 1/(K·(Tc + τ))`**. SIMC then adds integral action so a
+disturbance is removed (lecture 11-04, table for the integrating process with dead time):
+
+- **`Kp = 1 / (K·(Tc + τ))`**   [1/s]
+- **`Ti = k1·(Tc + τ)`**   [s], **k1 = 4** (standard, little overshoot) or **k1 = 1.44** (lecture example:
+  faster removal of disturbances, more overshoot after setpoint steps)
+- **`Td = 0`**
+- **Tc = τ** is the standard choice ("fast and robust"); never below about 0.8·τ.
+
+Worked example: K = 1.0, τ_d = 0.060 s, Tc = τ_d → `Tc + τ = 0.120 s`, **Kp = 8.33 1/s, Ti = 0.48 s**.
+(Lecture example check: K = 1, τ = 0.5, Tc = τ gives Kp = 1, Ti = 4 with k1 = 4 and Ti = 1.44 with k1 = 1.44,
+the same numbers as in "Skogestad tuning example". Run this check in `control_model.py` as a unit test.)
+
+**Why integral action matters here (moving target):** the target moved by hand is a ramp, `d(t) = v_t·t`,
+`D(s) = v_t/s²`. Final-value theorem on `E = S·D` with r constant:
+`e_∞ = lim(s→0) s·S(s)·v_t/s² = lim(s→0) v_t / (s·(1 + L(s)))`.
+- P only: `s·L(s) → K·Kp`, so **`e_∞ = v_t/(K·Kp)`**. Example: v_t = 100 mm/s, Kp = 8.33 → 12 mm lag.
+- PI: `s·L(s) → ∞` (L has 1/s²), so **`e_∞ = 0`** — a constant-speed target is followed without lag.
+- A setpoint step: `e_∞ = 0` already with P only (the plant is an integrator).
+Variant E (P only) in 6.2 checks this on the rig: its ramp error must be close to v_t/(K·Kp).
+
+### 5.6 The loop with the SIMC PI inserted (the equations for the report)
+
+Insert C (5.4) and P (5.2):
+
+**`L(s) = K·Kp·(Ti·s + 1)·e^(−τs) / (Ti·s²)`**
+
+**`T(s) = K·Kp·(Ti·s + 1)·e^(−τs) / (Ti·s² + K·Kp·(Ti·s + 1)·e^(−τs))`**
+
+**`S(s) = Ti·s² / (Ti·s² + K·Kp·(Ti·s + 1)·e^(−τs))`**
+
+With the SIMC values (θ = Tc + τ, K·Kp = 1/θ, Ti = k1·θ): `L(s) = (k1·θ·s + 1)·e^(−τs) / (k1·θ²·s²)`.
+
+**Closed-loop poles** (characteristic equation `Ti·s² + K·Kp·(Ti·s + 1)·e^(−τs) = 0`): the dead time makes it
+infinite-order, so replace it with the first-order Padé approximation `e^(−τs) ≈ (1 − τs/2)/(1 + τs/2)`.
+Multiplying out gives the cubic
+
+`(Ti·τ/2)·s³ + Ti·(1 − K·Kp·τ/2)·s² + K·Kp·(Ti − τ/2)·s + K·Kp = 0`
+
+Solve it with `numpy.roots`; all roots must have negative real parts. Report the poles, their damping
+ratio `ζ = −Re/|p|` for the complex pair, and the zero of T at `s = −1/Ti`.
+
+**Frequency response and stability margins** (s = jω):
+
+- `|L(jω)| = K·Kp·sqrt(1 + (ω·Ti)²) / (Ti·ω²)`
+- `∠L(jω) = −180° + arctan(ω·Ti) − ω·τ` (ω·τ in radians, convert to degrees)
+- **Crossover** ω_c: solve `|L(jω_c)| = 1` numerically (`scipy.optimize.brentq`).
+- **Phase margin** `PM = 180° + ∠L(jω_c) = arctan(ω_c·Ti) − ω_c·τ` (in degrees).
+- **Phase crossover** ω_180: solve `arctan(ω·Ti) = ω·τ` (ω > ω_c). **Gain margin** `GM = 1/|L(jω_180)|`
+  (also in dB: 20·log10 GM).
+- **Delay margin** `DM = PM [rad] / ω_c`: how much extra dead time the loop tolerates before it becomes
+  unstable. Compare it with the uncertainty of τ from 4.3.
+
+Expected values (they depend only on Tc/τ and k1, not on K and τ themselves; ω_c and DM scale with 1/τ and τ;
+example numbers for τ_d = 0.060 s):
+
+| Variant (6.2) | Tc | k1 | ω_c·τ | PM | GM | DM/τ | ω_c, DM at τ = 60 ms |
+|---|---|---|---|---|---|---|---|
+| A | τ | 4 | 0.51 | 47° | 2.96 (9.4 dB) | 1.6 | 8.6 rad/s, 95 ms |
+| B | τ | 1.44 | 0.58 | 26° | 2.54 (8.1 dB) | 0.8 | 9.7 rad/s, 46 ms |
+| C | 2τ | 4 | 0.34 | 57° | 4.54 (13.1 dB) | 2.9 | 5.7 rad/s, 173 ms |
+| D | 0.8τ | 4 | 0.57 | 44° | 2.65 (8.5 dB) | 1.3 | 9.5 rad/s, 80 ms |
+| E (P only) | τ | – | 0.50 | 61° | 3.14 (9.9 dB) | 2.1 | 8.3 rad/s, 128 ms |
+
+Your `control_model.py` must reproduce this table with K = 1 and τ = 0.06 (unit test), then print it for
+the measured values. **Variant B has only 26° phase margin**: expect clear overshoot and some ringing
+after setpoint steps; it is in the test list to show the trade-off, not as a candidate unless it measures well.
+Typical targets for a robust loop: PM ≥ 45°, GM ≥ 2 (6 dB).
+
+**Bandwidth.** ω_c is roughly the closed-loop bandwidth: target movements slower than ω_c/(2π) ≈ 1.4 Hz
+(variant A) are followed; faster ones are not.
+
+### 5.7 Script `pc-app/control_model.py`
+
+One script, run with the measured values: `python control_model.py --K 1.00 --tau 0.065`. It:
+1. Computes Kp, Ti, b for variants A–G (and the series→parallel conversion for F, 5.9), prints them.
+2. Computes ω_c, PM, ω_180, GM, DM, the Padé poles and ζ for each variant (5.6), prints a table
+   (b does not change L, so G has A's margins).
+3. Plots the Bode diagram of L (magnitude in dB and phase) for A–F with the margins marked → `bode.png`.
+4. Simulates the closed loop for each variant (5.8): the setpoint step 700 → 650 mm, the 100 mm/s ramp, and
+   the step with the linear model only (no saturation) vs with saturation → `sim_steps.png`, `sim_ramp.png`.
+   Also plots M(s)'s step response (dead time τ, then first-order with Tc) on the same axes as variant A:
+   the comparison shows how close the PI loop is to the SIMC target.
+5. Has a `--selftest` that checks the lecture example (K = 1, τ = 0.5 → Kp = 1, Ti = 4) and the margin
+   table above (A: PM 46.9°, GM 2.96 within ±0.1).
+Save the figures in `pc-app/data/model/`. Commit the script and the figures.
+
+### 5.8 Simulation of the real loop (same code as the firmware)
+
+The linear equations do not contain the speed limit (±200 mm/s), the acceleration limit (2000 mm/s²) and
+the 10 ms sampling. A step of 50 mm with Kp = 8.33 asks for 417 mm/s at first, so the speed saturates and
+the real response differs from T(s). Simulate both and compare them with the measurement in 6.6:
+
+```python
+import numpy as np
+
+def simulate(K, tau, kp, ti, td=0.0, tf=0.05, b=1.0, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0,
+             t_end=3.0, saturate=True, noise_mm=0.0, dt=0.001, ts=0.010, v_max=200.0, a_max=2000.0, seed=0):
+    """Closed loop like the firmware (3.4): y = y0 + d - K*p(t - tau); the PID runs every ts on the newest y;
+    the LinMot ramps its speed towards u at a_max and moves p. saturate=False removes both limits (linear loop).
+    Returns t, y, r, u, p as arrays."""
+    rng = np.random.default_rng(seed)
+    n, nd, nts = int(t_end / dt), int(round(tau / dt)), int(round(ts / dt))
+    big = v_max if saturate else float("inf")
+    t = np.arange(n) * dt
+    p = np.zeros(n); y = np.zeros(n); u_log = np.zeros(n); r_log = np.zeros(n)
+    v = u = ui1 = e1 = ymf1 = rx1 = 0.0
+    reset = True
+    for i in range(n):
+        y[i] = y0 + d(t[i]) - K * (p[i - nd] if i >= nd else 0.0)
+        r_log[i] = r(t[i])
+        if i % nts == 0:                                   # new distance sample -> PID, same code as the firmware
+            ym = y[i] + (rng.normal(0.0, noise_mm) if noise_mm > 0 else 0.0)
+            rr = r_log[i]
+            if reset:
+                ui1, rx1, ymf1, e1, reset = 0.0, rr, ym, ym - rr, False
+            c = ti / (ti + ts) if ti > 0 else 0.0
+            rx = c * rx1 + (1.0 - c) * rr
+            rf = b * rr + (1.0 - b) * rx
+            e = ym - rf
+            up = kp * e
+            a = tf / (tf + ts)
+            ymf = a * ymf1 + (1.0 - a) * ym
+            ud = kp * td / ts * (ymf - ymf1) if td > 0 else 0.0
+            ui = 0.0
+            if ti > 0:
+                ui = ui1 + kp * ts / ti * (e + e1) / 2.0
+                u_try = up + ui + ud
+                if (u_try > big and e > 0) or (u_try < -big and e < 0):
+                    ui = ui1                               # conditional integration
+                ui = max(-big, min(big, ui))
+            u = max(-big, min(big, up + ui + ud))
+            ui1, e1, ymf1, rx1 = ui, e, ymf, rx
+        if saturate:                                       # LinMot_SetSpeed: acceleration limit
+            v += max(-a_max * dt, min(a_max * dt, u - v))
+        else:
+            v = u
+        p[i] = (p[i - 1] if i else 0.0) + v * dt
+        u_log[i] = u
+    return t, y, r_log, u_log, p
+```
+
+Check the simulator before trusting it: with `saturate=False`, a tiny step (1 mm) must match the step
+response of T(s) computed another way (e.g. `scipy.signal` with a 3rd-order Padé delay); the final value
+must be exactly the setpoint; with `ti=0` and `d = lambda t: 100*t` the ramp error must settle at
+100/(K·Kp) (5.5).
+
+### 5.9 PID variant, noise and the D filter
 
 The firmware uses the **parallel form** (u = Kp·e + Kp/Ti·∫e + Kp·Td·de/dt). SIMC gives the series form; for a
-PI (Td = 0) both are the same. For a PID with Td > 0 convert: `r = Td/Ti`, `Kp_par = Kp(1+r)`,
-`Ti_par = Ti(1+r)`, `Td_par = Td/(1+r)` (lecture).
+PI (Td = 0) both are the same. For a PID with Td > 0 convert (lecture 11-04): `ρ = Td/Ti`,
+`Kp_par = Kp·(1 + ρ)`, `Ti_par = Ti·(1 + ρ)`, `Td_par = Td/(1 + ρ)`.
 
 **Noise check before running:** sensor noise σ (from 4.3, a few mm at 600–750 mm) times Kp gives the speed
 jitter at standstill: e.g. 3 mm × 8.33 = 25 mm/s. That is acceptable. If σ·Kp exceeds ~60 mm/s, report it
-(the motor will buzz); the D term would make it worse.
+(the motor will buzz); the D term makes it worse by about a factor Td/Ts·(1 − a) per sample step.
 
-**D-term filter (only for the PID variant in 6.2):** lecture 10-28: first-order filter on the measurement,
+**D-term filter (only for variant F):** lecture 10-28: first-order filter on the measurement,
 `Tf = 1/(2π·f_f)`, `a = Tf/(Tf + Ts)`, and check **Tf > 5·Ts = 50 ms**. Choose `f_f` from the target's speed:
-the filter delays the measurement by about Tf, so a target at 250 mm/s (LinMot maximum) is seen
-`250 mm/s · Tf` late; with Tf = 50 ms that is 12.5 mm. So use **Tf = 0.05 s (f_f ≈ 3.2 Hz, a = 0.833)**.
+the filter delays the measurement by about Tf, so a target at 200 mm/s (the firmware's speed limit) is seen
+`200 mm/s · Tf` late; with Tf = 50 ms that is 10 mm. So use **Tf = 0.05 s (f_f ≈ 3.2 Hz, a = 0.833)**.
+The filter adds phase lag inside the loop only through the D term; compute F's margins with the full C(s)
+from 5.4 in `control_model.py` and report them.
 
 ---
 
@@ -391,9 +674,13 @@ The setpoints below then need LinMot positions 50–150 mm, inside the stroke.
 For one controller variant:
 1. `set_pid(...)`, setpoint 700, command 1 (running). The LinMot moves about 100 mm to reach 700 mm. Wait 3 s.
 2. Record (same polling and columns as 4.2, plus the setpoint) during this **setpoint sequence**, each held
-   **3 s**: 700 → 650 → 750 → 700 → 600 → 700.
-3. **Ramp (moving-target) test:** setpoint ramp from 700 to 600 mm at 100 mm/s (write the setpoint every
-   10 ms), hold 2 s, ramp back. A moving setpoint is equivalent to a target moving at 100 mm/s for the loop.
+   **3 s**: 700 → 690 → 700 → 650 → 750 → 700 → 600 → 700 (small steps of 10 mm stay linear; steps of 50 and
+   100 mm saturate the speed, see 5.8).
+3. **Ramp (moving-target) test:** set b = 1 (`set_pid` with the same gains and b = 1), then a setpoint ramp
+   from 700 to 600 mm at 100 mm/s (write the setpoint every 10 ms), hold 2 s, ramp back; afterwards restore the
+   variant's b. Why b = 1: with b = 1 the error is `E = −S·R`, the same transfer function S as for a moving
+   target (`E = S·D`, 5.3), so a setpoint ramp at 100 mm/s tests exactly how a target moving at 100 mm/s is
+   followed. With b < 1 the setpoint would also pass the prefilter, which a moving target does not.
 4. **Standstill noise test:** setpoint 700, record 10 s.
 5. Command 0, Home.
 Save one CSV per variant, `pc-app/data/closed_loop/<date>_<variant>.csv`.
@@ -406,43 +693,81 @@ Metrics (script `pc-app/analyze_closed_loop.py`), per setpoint step, then averag
 - **IAE**: ∫|e|·dt over the 3 s after each step.
 - **Ramp tracking**: mean and max |e| during the ramp.
 - **Standstill**: std of distance and of `speed_cmd` over the 10 s.
-Plot: all variants' responses to the 700 → 650 step on one figure (time 0 = step), and the ramp test.
+Plot: all variants' responses to the 700 → 690 and 700 → 650 steps on one figure each (time 0 = step), and
+the ramp test.
 
 ### 6.2 Variants to test (same procedure, same day, same target position)
 
-| ID | Controller | Kp | Ti | Td | Tf |
+τ means τ_d (4.3). Tf = 0.05 s for all.
+
+| ID | Controller | Kp | Ti | Td | b |
 |---|---|---|---|---|---|
-| A | SIMC PI, Tc = τ, k1 = 4 (baseline) | 1/(K·2τ) | 8τ | 0 | 0.05 |
-| B | SIMC PI, Tc = τ, k1 = 1.44 | 1/(K·2τ) | 2.88τ | 0 | 0.05 |
-| C | SIMC PI, Tc = 2τ (calm) | 1/(K·3τ) | 12τ | 0 | 0.05 |
-| D | SIMC PI, Tc = 0.8τ (fastest allowed) | 1/(K·1.8τ) | 7.2τ | 0 | 0.05 |
-| E | P only, Kp of A | 1/(K·2τ) | 0 | 0 | 0.05 |
-| F | PID: A plus D, Td = τ/2 (series), converted to parallel (section 5) | | | | 0.05 |
+| A | SIMC PI, Tc = τ, k1 = 4 (baseline) | 1/(K·2τ) | 8τ | 0 | 1 |
+| B | SIMC PI, Tc = τ, k1 = 1.44 | 1/(K·2τ) | 2.88τ | 0 | 1 |
+| C | SIMC PI, Tc = 2τ (calm) | 1/(K·3τ) | 12τ | 0 | 1 |
+| D | SIMC PI, Tc = 0.8τ (fastest allowed) | 1/(K·1.8τ) | 7.2τ | 0 | 1 |
+| E | P only, Kp of A | 1/(K·2τ) | 0 | 0 | 1 |
+| F | PID: A plus D, Td = τ/2 (series), converted to parallel (5.9) | | | | 1 |
+| G | A with setpoint weight | as A | as A | 0 | 0.5 |
+
+**Expected results** from the simulation (5.8) with K = 1, τ_d = 0.065 s (your `control_model.py` gives the
+values for your K and τ_d; put both "simulated" and "measured" in the comparison table):
+
+| ID | Kp [1/s] | Ti [s] | 10 mm step: overshoot, settling (±1 mm) | 50 mm step: overshoot, settling (±5 mm) | 100 mm/s ramp: max \|e\|, final e |
+|---|---|---|---|---|---|
+| A | 7.69 | 0.52 | 35 %, 0.72 s | 10 %, 0.67 s | 13 mm, 0 |
+| B | 7.69 | 0.19 | 80 %, 0.84 s | 19 %, 0.92 s | 13 mm, 0 |
+| C | 5.13 | 0.78 | 20 %, 1.13 s | 10 %, 1.24 s | 17 mm, 0 |
+| D | 8.55 | 0.47 | 42 %, 0.61 s | 12 %, 0.62 s | 13 mm, 0 |
+| E | 7.69 | – | 6 %, 0.22 s | 4 %, 0.36 s | 14 mm, **13 mm** (= v_t/(K·Kp)) |
+| G | 7.69 | 0.52 | 0 %, 0.44 s | 0 %, 0.94 s | as A (ramp runs with b = 1) |
+
+What this means: the P controller (E) answers setpoint steps best but follows a moving target with a constant
+lag; the PI variants remove the lag (the reason for the I term, 5.5) at the price of overshoot after setpoint
+steps; the setpoint weight (G) removes that overshoot without changing the moving-target behaviour. Large
+steps are limited by the 200 mm/s speed limit (a 50 mm step cannot be faster than ~0.25 s).
 
 Run each variant **3 times**. Before each variant: **STOP**, show the human the gains, get a go.
 **Abort a run immediately (command 0, or SW1) if the LinMot oscillates with growing amplitude or hits a
-limit.** Expected: A has little overshoot, B overshoots more but tracks the ramp better, C is slow, D is fast
-with some overshoot, E has a steady ramp error, F is similar to A but noisier.
+limit.** If a measured overshoot is much larger than simulated (e.g. A above 60 % on the 10 mm step), the
+real dead time is larger than τ_d: **STOP** and report before testing B and D.
 
 ### 6.3 Fine-tuning
 
-Start from the best of A–D. Change **one thing at a time** and repeat the 6.1 procedure:
-- Too much overshoot or oscillation → increase Tc (e.g. 1.2τ, 1.5τ).
+Start from the best of A–D (judge by the moving-target ramp and the standstill noise first, since following
+the target is the product's job; then by the steps). Change **one thing at a time**, simulate it first
+with `control_model.py`, then repeat the 6.1 procedure:
+- Too much oscillation, or ringing after a step → increase Tc (e.g. 1.2τ, 1.5τ).
 - Too slow → decrease Tc, but not below 0.8τ.
-- Steady-state or ramp error too large → smaller k1 (towards 1.44).
+- Ramp error recovers too slowly → smaller k1 (towards 1.44), check the phase margin stays ≥ 35°.
+- Overshoot after setpoint steps → lower b (0.7, 0.5, 0.3); it does not change the moving-target response.
 - Speed command too noisy at standstill → larger Tc (smaller Kp), or D off.
-Record every tried setting and its metrics in a table. The final choice must be justified by the numbers.
+Record every tried setting with its simulated and measured metrics in a table. The final choice must be
+justified by the numbers.
 
 ### 6.4 Make the final gains the default
 
-Put the final Kp, Ti, Td, Tf as the register defaults (3.1), rebuild (0 warnings), flash, check `read_pid()`,
-run the 6.1 procedure once more, commit.
+Put the final Kp, Ti, Td, Tf, b as the register defaults (3.1), rebuild (0 warnings), flash, check
+`read_pid()`, run the 6.1 procedure once more, commit.
 
 ### 6.5 Hand-moved target (qualitative, for the report)
 
 Release the target. With the final gains and setpoint 700 mm, a person moves the target slowly back and forth
 (within 600–900 mm from the sensor's start, never closer than 30 cm). Record 20 s. Describe: does it follow,
 any oscillation, behaviour at the stroke ends (the LinMot stops at the soft limits; the distance then drifts).
+
+### 6.6 Model versus measurement (validates the model of section 5)
+
+For the final variant and for A and E, overlay on one figure each:
+1. the measured response (mean of the 3 runs, time 0 = setpoint change),
+2. the simulation of 5.8 with the measured K, τ_d and the same gains and setpoints (with the limits),
+3. the linear T(s) response (simulation with `saturate=False`), and
+4. for A: the SIMC target M(s) (τ_d dead time, then first-order with Tc).
+Do it for the 10 mm step (linear region), the 50 mm step (saturated) and the ramp. Compute the metrics of
+6.1 for "measured" and "simulated" in one table. Agreement within ~20 % in overshoot and settling time means
+the model `K·e^(−τs)/s` plus the limits describes the servo. If it does not agree, find the reason before
+writing the report (most likely: τ_d too small, the drive lags at high acceleration, or the target is not
+fixed), tell the human, and fit τ_d to the measured closed-loop responses as a cross-check.
 
 ---
 
@@ -463,19 +788,27 @@ Overleaf project yourself unless Roman asks.
 - No history ("first we tried X, then…") unless it is a test result that justifies a decision.
 
 **Content, in this order:**
-1. **Plant model.** Input speed command u [mm/s], output distance y [mm]; error convention e = y − r and why
-   the gains are positive; `P(s) = K e^(−τs)/s`; where the dead time comes from (list the chain from section 4
-   with typical values).
+1. **Plant model.** Block diagram figure (5.1) and signal table; derivation of `P(s) = K e^(−τs)/s` from
+   the physics (5.2); error convention e = y − r and the short derivation that it gives the standard loop with
+   positive gains (5.3); where the dead time comes from (list the chain from section 4 with typical values).
 2. **Step-response measurement.** Setup (target, speeds, runs, polling, 10 ms frames), the method (ramp
-   extrapolated to the baseline), one figure with a representative run and the fit, a table with K and τ per
-   speed (mean ± std), and the final K and τ.
-3. **Skogestad tuning.** Desired closed loop M(s), Tc choice, the formulas, the numbers, the noise check.
-4. **Implementation.** The discrete PID as a listing (from `pid_controller.c`, with line numbers), the
-   per-sample execution (Ts = 10 ms), anti-windup, D on the filtered measurement with the filter choice
-   (Tf, a, Tf > 5Ts), output and acceleration limits, gains as Modbus registers.
-5. **Closed-loop tests.** Procedure, the comparison table of variants A–F with all metrics, the overlay figure
-   of step responses, the ramp figure, and the fine-tuning table.
-6. **Result and limitations.** Final gains, achieved rise/settling time and tracking error; limits: maximum
+   extrapolated to the baseline, minus the commanded-position crossing, plus Ts/2), one figure with a
+   representative run and the fits, a table with K, τ_total, τ per speed (mean ± std), and the final K and τ_d.
+3. **Controller design.** C(s) (5.4); the SIMC derivation from M(s) (5.5, the five-line derivation with the
+   approximation of the dead time); the formulas and the numbers for the measured K and τ_d; the
+   final-value-theorem result for a moving target (P: lag v_t/(K·Kp), PI: none), which is why the controller
+   has an I term.
+4. **Closed-loop equations and stability.** L(s), T(s), S(s) with the numbers inserted (5.6); the Padé poles
+   and damping; the Bode figure of L with crossover, phase and gain margins and the delay margin; the margin
+   table for the variants; bandwidth.
+5. **Implementation.** The discrete PID as a listing (from `pid_controller.c`, with line numbers), the
+   per-sample execution (Ts = 10 ms), conditional-integration anti-windup and why a plain clamp is not enough,
+   the setpoint prefilter b and why it does not change target following, D on the filtered measurement with
+   the filter choice (Tf, a, Tf > 5Ts), output and acceleration limits, gains as Modbus registers.
+6. **Closed-loop tests.** Procedure, the comparison table of variants A–G with simulated and measured
+   metrics, the overlay figures of step responses (10 mm and 50 mm), the ramp figure, the fine-tuning table,
+   and the model-versus-measurement figure and table (6.6).
+7. **Result and limitations.** Final gains, achieved rise/settling time and tracking error; limits: maximum
    speed 200 mm/s and acceleration 2 m/s² (a faster target outruns the servo), valid distance range 176–1150 mm
    of the curve, setpoint 300–1000 mm, below 17 cm the sensor clips and below 9 cm it folds back (with the
    setpoint ≥ 300 mm the controller still backs away; closer than ~6 cm is not handled and relies on the
@@ -493,8 +826,10 @@ Also update `docs/report-notes.md` (the "Open: `PID_PERIOD_MS`" item is done) an
 - [ ] 3.1 registers, 3.2 running zero/limits, 3.3 open-loop mode, 3.4 PID — built with 0 warnings, flashed,
       3.5 checks passed.
 - [ ] 4: 15 step runs recorded, K and τ with mean ± std, plots, data committed.
-- [ ] 5: SIMC gains computed for the measured K and τ, noise check done.
-- [ ] 6: variants A–F tested 3× each, metrics table, fine-tuning table, final gains as defaults, re-tested.
-- [ ] 6.5 hand-moved target recorded.
+- [ ] 5: `control_model.py` self-test passes; SIMC gains, L/T/S, poles, margins, Bode and simulations for the
+      measured K and τ_d; noise check done.
+- [ ] 6: variants A–G tested 3× each, simulated vs measured metrics table, fine-tuning table, final gains as
+      defaults, re-tested.
+- [ ] 6.5 hand-moved target recorded; 6.6 model vs measurement figures and table.
 - [ ] 7: `docs/report-src/control/control.tex` + figures given to Roman; docs updated.
 - [ ] Nothing pushed without the human's OK; no force-push; no full-chip erase.
