@@ -50,11 +50,6 @@ static uint8_t validate_rec_control(uint16_t value)
     return (value <= 1) ? 0 : MODBUS_EX_ILLEGAL_VALUE;
 }
 
-static uint8_t validate_rec_index(uint16_t value)
-{
-    return (value < REC_CAPACITY) ? 0 : MODBUS_EX_ILLEGAL_VALUE;
-}
-
 static uint8_t validate_curve_count(uint16_t value)
 {
     return (value >= CURVE_MIN_COEFS && value <= CURVE_MAX_COEFS) ? 0 : MODBUS_EX_ILLEGAL_VALUE;
@@ -83,7 +78,7 @@ ModbusRegister registers[REG_COUNT] = {
     [REG_TEST_SPEED]   = { .writable = true, .validate = validate_test_speed },
     [REG_REC_CONTROL]  = { .writable = true, .validate = validate_rec_control },
     [REG_REC_EVENT_MS] = { .value = REC_NO_EVENT },
-    [REG_REC_INDEX]    = { .writable = true, .validate = validate_rec_index },
+    [REG_REC_INDEX]    = { .writable = true },          // any sample number (wraps)
 };
 
 Result Registers_Init(void)

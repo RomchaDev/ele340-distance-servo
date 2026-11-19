@@ -103,11 +103,11 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 60, 61 | reserved | read | 0 |
 | 62 | open-loop test speed [mm/s] | read/write | signed, −200 to 200; the LinMot runs at it in open-loop mode (ramped at 2000 mm/s², braked before the limits); reset to 0 when a mode starts |
 | 63 | speed command [mm/s] | read | signed; the speed the firmware commands to the LinMot (controller output or test speed); 0 when stopped |
-| 64 | recorder control | read/write | 1 = start (clears the buffer, time 0 = now), 0 = stop; reads 1 while recording, 0 when stopped or full |
-| 65 | recorder count | read | samples stored, at most 800 (8 s) |
+| 64 | recorder control | read/write | 1 = start (clears, time 0 = now), 0 = stop; reads 1 while recording. Records until stopped into a ring of the last 800 samples (8 s): the PC reads while it runs |
+| 65 | recorder count | read | samples since the start, wraps at 65536 |
 | 66 | recorder event [ms] | read | time from the start of the recording to the last PC write of the test speed (62) or the setpoint (0): the time of a step; 0xFFFF = none |
-| 67 | recorder index | read/write | 0–799; first sample of the readout window; the window is refilled in the same pass as the write |
-| 68-187 | recorder window | read | 24 samples × 5 values: time since the start [ms], distance [0.1 mm] (0x8000 = no valid distance), voltage [0.1 mV], LinMot position [0.1 mm], speed command [mm/s] |
+| 67 | recorder index | read/write | sample number (as counted in register 65) of the first sample of the readout window; the window is refilled in the same pass as the write |
+| 68-187 | recorder window | read | 24 samples × 5 values: time since the start [ms, wraps after 65.5 s], distance [0.1 mm] (0x8000 = no valid distance), voltage [0.1 mV], LinMot position [0.1 mm], speed command [mm/s]; a sample not recorded yet or already overwritten has the time 0xFFFF |
 | 188 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
 
 The missed deadlines are last, because their number grows with the operation list. The `OP_ID` enum is also the run order, so a new operation can move the missed-deadline addresses of the ones after it; the PC reads them by `OP_ID`.
