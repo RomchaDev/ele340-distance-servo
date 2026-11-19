@@ -32,6 +32,18 @@ REG_CURVE_OFFSET = 26       # float, high word first
 REG_CURVE_SCALE = 28
 REG_CURVE_COEF = 30         # 11 floats
 CURVE_MAX_COEFS = 11
+REG_PID_KP = 52             # floats, high word first: Kp, Ti, Td, Tf, b
+REG_PID_TI = 54
+REG_PID_TD = 56
+REG_PID_TF = 58
+REG_PID_B = 60
+REG_TEST_SPEED = 62         # [mm/s], signed (open-loop mode, not implemented yet)
+REG_SPEED_COMMAND = 63      # [mm/s], signed
+REG_KALMAN_Q = 64           # float [mm^2]
+REG_KALMAN_DISTANCE = 66    # [mm], signed
+REG_KALMAN_GAIN = 67        # x 1000
+REG_MISSED_DEADLINES = 68   # + OP_ID
+CONTROLLER_PID, CONTROLLER_KALMAN = 0, 2
 STATUS_COUNT = REG_CURVE_COUNT + 1      # registers 0..24 in one read
 
 COMMAND_STOP, COMMAND_RUN, COMMAND_CALIBRATE = 0, 1, 3
@@ -162,6 +174,34 @@ class ServoLink:
 
     def set_command(self, command):
         self._write(REG_COMMAND, command)
+
+    def set_controller(self, choice):
+        """CONTROLLER_PID or CONTROLLER_KALMAN; can be switched while running."""
+        self._write(REG_CONTROLLER, choice)
+
+    def set_setpoint(self, mm):
+        self._write(REG_SETPOINT, int(round(mm)))
+
+    def set_pid(self, kp, ti, td, tf, b=1.0):
+        with self._lock:
+            self._dev.write_registers(REG_PID_KP, float_to_regs(kp) + float_to_regs(ti) + float_to_regs(td) +
+                                      float_to_regs(tf) + float_to_regs(b))
+
+    def read_pid(self):
+        """(kp, ti, td, tf, b)"""
+        r = self._read(REG_PID_KP, 10)
+        return tuple(regs_to_float(r[i], r[i + 1]) for i in range(0, 10, 2))
+
+    def set_kalman_q(self, q):
+        with self._lock:
+            self._dev.write_registers(REG_KALMAN_Q, float_to_regs(q))
+
+    def read_kalman(self):
+        """Raw and filtered distance in one read: {distance_mm, kalman_mm, kalman_gain, speed_cmd, kalman_q}."""
+        raw = self._read(REG_DISTANCE, 1)[0]
+        r = self._read(REG_SPEED_COMMAND, REG_KALMAN_GAIN - REG_SPEED_COMMAND + 1)    # 63..67
+        return {"distance_mm": signed16(raw), "speed_cmd": signed16(r[0]),
+                "kalman_q": regs_to_float(r[1], r[2]), "kalman_mm": signed16(r[3]), "kalman_gain": r[4] / 1000.0}
 
     def set_stroke(self, mm):
         self._write(REG_STROKE, int(round(mm)))

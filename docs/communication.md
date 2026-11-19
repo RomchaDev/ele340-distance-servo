@@ -69,7 +69,7 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 |---|---|---|---|
 | 0 | setpoint [mm] | read/write | 200–1500 |
 | 1 | command | read/write | 0 = stop, 1 = run (needs a stored curve), 3 = calibrate (the LinMot is at its zero now, after homing; needs register 23); also changed by the USER button and the e-stop |
-| 2 | controller choice | read/write | 0 = linear, 1 = linearised, 2 = Kalman-filter based |
+| 2 | controller choice | read/write | 0 = PID on the measured distance, 1 = linearised (not implemented, runs as 0), 2 = PID on the Kalman estimate (register 66); can be switched while running |
 | 3 | distance [mm] | read | from the voltage and the stored curve; not updated outside 200-1500 mm or without a curve |
 | 4 | deviation [mm] | read | distance − setpoint, signed |
 | 5 | servo state | read | 0 = stopped, 1 = running, 2 = e-stop, 3 = calibrating |
@@ -96,7 +96,17 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 26, 27 | curve offset | read/write | float, high word first; x = (u - offset) / scale |
 | 28, 29 | curve scale | read/write | float |
 | 30-51 | curve coefficients c0-c10 | read/write | floats; distance [mm] = c0 + c1 x + c2 x² + ... |
-| 52 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
+| 52, 53 | PID Kp [1/s] | read/write | float, high word first; (mm/s) per mm; default 1.0 |
+| 54, 55 | PID Ti [s] | read/write | float; 0 = no integral action (default) |
+| 56, 57 | PID Td [s] | read/write | float; 0 = no derivative action (default) |
+| 58, 59 | PID Tf [s] | read/write | float; time constant of the measurement filter for the D term; default 0.05 |
+| 60, 61 | PID setpoint weight b | read/write | float 0–1; 1 = no setpoint filter (default). NaN or negative PID values count as 0, read on every computation |
+| 62 | open-loop test speed [mm/s] | read/write | signed, −200 to +200 (open-loop mode of the control design plan 3.3, not implemented yet) |
+| 63 | speed command [mm/s] | read | signed; what the controller commands to the LinMot (0 when not running) |
+| 64, 65 | Kalman Q [mm²] | read/write | float; process noise per 10 ms sample, default 0.25; larger = follows a moving target faster, smaller = smoother |
+| 66 | Kalman distance [mm] | read | signed; the Kalman estimate, updated with every distance in every mode, whichever controller runs |
+| 67 | Kalman gain × 1000 | read | 0 = the estimate follows the model only, 1000 = the measurement only |
+| 68 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
 
 The missed deadlines are last, because their number grows with the operation list. The `OP_ID` enum is also the run order, so a new operation can move the missed-deadline addresses of the ones after it; the PC reads them by `OP_ID`.
 
