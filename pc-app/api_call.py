@@ -6,6 +6,7 @@
     python api_call.py --follow                 press Continue whenever asked and print the log until the
                                                 calibration ends (for the simulator; on the rig a person must
                                                 place the target before each Continue)
+    python api_call.py --port 8771 runs         another app: step_app.py serves on 8771
 """
 import json
 import sys
@@ -37,6 +38,9 @@ def follow():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if len(a) >= 2 and a[0] == "--port":
+        BASE = f"http://127.0.0.1:{int(a[1])}"
+        a = a[2:]
     if not a:
         with urllib.request.urlopen(f"{BASE}/tools", timeout=10) as r:
             for t in json.loads(r.read())["tools"]:
