@@ -19,6 +19,16 @@ the repository; do not commit them.
 
 ---
 
+**Status 2026-11-19 (afternoon): sections 3.1–3.3 and the step-test tooling of section 4 are done.**
+The control node has open-loop mode 4, the registers 52–63 as in 3.1, and in addition a **recorder**
+(registers 64–187; the missed-deadline counters moved to 188 + OP_ID): the control node stores one sample per
+10 ms frame with its own 1 ms tick and the PC uploads it, so the FT232R latency no longer matters for the
+measurement (`docs/communication.md`, `firmware/README.md`). Instead of `step_test.py` / `analyze_step.py`
+(4.2, 4.3) use the GUI `pc-app/step_app.py` (PySide6 + pyqtgraph, tool API on port 8771) and
+`pc-app/step_fit.py`; it runs the test, uploads, fits K, τ, T and compares runs. Simulation showed that with
+the sensor noise only K and **θ = τ + T** are determined (the split is not), so the design uses θ (+ Ts/2).
+Still to do: 3.4 (PID), the measurements of 4, and sections 5–7.
+
 ## 0. What you are working on (read all of this first)
 
 **The product:** a distance servo. A Sharp GP2Y0A02YK0F infrared distance sensor sits on a plate that a
