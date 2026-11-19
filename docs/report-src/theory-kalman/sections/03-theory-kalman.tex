@@ -255,7 +255,7 @@ reflashing.
 
 \paragraph{Simulation.} Before the rig tests the filter was tested in a closed-loop simulation that
 runs the firmware's own \texttt{pid\_core.c} and \texttt{kalman\_filter.c} on a PC
-(\texttt{firmware/host-tests/controllers\_test.c}). The plant is an integrator from speed to
+(\url{firmware/host-tests/controllers_test.c}). The plant is an integrator from speed to
 distance with the LinMot limits (\SI{200}{mm/s}, \SI{2000}{mm/s^2}), a measurement delay of 5 samples
 and Gaussian noise with $\sigma_w(d)$ from Fig.~\ref{fig:kf-sensor-noise}. The controller is an example
 PI controller tuned with SIMC~\cite{skogestad2003} as in Section~\ref{sec:ctrl-design}
@@ -269,10 +269,11 @@ Kalman estimate (filter on).\label{fig:kf-simulation}}
 
 \begin{table}[H]
 \centering
-\caption{Closed-loop simulation results. Position error is the true distance minus the setpoint.}\label{tab:kf-sim}
+\caption{Closed-loop simulation results. Error: RMS of the true distance minus the setpoint.
+Speed: RMS of the speed command to the LinMot.}\label{tab:kf-sim}
 \begin{tabular}{llrrr}
 \toprule
-Target & Controller input & Overshoot [mm] & Position error RMS [mm] & Speed command RMS [mm/s] \\
+Target & Controller input & Overshoot [mm] & Error [mm] & Speed [mm/s] \\
 \midrule
 Still  & Measurement           & 7.9 & 1.30 & 37.0 \\
 Still  & Kalman, $V = 0.25$    & 3.8 & 0.79 &  9.1 \\
