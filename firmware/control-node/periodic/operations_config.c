@@ -11,6 +11,8 @@
 #include "linmot.h"
 #include "health.h"
 #include "calibration.h"
+#include "open_loop.h"
+#include "recorder.h"
 #include "curve.h"
 #include "messages.h"
 
@@ -44,10 +46,14 @@ Result Operations_Init(void)
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CONTROLLER_REG), 10, &registers[REG_CONTROLLER], HandleController));
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_STROKE_REG),      1, &registers[REG_STROKE],     HandleStroke));    // in the pass of the write: a calibrate right after it sees the stroke
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CAL_TARGET_REG),  5, &registers[REG_CAL_TARGET], HandleCalibrationTarget));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_TEST_SPEED_REG),  1, &registers[REG_TEST_SPEED], HandleTestSpeed));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_REC_CONTROL_REG), 1, &registers[REG_REC_CONTROL], HandleRecControl));
+    r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_REC_INDEX_REG),   1, &registers[REG_REC_INDEX], HandleRecIndex));    // in the pass of the write: the next read sees the window
     r = Result_First(r, MakeModbusRegOperation (OP(OP_ID_CURVE_REG),      10, &registers[REG_CURVE_COUNT], HandleCurve));
 
     r = Result_First(r, MakeTaskOperation      (OP(OP_ID_PID_CONTROLLER), PID_PERIOD_MS, HandlePidController));
     r = Result_First(r, MakeTaskOperation      (OP(OP_ID_CALIBRATION),    CALIBRATION_PERIOD_MS, HandleCalibration));
+    r = Result_First(r, MakeTaskOperation      (OP(OP_ID_OPEN_LOOP),      OPEN_LOOP_PERIOD_MS, HandleOpenLoop));
 
     //                                                                    port   pin        trigger inverted
     r = Result_First(r, MakeGpioOperation(OP(OP_ID_START_STOP_BUTTON), 10, GPIOA, GPIO_PIN_0, true,  false, HandleStartStopButton));  // Discovery USER button, pressed = HIGH

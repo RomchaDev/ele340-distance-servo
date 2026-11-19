@@ -17,6 +17,9 @@ Result Report_Voltage(uint16_t tenthMv, uint16_t sampleCount)
 
 Result Report_LinMotPosition(int16_t tenthMm)    { return Modbus_Set(&registers[REG_LINMOT_POSITION], (uint16_t)tenthMm); }
 Result Report_CalibrationTarget(uint16_t tenthMm) { return Modbus_Set(&registers[REG_CAL_TARGET], tenthMm); }
+Result Report_TestSpeed(int16_t mmS)              { return Modbus_Set(&registers[REG_TEST_SPEED], (uint16_t)mmS); }
+Result Report_SpeedCommand(int16_t mmS)           { return Modbus_Set(&registers[REG_SPEED_COMMAND], (uint16_t)mmS); }
+Result Read_SpeedCommand(int16_t *mmS)            { *mmS = (int16_t)registers[REG_SPEED_COMMAND].value; return RESULT(RES_OK); }
 
 // Floats in two registers, high word first (IEEE 754 single precision).
 static void set_float(int reg, float f)
@@ -43,6 +46,15 @@ Result Report_Curve(const Curve *c)
     set_float(REG_CURVE_SCALE, c->scale);
     for (uint16_t i = 0; i < CURVE_MAX_COEFS; i++)
         set_float(REG_CURVE_COEF + 2 * i, i < c->count ? c->coef[i] : 0.0f);
+    return RESULT(RES_OK);
+}
+
+Result Read_PidGains(PidGains *out)
+{
+    out->kp = get_float(REG_PID_KP);
+    out->ti = get_float(REG_PID_TI);
+    out->td = get_float(REG_PID_TD);
+    out->tf = get_float(REG_PID_TF);
     return RESULT(RES_OK);
 }
 

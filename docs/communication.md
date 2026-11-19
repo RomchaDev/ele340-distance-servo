@@ -67,12 +67,12 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 
 | Address | Register | Access | Values |
 |---|---|---|---|
-| 0 | setpoint [mm] | read/write | 200–1500 |
-| 1 | command | read/write | 0 = stop, 1 = run (needs a stored curve), 3 = calibrate (the LinMot is at its zero now, after homing; needs register 23); also changed by the USER button and the e-stop |
+| 0 | setpoint [mm] | read/write | 300–1000: the curve is valid 180–1150 mm, and a target closer than about 9 cm (sensor fold-back) reads as 180–280 mm, so the controller backs away from it |
+| 1 | command | read/write | 0 = stop, 1 = run (needs a stored curve), 3 = calibrate, 4 = open-loop test. Every mode except stop needs register 23 written since power-up; also changed by the USER button and the e-stop |
 | 2 | controller choice | read/write | 0 = linear, 1 = linearised, 2 = Kalman-filter based |
-| 3 | distance [mm] | read | from the voltage and the stored curve; not updated outside 200-1500 mm or without a curve |
+| 3 | distance [mm] | read | from the voltage and the stored curve; not updated outside 180–1150 mm or without a curve |
 | 4 | deviation [mm] | read | distance − setpoint, signed |
-| 5 | servo state | read | 0 = stopped, 1 = running, 2 = e-stop, 3 = calibrating |
+| 5 | servo state | read | 0 = stopped, 1 = running, 2 = e-stop, 3 = calibrating, 4 = open loop |
 | 6 | acceleration x [mg] | read | signed; newest value from the sensor node (every 5 ms) |
 | 7 | acceleration y [mg] | read | signed |
 | 8 | acceleration z [mg] | read | signed |
@@ -88,15 +88,27 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 18 | test value | read | for tests, e.g. USER button press duration [ms] |
 | 19 | sensor voltage [0.1 mV] | read | at PB1, every frame |
 | 20 | voltage samples | read | counter: +1 per voltage frame, so the PC takes each 10 ms value once |
-| 21 | LinMot position [0.1 mm] | read | signed, from the zero (power-on position until calibration sets it) |
+| 21 | LinMot position [0.1 mm] | read | signed, from the zero (power-on position until a mode starts); every 5 ms, every 1 ms in open-loop mode |
 | 22 | calibration target [0.1 mm] | read/write | 0 to 10 x (register 23 - 5); the LinMot moves there in calibration mode; reset to 0 when calibration starts |
-| 23 | stroke [mm] | read/write | 50-1000; usable LinMot stroke, written before calibrating |
+| 23 | stroke [mm] | read/write | 50-1000, only while stopped; usable LinMot stroke. Write it after homing the drive: the write takes the LinMot's position as the zero, and the LinMot stays inside 0 .. stroke − 5 mm in every mode |
 | 24 | curve coefficients | read/write | 3-11; 0 = not calibrated. Writing it stores the curve in registers 25-51 in flash (only while stopped); afterwards the registers show the stored curve |
 | 25 | curve input | read/write | 0: u = voltage [V], 1: u = 1 / voltage [1/V] |
 | 26, 27 | curve offset | read/write | float, high word first; x = (u - offset) / scale |
 | 28, 29 | curve scale | read/write | float |
 | 30-51 | curve coefficients c0-c10 | read/write | floats; distance [mm] = c0 + c1 x + c2 x² + ... |
-| 52 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
+| 52, 53 | PID Kp [(mm/s)/mm] | read/write | float, high word first; used from the next sample; default 7.38 (docs/control-tuning-procedure.md) |
+| 54, 55 | PID Ti [s] | read/write | float; 0 = no integral action; default 0.533 |
+| 56, 57 | PID Td [s] | read/write | float; 0 = no derivative action; default 0 |
+| 58, 59 | PID Tf [s] | read/write | float; time constant of the measurement filter for the D term; default 0.05 |
+| 60, 61 | reserved | read | 0 |
+| 62 | open-loop test speed [mm/s] | read/write | signed, −200 to 200; the LinMot runs at it in open-loop mode (ramped at 2000 mm/s², braked before the limits); reset to 0 when a mode starts |
+| 63 | speed command [mm/s] | read | signed; the speed the firmware commands to the LinMot (controller output or test speed); 0 when stopped |
+| 64 | recorder control | read/write | 1 = start (clears the buffer, time 0 = now), 0 = stop; reads 1 while recording, 0 when stopped or full |
+| 65 | recorder count | read | samples stored, at most 800 (8 s) |
+| 66 | recorder event [ms] | read | time from the start of the recording to the last PC write of the test speed (62) or the setpoint (0): the time of a step; 0xFFFF = none |
+| 67 | recorder index | read/write | 0–799; first sample of the readout window; the window is refilled in the same pass as the write |
+| 68-187 | recorder window | read | 24 samples × 5 values: time since the start [ms], distance [0.1 mm] (0x8000 = no valid distance), voltage [0.1 mV], LinMot position [0.1 mm], speed command [mm/s] |
+| 188 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
 
 The missed deadlines are last, because their number grows with the operation list. The `OP_ID` enum is also the run order, so a new operation can move the missed-deadline addresses of the ones after it; the PC reads them by `OP_ID`.
 
@@ -109,9 +121,12 @@ The missed deadlines are last, because their number grows with the operation lis
 | Take RS-422 status frame | 50 ms |
 | Modbus slave (PC requests) | 1 ms |
 | React to PC writes: setpoint, calibration target | 5 ms |
-| React to PC writes: command, controller, stroke, curve | 10 ms |
-| PID controller | 5 ms |
+| React to PC writes: stroke, open-loop test speed, recorder | 1 ms |
+| React to PC writes: command, controller, curve | 10 ms |
+| PID controller (computes once per new distance, every 10 ms) | 1 ms |
 | Calibration (LinMot to the target; position register) | 5 ms |
+| Open-loop test (LinMot at the test speed; position and speed registers) | 1 ms |
+| Recorder (one sample per voltage frame, stamped with the 1 ms tick) | 10 ms |
 | USER button, e-stop state | 10 ms |
 | Health check (registers 9 onwards, LEDs) | 100 ms |
 

@@ -7,14 +7,15 @@
 #include "modbus.h"
 #include "operations_config.h"
 #include "curve.h"
+#include "recorder.h"
 
 enum {                      // index = address
     REG_SETPOINT,           // 0  read/write: setpoint [mm]
-    REG_COMMAND,            // 1  read/write: 0 = stop, 1 = start, 3 = calibrate (the LinMot is at its zero now)
+    REG_COMMAND,            // 1  read/write: 0 = stop, 1 = start, 3 = calibrate, 4 = open-loop test (the LinMot is at its zero now)
     REG_CONTROLLER,         // 2  read/write: 0 = linear, 1 = linearised, 2 = Kalman-filter based
     REG_DISTANCE,           // 3  read only:  distance [mm] from the calibration curve
     REG_DEVIATION,          // 4  read only:  distance - setpoint [mm], signed (two's complement)
-    REG_STATE,              // 5  read only:  0 = stopped, 1 = running, 2 = emergency stop, 3 = calibrating
+    REG_STATE,              // 5  read only:  0 = stopped, 1 = running, 2 = emergency stop, 3 = calibrating, 4 = open loop
     REG_ACCEL_X,            // 6  read only:  acceleration x [mg], signed
     REG_ACCEL_Y,            // 7  read only:  acceleration y [mg], signed
     REG_ACCEL_Z,            // 8  read only:  acceleration z [mg], signed
@@ -38,7 +39,19 @@ enum {                      // index = address
     REG_CURVE_OFFSET,       // 26, 27 float:  x = (u - offset) / scale; floats: high word first
     REG_CURVE_SCALE = REG_CURVE_OFFSET + 2,     // 28, 29 float
     REG_CURVE_COEF = REG_CURVE_SCALE + 2,       // 30-51 float: distance [mm] = c0 + c1 x + c2 x^2 + ...
-    REG_MISSED_DEADLINES = REG_CURVE_COEF + 2 * CURVE_MAX_COEFS,   // 52 + OP_ID counter: missed deadlines of each operation
+    REG_PID_KP = REG_CURVE_COEF + 2 * CURVE_MAX_COEFS,  // 52, 53 float read/write: Kp [(mm/s)/mm]
+    REG_PID_TI = REG_PID_KP + 2,                // 54, 55 float: Ti [s], 0 = no integral action
+    REG_PID_TD = REG_PID_TI + 2,                // 56, 57 float: Td [s], 0 = no derivative action
+    REG_PID_TF = REG_PID_TD + 2,                // 58, 59 float: Tf [s], filter of the measurement for the D term
+    REG_RESERVED = REG_PID_TF + 2,              // 60, 61 unused, read 0
+    REG_TEST_SPEED = REG_RESERVED + 2,          // 62 read/write: open-loop test speed [mm/s], signed, -200..200
+    REG_SPEED_COMMAND,                          // 63 read only:  speed commanded to the LinMot [mm/s], signed
+    REG_REC_CONTROL,                            // 64 read/write: recorder: 1 = start (clears), 0 = stop; reads 0 when full
+    REG_REC_COUNT,                              // 65 read only:  samples recorded
+    REG_REC_EVENT_MS,                           // 66 read only:  ms from the start to the last test speed or setpoint write
+    REG_REC_INDEX,                              // 67 read/write: first sample of the readout window
+    REG_REC_WINDOW,                             // 68-187 read only: REC_WINDOW_SAMPLES samples of REC_VALUES values
+    REG_MISSED_DEADLINES = REG_REC_WINDOW + REC_WINDOW_SAMPLES * REC_VALUES,   // 188 + OP_ID counter: missed deadlines
     REG_COUNT = REG_MISSED_DEADLINES + OPERATION_COUNT
 };
 

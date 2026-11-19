@@ -22,9 +22,13 @@ enum {
     OP_ID_CONTROLLER_REG,
     OP_ID_STROKE_REG,
     OP_ID_CAL_TARGET_REG,
+    OP_ID_TEST_SPEED_REG,
+    OP_ID_REC_CONTROL_REG,
+    OP_ID_REC_INDEX_REG,
     OP_ID_CURVE_REG,
     OP_ID_PID_CONTROLLER,   // controllers: alternatives, only one enabled
     OP_ID_CALIBRATION,      // drives the LinMot in calibration mode instead of the controllers
+    OP_ID_OPEN_LOOP,        // drives the LinMot in open-loop test mode instead of the controllers
     OP_ID_START_STOP_BUTTON,
     OP_ID_ESTOP_STATE,
     OP_ID_HEALTH_CHECK,     // last: sees the state after everything else in the pass

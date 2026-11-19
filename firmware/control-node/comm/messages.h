@@ -17,7 +17,13 @@ Result Report_Acceleration(const Acceleration *a);
 Result Report_Voltage(uint16_t tenthMv, uint16_t sampleCount);
 Result Report_LinMotPosition(int16_t tenthMm);
 Result Report_CalibrationTarget(uint16_t tenthMm);  // reset when calibration starts
+Result Report_TestSpeed(int16_t mmS);       // reset when the open-loop test starts
+Result Report_SpeedCommand(int16_t mmS);    // speed commanded to the LinMot
+Result Read_SpeedCommand(int16_t *mmS);     // the last reported one, for the recorder
 Result Report_Curve(const Curve *c);       // the curve in use, so the PC can read it back
 Result Read_Curve(uint16_t count, Curve *out);     // the curve the PC wrote into the registers
+
+typedef struct { float kp, ti, td, tf; } PidGains;     // as written by the PC, not checked
+Result Read_PidGains(PidGains *out);
 
 #endif
