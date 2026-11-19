@@ -1,0 +1,31 @@
+\section{Firmware Details}\label{app:fw}
+
+\subsection{Modbus Exception Replies}\label{app:fw-modbus-ex}
+
+When the control node cannot carry out a valid request from the PC, it answers with an exception reply
+instead of the normal reply (Modbus Application Protocol Specification V1.1b3, section~7). The reply has
+five bytes: the slave address, the function code of the request with its highest bit set (function code
++ \texttt{0x80}), one exception code and the CRC. The set bit tells the PC that the reply is an
+exception, and the code tells it why (Table~\ref{tab:fw-modbus-ex}). The PC's Modbus library turns an
+exception reply into an error message.
+
+\begin{table}[H]
+\centering
+\caption{Exception codes sent by the control node.}
+\label{tab:fw-modbus-ex}
+\begin{tabular}{l l p{0.55\linewidth}}
+\toprule
+Code & Name (Modbus) & When the control node sends it \\ \midrule
+01 & illegal function & \raggedright a function code the control node does not support \tabularnewline
+02 & illegal data address & \raggedright a register that does not exist, a read range that includes one, or a
+write to a read-only register \tabularnewline
+03 & illegal data value & \raggedright a read count outside 1--125, or a value the register's validator
+rejects, for example an unknown command \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+An exception reply needs a request that arrived intact. A request with a receive error, a wrong length
+or a wrong CRC gets no reply at all, because the control node cannot trust any of its fields, and a
+request addressed to another slave is ignored. In both cases the PC sees a timeout
+(Section~\ref{sec:fw-modbus}).

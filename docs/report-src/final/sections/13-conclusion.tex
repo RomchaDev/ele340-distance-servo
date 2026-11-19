@@ -1,0 +1,41 @@
+\section{Conclusion}\label{sec:conclusion}
+
+\subsection{What the Product Does}
+
+The distance servo keeps a sensor at a set distance from a target, and its parts work together in the
+assembled system:
+\begin{itemize}
+\item \textbf{Control.} With the SIMC controller (setting A), the servo follows a setpoint step of
+\SI{50}{mm} with a rise time of \SI{0.21}{s} and \SI{13}{\percent} overshoot, and a target moving at
+\SI{100}{mm/s} with a mean error of \SI{3.5}{mm} and at most \SI{11}{mm} (Section~\ref{sec:ctrl-tests}).
+The measured responses agree with the model identified from the step test.
+\item \textbf{Measurement.} The calibration curve converts the sensor voltage into a distance from 176 to
+\SI{1150}{mm} with an RMS error of \SI{5.1}{mm}; a new voltage reaches the control node every \SI{10}{ms}
+(Section~\ref{sec:fw-sensor}).
+\item \textbf{Supply.} Both nodes run from one \SI{24}{V} supply and together draw about \SI{100}{mA},
+below the estimate; no regulator is loaded above \SI{20}{\percent} of its maximum output current, and the
+ripple on every rail is below what the probe resolves (Sections~\ref{sec:grsn} and~\ref{sec:sys}).
+\item \textbf{Link between the nodes.} The RS-422 link meets the datasheet values in both directions and
+delivers 100 voltage frames per second without losses or receive errors (Section~\ref{sec:sys-comm}).
+\item \textbf{Safety.} The emergency stop stops the LinMot at once; a lost sensor link, a distance outside
+the valid range and a lost PC link during calibration are detected and handled (Section~\ref{sec:sys-errors}).
+\end{itemize}
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item The sensor updates only every \SIrange{28}{48}{ms} and its readings scatter by about \SI{3}{mm} at
+450--\SI{500}{mm}, more at longer distances. Together with the dead time of about \SI{50}{ms} this limits
+the speed of the control (crossover \SI{1.2}{Hz}) and causes about \SI{26}{mm/s} of speed jitter at
+standstill.
+\item The LinMot is limited to \SI{200}{mm/s} and \SI{2}{m/s^2}; a faster target outruns the servo.
+\item The absolute distance is uncertain by about \SI{5}{\percent}, because the calibration's start
+distance was measured with a folding ruler.
+\item Below about \SI{17}{cm} the sensor voltage is clipped and below about \SI{9}{cm} it falls again, so
+a very close target reads as a farther one; with setpoints of at least \SI{300}{mm} the controller then
+moves the sensor away from it.
+\item When the PC link is lost during calibration, the LinMot keeps moving until the PC timeout of
+\SI{1}{s} has passed (Section~\ref{sec:sys-errors}).
+\item The VBIAS output has no bypass capacitor, so disturbances on it are not filtered
+(Section~\ref{sec:capacitors}).
+\end{itemize}

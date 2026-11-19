@@ -1,0 +1,23 @@
+\section{PC Applications}\label{sec:pc-apps}
+
+The PC talks to the control node over USB with Modbus RTU (Section~\ref{sec:fw-modbus}). Three Python
+applications (PySide6 for the windows, pyqtgraph for the live plots) cover the tasks that need a PC:
+\begin{itemize}
+\item \textbf{Calibration} (\texttt{calibration\_app.py}) measures the sensor's voltage-distance curve
+with the LinMot as the ruler, fits it and stores it on the control node
+(Section~\ref{sec:fw-sensor-cal}). It guides the user through the rounds, aligns them, shows the fit
+error and the sensor noise over the distance, and keeps a copy of every calibration on the PC, so a curve
+can be written back after the flash memory was erased.
+\item \textbf{Step response} (\texttt{step\_app.py}) identifies the plant for the controller design
+(Section~\ref{sec:ctrl-ident}). It runs a speed step in open-loop mode, reads the control node's recording,
+fits the plant model and compares runs at different speeds.
+\item \textbf{Controller test} (\texttt{pid\_app.py}) sets the controller gains, shows the stability
+margins they give with the identified plant, and runs the closed-loop tests of Section~\ref{sec:ctrl-tests}:
+a setpoint step, a moving setpoint and a free run at standstill. It measures rise time, overshoot,
+settling time, the error while the setpoint moves and the noise at standstill, and shows the simulated
+response of the same gains next to the measured one.
+\end{itemize}
+All three share one module for the Modbus link and the register map, and a simulator of the control
+node, the LinMot and the sensor, so they can be tried and tested without the hardware. Each application
+also offers a local tool interface (HTTP on the PC only, ports 8770, 8771 and 8773), through which
+scripts can run the same steps as the user, for example a series of test runs.

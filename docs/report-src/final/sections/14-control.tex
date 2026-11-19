@@ -1,0 +1,465 @@
+\section{Control System}\label{sec:ctrl}
+
+This chapter describes how the servo keeps the distance constant: the model of the plant, the
+identification of its parameters from an open-loop step response, the controller designed with
+Skogestad's method (SIMC), its discrete implementation on the control node, and the closed-loop tests.
+
+\subsection{Control Task and Loop Structure}\label{sec:ctrl-loop}
+
+The controller keeps the measured distance $y$ between the sensor and the target at the setpoint $r$
+by commanding the speed $u$ of the LinMot. A target that moves acts as a disturbance $d$ on the distance.
+The controller runs on the control node once per new distance, every $T_s = \SI{10}{ms}$
+(Figure~\ref{fig:ctrl-loop}); Table~\ref{tab:ctrl-signals} lists the signals and parameters.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/ctrl-loop.png}
+\caption{Control loop. The controller $C(s)$ on the control node commands the speed $u$; the LinMot
+integrates it to the position $p$; moving the sensor by $p$ changes the measured distance by $K p$, which
+reaches the controller after the dead time $\tau$ of the measurement chain. The target movement $d$ adds
+to the distance. Colours as in the legend.}
+\label{fig:ctrl-loop}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Signals and parameters of the control loop.}
+\label{tab:ctrl-signals}
+\begin{tabular}{l l l}
+\toprule
+Symbol & Meaning & Unit \\ \midrule
+$r$ & setpoint (desired distance) & mm \\
+$y$ & measured distance & mm \\
+$e = y - r$ & control error & mm \\
+$u$ & speed command, positive towards the target & mm/s \\
+$p$ & LinMot position & mm \\
+$d$ & target movement & mm \\
+$K$ & plant gain & -- \\
+$\tau$ & dead time: delay before the measurement reacts to the speed & s \\
+$T_s$ & sample time of the controller, \SI{10}{ms} & s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Plant Model}\label{sec:ctrl-plant}
+
+The LinMot drive follows the step pulses (Section~\ref{sec:fw-linmot-drive}), so the LinMot's position is
+the integral of the commanded speed. Moving the sensor towards the target shortens the distance by $K p$,
+and the new distance reaches the controller only after the dead time $\tau$ of the measurement chain.
+This is the model of the lecture, an integrator with dead time (lecture 10-28, ``Control system overview
+and discrete PID'', p.~5):
+\begin{equation}
+\dot y(t) = -K\,u(t-\tau) + \dot d(t), \qquad
+Y(s) = D(s) - P(s)\,U(s), \qquad P(s) = \frac{K\,\mathrm{e}^{-\tau s}}{s},
+\label{eq:ctrl-plant}
+\end{equation}
+written for the deviation from the start distance, where $1/s$ is the LinMot (speed in, position out), $K$
+the scale and $\mathrm{e}^{-\tau s}$ the dead time. A model with an additional lag of the speed was also
+fitted; with the sensor's noise, the fit could not tell the lag from the dead time
+(Section~\ref{sec:ctrl-fit}), so the simpler model is used.
+
+\paragraph{The gain $K$.} $K$ relates the commanded speed to the speed of the distance: after the dead
+time, $\dot y = -K u$. The distance itself has no steady state but ramps, so $K$ is the slope of the
+distance divided by the commanded speed. The LinMot moves exactly \SI{1}{\micro m} per pulse, so $K = 1$
+for a correct calibration curve, and the measured $K$ checks the slope of the curve.
+
+\paragraph{Sign convention.} The controller computes $u$ from $e = y - r$, $U = C\,(Y - R)$. Inserting
+this into Equation~\eqref{eq:ctrl-plant} gives
+\begin{equation}
+Y = D - P C\,(Y - R) \quad\Rightarrow\quad
+Y(s) = \underbrace{\frac{L(s)}{1+L(s)}}_{G_\mathrm{cl}(s)} R(s) + \underbrace{\frac{1}{1+L(s)}}_{S(s)} D(s),
+\qquad L(s) = C(s)\,P(s).
+\label{eq:ctrl-loop}
+\end{equation}
+The two minus signs, in the error and in the plant (a positive speed shortens the distance), cancel, so
+the standard formulas apply with $K > 0$ and positive controller gains. $L(s)$ is the open loop, the
+product of everything around the loop; $G_\mathrm{cl}(s)$ is the closed loop from the setpoint to the
+distance; and the sensitivity $S(s)$ gives the error caused by a target movement.
+
+\paragraph{Sources of the dead time.} Table~\ref{tab:ctrl-delay} lists the parts of the delay. The lecture
+expects about \SI{40}{ms} in the sensor plus smaller delays in the filter, the ADC, the RS-422 link, the
+motor and the drive (lecture 10-28, p.~5); the step test measures \SI{48}{ms} after the pulses on average.
+
+\begin{table}[H]
+\centering
+\caption{Contributions to the dead time between a speed command and the measured distance.}
+\label{tab:ctrl-delay}
+\begin{tabular}{p{0.42\linewidth} p{0.48\linewidth}}
+\toprule
+Source & Delay \\ \midrule
+\raggedright Acceleration ramp of the firmware & \raggedright $\tau_p = u/(2a) = u/\SI{4000}{mm/s^2}$:
+\SI{25}{ms} at \SI{100}{mm/s}, \SI{37}{ms} at \SI{150}{mm/s} \tabularnewline
+\raggedright Sharp sensor & \raggedright new output every \SI{38.3}{ms} $\pm$ \SI{9.6}{ms}, held in between
+(half a period on average), plus at most \SI{5}{ms} output delay (GP2Y0A02YK0F datasheet, Fig.~1, p.~4) \tabularnewline
+\raggedright Filter U5 (MAX7407, \SI{40}{Hz}) & \raggedright a few milliseconds \tabularnewline
+\raggedright Sensor node: ADC and RS-422 frame & \raggedright one voltage frame every \SI{10}{ms}, about
+\SI{1}{ms} on the line (Section~\ref{sec:fw-baud}) \tabularnewline
+\raggedright Control node & \raggedright at most \SI{1}{ms} until the receiving operation runs \tabularnewline
+\raggedright Zero-order hold of the controller output & \raggedright $T_s/2 = \SI{5}{ms}$ on average, in
+closed loop only \tabularnewline
+\midrule
+\raggedright Measured after the pulses & \raggedright \SI{48.0}{ms} $\pm$ \SI{13.6}{ms}
+(Section~\ref{sec:ctrl-ident-results}) \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Identification by an Open-Loop Step Response}\label{sec:ctrl-ident}
+
+$K$ and $\tau$ are found from a step in the speed command without a controller (lecture 10-28, p.~5): in
+the open-loop test mode (Section~\ref{sec:fw-linmot-modes}) the PC commands a speed step from 0 to $u$,
+the control node records the distance (Section~\ref{sec:fw-linmot-rec}), and the model is fitted to the
+recording.
+
+\paragraph{Expected response.} With $U(s) = u/s$, Equation~\eqref{eq:ctrl-plant} gives
+$Y(s) = -K u\,\mathrm{e}^{-\tau s}/s^2$, a ramp that starts after the dead time:
+\begin{equation}
+y(t) = \begin{cases} y_0, & t < \tau,\\ y_0 - K u\,(t-\tau), & t \ge \tau. \end{cases}
+\label{eq:ctrl-step-t}
+\end{equation}
+The firmware ramps the speed at $a = \SI{2000}{mm/s^2}$, so the LinMot reaches $u$ only after $u/a$, and
+the straight part of its motion lags the step by $\tau_p = u/(2a)$ (Figure~\ref{fig:ctrl-step}). The
+recorder also stores the LinMot's position from the pulse count, and the same model fitted to it gives
+$\tau_p$. The difference is the delay after the pulses: drive, sensor, filter, ADC and RS-422. In closed
+loop the ramp limits only large speed changes, which makes it a saturation rather than a delay, so the
+design uses the delay after the pulses (Section~\ref{sec:ctrl-design}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/ctrl-step-sketch.png}
+\caption{Expected response to a speed step (illustration). Top: the speed command and the LinMot's speed,
+ramped by the firmware. Bottom: the motion from the pulse count (grey), whose straight part extrapolated
+back crosses the start level $y_0$ at $\tau_p$, and the measured distance (navy), which follows it
+after the dead time $\tau$ with the slope $-K u$.}
+\label{fig:ctrl-step}
+\end{figure}
+
+\paragraph{Test setup.} The drive is homed, and the target is fixed so that the distance at the homed
+position is 400--\SI{500}{mm}, where the sensor is quiet; a run moves the sensor up to \SI{200}{mm} closer.
+Five runs each were made at 100 and \SI{150}{mm/s}. Each run starts with \SI{1}{s} standstill, stops when
+the speed of the distance has settled, and then returns the LinMot to its zero. Runs at \SI{50}{mm/s} were
+not used: the sensor's resting value drifts by about \SI{2}{mm}, which at this speed shifts the fitted
+$\tau$ by about \SI{40}{ms}.
+
+\subsubsection{Curve Fitting}\label{sec:ctrl-fit}
+
+\paragraph{Least squares.} The unknowns are $\boldsymbol\beta = (K, \tau, y_0)$. The fit chooses
+$\boldsymbol\beta$ so that the model of Equation~\eqref{eq:ctrl-step-t} passes as closely as possible
+through the $N = 235$--276 samples $(t_i, y_i)$ of a run up to the stop, by minimising
+\begin{equation}
+Q(\boldsymbol\beta) = \sum_{i=1}^{N} \bigl(y_i - y(t_i;\boldsymbol\beta)\bigr)^2 .
+\label{eq:ctrl-ls}
+\end{equation}
+The model is not linear in $\tau$, so $Q$ is minimised iteratively, with the trust-region method of
+the SciPy function \texttt{curve\_fit}. From a starting point, each iteration replaces the model by its
+linear approximation around the current parameters,
+\[
+y(t;\boldsymbol\beta + \boldsymbol\Delta) \approx y(t;\boldsymbol\beta) + \mathbf{J}\boldsymbol\Delta,
+\]
+where $\mathbf{J}$ holds the derivatives of the model with respect to the parameters at every sample,
+solves this linear least-squares problem for the step $\boldsymbol\Delta$, and repeats until $Q$ stops
+falling. The starting point comes from a straight line fitted to the part at constant speed: its slope
+gives $K$, its crossing with $y_0$ gives $\tau$, and $y_0$ is the mean distance before the step.
+
+\paragraph{Uncertainty and check.} The covariance of the estimate is approximately
+$\mathrm{Cov}(\hat{\boldsymbol\beta}) \approx s^2 (\mathbf{J}^\mathsf{T}\mathbf{J})^{-1}$ with
+$s^2 = Q_{\min}/(N-3)$, and the square root of its diagonal gives $\pm1\sigma$ per parameter. The
+residuals $y_i - y(t_i)$ must look like the sensor noise around zero; a pattern means a wrong model shape.
+With a lag $T$ of the speed added to the model, the fit split the delay arbitrarily between $\tau$ and $T$
+from run to run with the same residuals, because a dead time and a short lag bend the start of the ramp
+almost identically within the sensor's noise. Their sum, where the ramp's line crosses $y_0$, was stable,
+and that is exactly the $\tau$ of the model without lag, which is therefore used.
+
+\subsubsection{Results}\label{sec:ctrl-ident-results}
+
+Figure~\ref{fig:ctrl-step-run} shows one run and Figure~\ref{fig:ctrl-step-overlay} all ten;
+Table~\ref{tab:ctrl-ident} gives the results. The RMS residual of \SI{2}{mm} equals the sensor noise, and
+the residuals show no pattern beyond the sensor's slow drift.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ctrl-step-run.png}
+\caption{One step-test run at \SI{100}{mm/s}. Top: measured distance (green), fitted model (navy) with
+$K = 1.027$ and $\tau = \SI{73}{ms}$ measured from the step, and the LinMot's motion from the pulse count
+(grey dashed). Bottom: residuals.}
+\label{fig:ctrl-step-run}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ctrl-step-overlay.png}
+\caption{All ten step-test runs, distance change from the start, five at \SI{100}{mm/s} (navy) and five at
+\SI{150}{mm/s} (red).}
+\label{fig:ctrl-step-overlay}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Identified plant parameters (mean $\pm$ standard deviation over five runs per speed). $\tau$ is
+measured from the step, $\tau_p$ from the pulse count; their difference is the delay after the pulses.}
+\label{tab:ctrl-ident}
+\begin{tabular}{r r r r r r}
+\toprule
+$u$ [mm/s] & $K$ & $\tau$ [ms] & $\tau_p$ [ms] & after the pulses [ms] & RMS [mm] \\ \midrule
+100 & $1.023 \pm 0.011$ & $71 \pm 16$ & 24.6 & $46 \pm 16$ & 2.0 \\
+150 & $1.010 \pm 0.008$ & $87 \pm 12$ & 37.0 & $50 \pm 12$ & 2.0 \\ \midrule
+\textbf{all} & $\mathbf{1.017 \pm 0.011}$ & & & $\mathbf{48.0 \pm 13.6}$ & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+$K$ is 1.7~\% above 1, a small error of the calibration curve's slope. $\tau_p$ equals $u/(2a)$ within
+\SI{1}{ms}, which confirms the ramp. The delay after the pulses is the same at both speeds but varies by
+$\pm\SI{14}{ms}$ from run to run (largest \SI{67.5}{ms}): the sensor measures every \SI{38}{ms}, out of
+step with the speed command, so the time until its next measurement is spread evenly over \SI{38}{ms},
+which alone gives a standard deviation of $38/\sqrt{12} \approx \SI{11}{ms}$.
+
+\subsection{Controller Design}\label{sec:ctrl-design}
+
+\paragraph{Design dead time.} The design uses
+\begin{equation}
+\tau_d = \bar\tau + \sigma_\tau + \frac{T_s}{2} = 48.0 + 13.6 + 5 = \SI{66.6}{ms},
+\label{eq:ctrl-theta}
+\end{equation}
+where $\bar\tau$ and $\sigma_\tau$ are the mean and standard deviation of the delay after the pulses. The
+mean alone would be exceeded in half the runs, so one standard deviation is added. $T_s/2$ accounts for
+the zero-order hold: the controller computes a new speed every \SI{10}{ms} and holds it until the next
+computation, which delays its output by half a sample period on average, while the open-loop test applies
+the speed within \SI{1}{ms}. The choice is checked below: it is about the smallest value that keeps the
+phase margin at least \SI{45}{\degree} at the largest delay measured after the pulses (\SI{72}{ms} with the
+hold) and \SI{30}{\degree} at the largest delay measured from the step (\SI{103}{ms}).
+
+\paragraph{SIMC.} Skogestad's method gives controller settings for standard process models (lecture
+11-04, ``Skogestad PID tuning'', pp.~1--3). It chooses the closed loop
+\begin{equation}
+M(s) = \frac{\mathrm{e}^{-\tau s}}{T_c s + 1}:
+\label{eq:ctrl-m}
+\end{equation}
+after a setpoint step nothing happens for the dead time, which no controller can remove, and the distance
+then approaches the setpoint like a first-order system with the time constant $T_c$, the only tuning
+parameter. Solving $L/(1+L) = M$ for the controller with $P = K\mathrm{e}^{-\tau s}/s$ gives
+\begin{equation}
+C = \frac{M}{P\,(1-M)}, \qquad 1 - M = \frac{T_c s + 1 - \mathrm{e}^{-\tau s}}{T_c s + 1}
+\approx \frac{(T_c + \tau)\,s}{T_c s + 1}
+\quad\Rightarrow\quad C = \frac{1}{K\,(T_c + \tau)},
+\label{eq:ctrl-simc}
+\end{equation}
+where the first-order Taylor series $\mathrm{e}^{-\tau s} \approx 1 - \tau s$ is used only in $1 - M$. A
+P controller is therefore enough for setpoint steps; SIMC adds integral action against disturbances:
+\begin{equation}
+K_p = \frac{1}{K\,(T_c + \tau_d)}, \qquad T_i = k_1\,(T_c + \tau_d), \qquad T_d = 0,
+\label{eq:ctrl-pi}
+\end{equation}
+with $k_1 = 4$ for good setpoint tracking or $k_1 \approx 1.5$ for faster disturbance rejection with more
+overshoot (lecture 11-04, p.~2). The standard choice is $T_c = \tau_d$, and $T_c$ should not be below about
+$0.8\tau_d$ (p.~3). With $K = 1.017$ and $\tau_d = \SI{66.6}{ms}$ the standard setting A gives
+$K_p = \SI{7.38}{s^{-1}}$ and $T_i = \SI{0.533}{s}$.
+
+\paragraph{Why the controller needs the integral.}\label{sec:ctrl-ramp} A target moving away at the
+constant speed $v_t$ is the disturbance $D(s) = v_t/s^2$. The final-value theorem, which gives the end
+value of a signal as $\lim_{s\to0} s\,E(s)$, applied to the error $E = S\,D$ gives
+\begin{equation}
+e_\infty = \lim_{s\to0}\frac{v_t}{s\,(1+L(s))}
+= \begin{cases} v_t/(K K_p), & \text{P controller,}\\ 0, & \text{PI controller,}\end{cases}
+\label{eq:ctrl-ramp}
+\end{equation}
+because $L \approx K K_p/s$ near $s = 0$ with P control but $L \approx K K_p/(T_i s^2)$ with PI control.
+With $K_p = \SI{7.38}{s^{-1}}$, a P controller trails a target at \SI{100}{mm/s} by \SI{13}{mm}; the
+integral removes this lag.
+
+\paragraph{Stability margins.} With the PI controller $C(s) = K_p (T_i s + 1)/(T_i s)$:
+\begin{equation}
+\begin{gathered}
+L(s) = \frac{K K_p (T_i s+1)\,\mathrm{e}^{-\tau s}}{T_i s^2},\\[4pt]
+|L(j\omega)| = \frac{K K_p \sqrt{1+\omega^2 T_i^2}}{T_i\,\omega^2}, \qquad
+\angle L(j\omega) = -180^\circ + \arctan(\omega T_i) - \omega\tau .
+\end{gathered}
+\label{eq:ctrl-freq}
+\end{equation}
+The loop becomes unstable when $|L| = 1$ and $\angle L = -180^\circ$ at the same frequency. The
+\emph{crossover frequency} $\omega_c$ is where $|L(j\omega_c)| = 1$; the \emph{phase margin}
+$\mathit{PM} = 180^\circ + \angle L(j\omega_c)$ is how much extra phase lag the loop tolerates there; the
+\emph{gain margin} $\mathit{GM}$ is the factor by which the gain could grow before $|L| = 1$ at the
+frequency where $\angle L = -180^\circ$; and the \emph{delay margin} $\mathit{DM} = \mathit{PM}/\omega_c$
+is the extra dead time the loop tolerates. For setting A, $K K_p = 1/(2\tau_d)$ and $T_i = 8\tau_d$, so
+with $x = \omega\tau_d$, $|L| = \sqrt{1+64x^2}/(16x^2) = 1$ gives $x = 0.514$ and
+\begin{equation}
+\mathit{PM} = \arctan(8x) - x = 76.4^\circ - 29.5^\circ = 46.9^\circ, \quad
+\omega_c = \frac{0.514}{\tau_d} = \SI{7.7}{rad/s}, \quad \mathit{DM} = \SI{106}{ms}.
+\label{eq:ctrl-pm}
+\end{equation}
+With the SIMC rules the margins depend only on $T_c/\tau_d$ and $k_1$. Table~\ref{tab:ctrl-variants}
+gives them for the variants considered, and Figure~\ref{fig:ctrl-bode} shows $L(j\omega)$. With the
+three closed-loop poles from the first-order Padé approximation
+$\mathrm{e}^{-\tau s} \approx (1-\tau s/2)/(1+\tau s/2)$, setting A has
+$s = -9.9 \pm 7.7j$ and $s = -2.7$ (damping 0.79 of the complex pair).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Controller variants for $K = 1.017$, $\tau_d = \SI{66.6}{ms}$, with the margins at $\tau_d$ and the
+phase margin at the largest delays measured after the pulses (\SI{72}{ms}) and from the step
+(\SI{103}{ms}). P: PID with all three closed-loop poles placed at one point, for comparison.}
+\label{tab:ctrl-variants}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{l l r r r r r r r r}
+\toprule
+& Setting & $K_p$ [s$^{-1}$] & $T_i$ [s] & $T_d$ [ms] & $\omega_c$ [rad/s] & PM & GM & DM [ms] & PM at 72/103 ms \\ \midrule
+\textbf{A} & $T_c = \tau_d$, $k_1 = 4$ & \textbf{7.38} & \textbf{0.533} & 0 & 7.7 & \SI{47}{\degree} & 2.96 & 106 & 44 / 31\si{\degree} \\
+B & $T_c = \tau_d$, $k_1 = 1.44$ & 7.38 & 0.192 & 0 & 8.7 & \SI{26}{\degree} & 2.54 & 52 & 23 / 8\si{\degree} \\
+C & $T_c = 2\tau_d$ & 4.92 & 0.799 & 0 & 5.1 & \SI{57}{\degree} & 4.54 & 192 & 55 / 46\si{\degree} \\
+D & $T_c = 0.8\tau_d$ & 8.20 & 0.480 & 0 & 8.6 & \SI{44}{\degree} & 2.65 & 89 & 41 / 26\si{\degree} \\
+E & P only, $K_p$ of A & 7.38 & -- & 0 & 7.5 & \SI{61}{\degree} & 3.14 & 143 & 59 / 46\si{\degree} \\
+Fast & $T_c = 0.6\tau_d$ & 9.23 & 0.426 & 0 & 9.7 & \SI{40}{\degree} & 2.33 & 71 & 36 / 20\si{\degree} \\
+Calm & P only, $T_c = 3\tau_d$ & 3.69 & -- & 0 & 3.8 & \SI{76}{\degree} & 6.28 & 352 & 74 / 68\si{\degree} \\
+F & A + $T_d = \tau_d/2$ & 7.84 & 0.566 & 31.4 & 8.8 & \SI{58}{\degree} & 2.31 & 115 & 55 / 40\si{\degree} \\
+P & pole placement & 13.97 & 0.250 & 25.4 & 14.2 & \SI{40}{\degree} & 1.89 & 49 & 35 / 11\si{\degree} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/ctrl-bode.png}
+\caption{Bode diagram of the open loop $L(j\omega)$ for $K = 1.017$ and $\tau_d = \SI{66.6}{ms}$: magnitude
+(top) and phase (bottom) of variants A, C, D, F and P (Table~\ref{tab:ctrl-variants}). The crossover is
+where the magnitude crosses \SI{0}{dB}, the phase margin the distance of the phase from
+\SI{-180}{\degree} there.}
+\label{fig:ctrl-bode}
+\end{figure}
+
+\paragraph{Design decisions.} Two common additions were left out, both because of the sensor noise
+(Section~\ref{sec:fw-sensor-noise}). Each bad reading of the sensor is held for 3--5 frames, so a median
+over three frames hardly reduces it (measured: standard deviation 3.17 to \SI{3.02}{mm}). A low-pass
+filter on the measurement adds lag that costs phase margin exactly like a lower gain: \SI{20}{ms} of
+filtering reduced the speed noise of A from 24.6 to \SI{19.0}{mm/s} but the phase margin from
+\SI{47}{\degree} to \SI{38}{\degree}, and with A re-tuned to \SI{47}{\degree} the error behind a moving
+target grew from 6.3 to \SI{9.9}{mm}. The servo therefore uses no measurement filter: the sensor sets the
+noise floor. A setpoint weight, which reduces the overshoot after setpoint steps, was tested on the servo
+(variant G, $b = 0.5$, in Figures~\ref{fig:ctrl-rig-steps} and~\ref{fig:ctrl-rig-ramps}); it brought
+nothing against the noise and settled much more slowly, so it is not used.
+
+\subsection{Discrete Implementation}\label{sec:ctrl-impl}
+
+The controller runs once per new distance with $T_s = \SI{10}{ms}$, in parallel form, with a trapezoidal
+integral and the derivative on the filtered measurement (lecture 10-28, pp.~3--4):
+\begin{equation}
+\begin{aligned}
+e_k &= y_k - r_k, \qquad u_{P,k} = K_p\, e_k, \qquad
+u_{I,k} = u_{I,k-1} + \frac{K_p T_s}{T_i}\,\frac{e_k + e_{k-1}}{2},\\
+y_{f,k} &= a\,y_{f,k-1} + (1-a)\,y_k, \quad a = \frac{T_f}{T_f+T_s}, \qquad
+u_{D,k} = \frac{K_p T_d}{T_s}\,(y_{f,k} - y_{f,k-1}),\\
+u_k &= \mathrm{sat}\bigl(u_{P,k} + u_{I,k} + u_{D,k},\ \pm\SI{200}{mm/s}\bigr).
+\end{aligned}
+\label{eq:ctrl-discrete}
+\end{equation}
+The derivative term has the opposite sign of the lecture's, because the error is $y - r$; with setting A
+it is off ($T_d = 0$). The LinMot ramps each new speed at \SI{2000}{mm/s^2}. While the output is
+saturated and the error pushes it further, the integral is not updated (\emph{conditional integration}),
+because a plain limit of the integral lets it wind up during large steps: \SI{50}{\percent} overshoot on a
+\SI{50}{mm} step in simulation, against \SI{10}{\percent} with conditional integration. A stop, the e-stop
+or a distance timeout resets the controller, so every start is without a jump. The gains $K_p$, $T_i$,
+$T_d$ and $T_f$ are Modbus registers 52--59 and can be changed while the servo runs; the defaults are
+setting A (Listing~\ref{lst:ctrl-pid}).
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={The PID computation (\texttt{controllers/pid\_controller.c}).},label={lst:ctrl-pid},firstnumber=32]
+    float e  = y - r;
+    float up = kp * e;
+    float a  = tf / (tf + ts);
+    float yf = a * yf1 + (1.0f - a) * y;
+    float ud = (td > 0.0f) ? kp * td / ts * (yf - yf1) : 0.0f;   // + because e = y - r
+    float ui = 0.0f;
+    if (ti > 0.0f) {
+        ui = ui1 + kp * ts / ti * (e + e1) / 2.0f;
+        float u = up + ui + ud;
+        if ((u > U_MAX && e > 0.0f) || (u < -U_MAX && e < 0.0f)) ui = ui1;
+        ui = limit(ui, U_MAX);
+    }
+    ui1 = ui; e1 = e; yf1 = yf;
+    return limit(up + ui + ud, U_MAX);
+\end{lstlisting}
+\end{minipage}
+
+\paragraph{Simulation.} Before the closed-loop tests, the loop was simulated as the firmware runs it: the
+discrete controller every \SI{10}{ms}, the speed and acceleration limits, the mean dead time and a model of
+the sensor noise in which each reading has its own error, held until the next reading
+(Figure~\ref{fig:ctrl-sim}). The simulated standstill noise of the speed command with setting A,
+\SI{25}{mm/s}, matched the measured \SI{26}{mm/s}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/ctrl-sim.png}
+\caption{Simulated responses of the variants of Table~\ref{tab:ctrl-variants} without sensor noise:
+setpoint steps of 10 and \SI{50}{mm}, and the error while the target moves away at \SI{100}{mm/s} for
+\SI{1}{s}.}
+\label{fig:ctrl-sim}
+\end{figure}
+
+\subsection{Closed-Loop Tests}\label{sec:ctrl-tests}
+
+The target was fixed so that the distance at the homed position was about \SI{550}{mm}, and the tests ran
+at 450--\SI{500}{mm}, where the plant was identified and the sensor is quiet. Each variant ran a setpoint
+step from 500 to \SI{450}{mm}, a setpoint moving from 500 to 400 and back to \SI{500}{mm} at
+\SI{100}{mm/s}, and a standstill at \SI{500}{mm}. With the target fixed, a moving setpoint gives the same
+error as a moving target. The step and ramp metrics use the real distance, the start distance minus $K$
+times the LinMot's position from the pulse count, which is free of sensor noise; the settling band is the
+larger of \SI{5}{\percent} of the step and three times the noise. Table~\ref{tab:ctrl-results} gives the
+results, Figures~\ref{fig:ctrl-rig-steps} and~\ref{fig:ctrl-rig-ramps} the responses.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Closed-loop results on the servo, measured / simulated without noise.}
+\label{tab:ctrl-results}
+\begin{tabular}{l >{\raggedright}p{0.33\linewidth} >{\raggedright}p{0.27\linewidth} >{\raggedright\arraybackslash}p{0.22\linewidth}}
+\toprule
+& Step 500 $\to$ \SI{450}{mm}: rise, overshoot, settling & Moving setpoint: max / mean error &
+Standstill: distance std, speed std \\ \midrule
+A & 0.21 / \SI{0.22}{s}, 13 / \SI{7}{\percent}, \SI{0.22}{s} & 11.1 / 8.6, \textbf{3.5} / \SI{3.3}{mm} &
+\SI{3.5}{mm}, \SI{26}{mm/s} \\
+C & 0.23 / \SI{0.26}{s}, 11 / \SI{9}{\percent}, \SI{0.26}{s} & 14.9 / 14.9, 8.7 / \SI{8.5}{mm} &
+\SI{3.0}{mm}, \textbf{\SI{15}{mm/s}} \\
+E & 0.20 / \SI{0.22}{s}, 9 / \SI{1}{\percent}, \SI{0.28}{s} & 11.9 / 9.0, 7.4 / \SI{7.8}{mm} &
+\SI{3.0}{mm}, \SI{23}{mm/s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/ctrl-rig-steps.png}
+\caption{Setpoint step from 500 to \SI{450}{mm} on the servo with variants A (\#1), C (\#2), E (\#3) and
+the removed setpoint-weight variant G (\#4): distance (dotted: simulated), speed command and error.}
+\label{fig:ctrl-rig-steps}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/ctrl-rig-ramps.png}
+\caption{Setpoint moving from 500 to 400 and back to \SI{500}{mm} at \SI{100}{mm/s} with variants A
+(\#5), C (\#6), E (\#7) and G (\#8): distance (dotted: simulated), speed command and error.}
+\label{fig:ctrl-rig-ramps}
+\end{figure}
+
+The model agrees with the measurement: the rise times differ by less than \SI{30}{ms}, and C's errors
+while the setpoint moves are equal. The extra overshoot on the servo comes from the sensor noise; with the
+noise model, the simulation gives $11 \pm 2.6~\%$ for A. Setting A is the firmware default: it follows a
+moving target with less than half the mean error of C or E, because its integral removes the lag, at the
+cost of about \SI{26}{mm/s} of speed jitter at standstill caused by the sensor noise. The controller test
+application (Section~\ref{sec:pc-apps}) also offers two alternatives, tested only in simulation: Fast
+($K_p = \SI{9.23}{s^{-1}}$, $T_i = \SI{0.426}{s}$), quicker but with more jitter, and Calm (P only,
+$K_p = \SI{3.69}{s^{-1}}$), calm at standstill but lagging a moving target.
+
+\subsection{Limitations}\label{sec:ctrl-limits}
+
+\begin{itemize}[nosep]
+\item The LinMot is limited to \SI{200}{mm/s} and \SI{2}{m/s^2}; a faster target outruns the servo.
+\item The dead time limits the crossover frequency to about \SI{7.7}{rad/s} (\SI{1.2}{Hz}); faster target
+movements are followed with growing error.
+\item The sensor noise causes about \SI{26}{mm/s} of speed jitter at standstill and limits the accuracy to
+a few millimetres at 450--\SI{500}{mm}, more at longer distances.
+\item Valid distances are 176--\SI{1150}{mm} and setpoints 300--\SI{1000}{mm}; below about \SI{17}{cm} the
+sensor clips and below \SI{9}{cm} it folds back (Section~\ref{sec:fw-sensor-noise}).
+\end{itemize}

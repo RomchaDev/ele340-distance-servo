@@ -1,0 +1,25 @@
+\section{Introduction}\label{sec:intro}\label{sec:intro-product}
+
+The distance servo keeps the distance between a movable platform and an object that moves along one
+axis constant. An infrared distance sensor on the platform measures the distance to the object, and a
+linear motor moves the platform. The system has four parts (block diagram in
+Figure~\ref{fig:systemskjema}):
+\begin{itemize}[nosep]
+\item \textbf{Sensor node}, on the platform: measures the distance and sends it to the control node.
+\item \textbf{Control node}, stationary: runs the controller that moves the platform, with an emergency
+stop and fault detection.
+\item \textbf{Linear motor} with its drive, which moves the platform as the control node commands.
+\item \textbf{PC application}: sets the desired distance, starts and stops the servo, and shows the
+measurements.
+\end{itemize}
+Both nodes consist of a microcontroller board, an expansion shield and the interface board
+ELE340\_GRSN, which was developed for the servo (Section~\ref{sec:grsn}).
+\todo{Photo of the assembled distance servo (both nodes, LinMot, sensor, target).}
+
+The report has seven parts. Part~\ref{part:specs} gives the needs, the functions and the system design,
+and Part~\ref{part:theory} the theory of state estimation with the Kalman filter.
+Part~\ref{part:hardware} describes the interface board, its design and its assembly,
+Part~\ref{part:firmware} the firmware of both nodes and the PC applications, and
+Part~\ref{part:control} the control system. Part~\ref{part:tests} tests the assembled system, and
+Part~\ref{part:discussion} describes how AI tools were used in the development and concludes. The
+appendices hold the details and measurement records the main text refers to.

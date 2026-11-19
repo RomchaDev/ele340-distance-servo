@@ -1,0 +1,218 @@
+\section{Communication}\label{sec:fw-comm}
+
+The firmware has two links (Figure~\ref{fig:fw-comm-links}). The sensor node sends its measurements to
+the control node over RS-422 with our own stream protocol, and the PC reads and writes the control
+node's registers over Modbus RTU. Both use the same UART driver and the same format on the line,
+\num{115200}~baud, 8N1 (8 data bits, no parity, 1 stop bit), so with the start bit every byte takes 10
+bit times. The code is in
+\href{https://github.com/RomchaDev/ele340-distance-servo/tree/main/firmware/common/comm}{\texttt{firmware/common/comm}}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-comm-links.png}
+\caption{Communication paths and the software layers on each node; the legend explains the colours.
+Arrows show the direction of the data.}
+\label{fig:fw-comm-links}
+\end{figure}
+
+\subsection{UART Driver}\label{sec:fw-uart}
+
+The driver moves bytes between a USART and the protocols without the main loop ever waiting for the
+line (Figure~\ref{fig:fw-uart}).
+\begin{itemize}
+\item \textbf{Receive}: the DMA (direct memory access, a hardware unit that copies data without the
+CPU) writes every received byte into a circular \SI{256}{\byte} buffer
+without the CPU, and \texttt{UART\_ReadByte} reads from where it stopped last up to the DMA's write
+position. No byte is lost as long as the main loop reads before the DMA has gone once around the buffer
+(Section~\ref{sec:fw-baud}). A receive error (noise, framing, overrun) stops the HAL's reception, so the
+driver restarts it and reports the error.
+\item \textbf{Transmit}: \texttt{UART\_Send} copies a message into a \SI{256}{\byte} queue and returns at
+once; the bytes go out by interrupt. A message is queued completely or not at all, and the end of the
+queue moves only after all its bytes are copied, so the interrupt never sends half a message.
+\item \textbf{Idle line}: the USART flags a silent line after a message. The driver reads this flag in the
+USART interrupt itself (\texttt{UART\_IrqIdle}), because the HAL reports no idle event when a message
+ends exactly at the end of the circular buffer, which with the PC's 8-byte requests happens once every
+32 requests.
+\end{itemize}
+The interrupts only set flags; the protocols take them in the main loop.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-uart.png}
+\caption{UART driver: receive by circular DMA, transmit from a queue by interrupt. White boxes run in
+interrupts, tinted boxes in the main loop.}
+\label{fig:fw-uart}
+\end{figure}
+
+\subsection{RS-422 Stream Protocol}\label{sec:fw-stream}
+
+The sensor node sends each measurement as one frame (Figure~\ref{fig:fw-stream-frame}); the control node
+sends nothing on this link. START (\texttt{0xAA}) marks the beginning of a frame, TYPE says which
+message it carries, LEN gives the number of payload bytes (0--16), and a 16-bit CRC (CRC-16/MODBUS)
+protects the frame. SEQ counts every frame the sensor node sends, so a gap in SEQ at the receiver means
+lost frames.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-stream-frame.png}
+\caption{RS-422 stream frame (top) and the payloads of the three messages (bottom). The cell width is
+proportional to the number of bits.}
+\label{fig:fw-stream-frame}
+\end{figure}
+
+\paragraph{Messages.} The sensor node sends the sensor's voltage, not a distance: the curve that turns the
+voltage into a distance is measured on the assembled servo with the LinMot, which only the control node drives
+(Section~\ref{sec:fw-sensor}). Voltage, acceleration and status are separate messages because they
+change at different rates (Table~\ref{tab:fw-msgs}): the sensor updates its output every
+\SI{38.3}{ms} $\pm$ \SI{9.6}{ms} (GP2Y0A02YK0F datasheet, Fig.~1, p.~4), the accelerometer runs at
+\SI{200}{Hz}, and the status is repeated every \SI{50}{ms}, so a lost status frame is replaced by the
+next one. The messages use \SI{29}{\percent} of the line's \SI[per-mode=symbol]{11520}{\byte\per\second}.
+
+\begin{table}[H]
+\centering
+\caption{Messages from the sensor node to the control node and the resulting line load. Frame =
+6 framing bytes + payload.}
+\label{tab:fw-msgs}
+\begin{tabularx}{\linewidth}{X r r r r}
+\toprule
+Message (TYPE) & Frame [B] & Period [ms] & Frames/s & Load [B/s] \\ \midrule
+Voltage (\texttt{0x01}) & 8 & 10 & 100 & 800 \\
+Acceleration (\texttt{0x03}) & 12 & 5 & 200 & 2400 \\
+Sensor status (\texttt{0x02}) & 9 & 50 & 20 & 180 \\ \midrule
+\textbf{Total} & & & 320 & \textbf{3380} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Why not Modbus between the nodes.} With Modbus the control node would have to request every
+value: for the acceleration an 8-byte request and an 11-byte reply instead of one 12-byte frame, and
+each value would wait for the next request. The stream sends each value once, as soon as it is measured.
+
+\paragraph{Receiving.} On the control node, one operation owns
+the RS-422 UART and runs \texttt{Stream\_Poll} every \SI{1}{ms}. It reads all waiting bytes, skips bytes
+until a START, and collects a frame until $4+\text{LEN}+2$ bytes are in. A LEN above 16 shows that the
+START was a data byte \texttt{0xAA}, so the frame is dropped and the search starts again. A complete
+frame with a correct CRC goes into the slot of its TYPE, where it replaces any older frame, so the
+control node always works with the newest value. A wrong CRC, a receive error or an impossible LEN is
+counted as a link error, and the SEQ gap as lost frames (Section~\ref{sec:fw-errors}). The operation of
+each message type then takes the newest frame from its slot once.
+
+\subsection{PC Link (Modbus RTU)}\label{sec:fw-modbus}
+
+Modbus is a master-slave protocol built on registers, numbered 16-bit values: the master (the PC) reads and writes the registers
+of a slave (the control node), which answers every request addressed to it but never sends on its own.
+We chose Modbus RTU because it is a widely used open standard for exactly this job, has a CRC, and
+ready-made tools exist on the PC (the Python library \texttt{minimalmodbus}, Modbus test programs), so
+the PC application needs no protocol code of its own. Every frame starts with the slave address (always
+1) and the function code and ends with the same CRC as the stream protocol
+(Figure~\ref{fig:fw-modbus-frames}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-modbus-frames.png}
+\caption{Modbus RTU frames of functions 03 (read registers) and 06 (write one register). The cell width
+is proportional to the number of bits.}
+\label{fig:fw-modbus-frames}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Functions}: 03 reads 1--125 consecutive registers, 06 writes one, 16 writes several at
+once (used for the calibration curve, all or nothing). Any other function gets
+exception 01, an unknown or read-only register exception 02, a rejected value exception 03 (Modbus
+Application Protocol Specification V1.1b3, sections 6.3, 6.6 and 7). The control node then sends an
+exception reply instead of the normal reply, so the PC learns why its request was refused
+(Appendix~\ref{app:fw-modbus-ex}).
+\item \textbf{End of a request}: the line goes silent. The UART reports an idle line after one character
+of silence (\SI{86.8}{\micro\second}), not the 3.5 characters of the Modbus specification. This works
+because the PC sends each request in one piece and waits for the reply.
+\item \textbf{Broken requests} (receive error, wrong length or wrong CRC) get no reply and are counted;
+the PC then sees a timeout.
+\item \textbf{PC timeout}: the PC must send a request at least once per second, otherwise the control
+node treats the PC as disconnected (Section~\ref{sec:fw-errors}).
+\end{itemize}
+
+\paragraph{Registers.} Each register has an address, a flag
+whether the PC may write it, an optional validator that checks written values and returns the exception
+code for a rejected one, and a write counter. A register operation watches the counter and passes each
+new value to its handler. The addresses are consecutive, so the PC reads a block of registers with one request
+(Table~\ref{tab:fw-regs}).
+
+\begin{table}[H]
+\centering
+\caption{Modbus register map of the control node. R = read only, R/W = read and write. 16-bit values,
+signed values in two's complement; a float takes two registers, high word first.}
+\label{tab:fw-regs}
+\begin{tabularx}{\linewidth}{l >{\raggedright\arraybackslash}p{0.33\linewidth} l >{\raggedright\arraybackslash}X}
+\toprule
+Address & Register & Access & Values \\ \midrule
+0 & setpoint [mm] & R/W & 300--1000 \\
+1 & command & R/W & 0 stop, 1 run, 3 calibrate, 4 open-loop test (Section~\ref{sec:fw-linmot-modes}) \\
+3, 4 & distance, deviation [mm] & R & deviation = distance $-$ setpoint \\
+5 & servo state & R & 0 stopped, 1 running, 2 e-stop, 3 calibrating, 4 open loop \\
+6--8 & acceleration $x$, $y$, $z$ [mg] & R & newest value \\
+9--16 & diagnostics & R & sensor state and error counters (Section~\ref{sec:fw-errors}) \\
+17, 18 & test command, test value & R/W, R & communication test \\
+19--21 & voltage [\SI{0.1}{mV}], frame counter, LinMot position [\SI{0.1}{mm}] & R & \\
+22, 23 & calibration target [\SI{0.1}{mm}], stroke [mm] & R/W & Sections~\ref{sec:fw-sensor-cal}, \ref{sec:fw-linmot-zero} \\
+24--51 & calibration curve & R/W & number of coefficients, input, offset, scale, 11 coefficients (floats) \\
+52--59 & controller gains & R/W & $K_p$, $T_i$, $T_d$, $T_f$ (floats, Section~\ref{sec:ctrl-impl}) \\
+62, 63 & test speed, speed command [mm/s] & R/W, R & Section~\ref{sec:fw-linmot-modes} \\
+64--187 & recorder & R/W, R & control, count, event time, index, window of 24 samples (Section~\ref{sec:fw-linmot-rec}) \\
+188 + & missed deadlines & R & one counter per operation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Baud Rate and Timing}\label{sec:fw-baud}
+
+\num{115200}~baud is a standard rate that both UARTs and the PC's serial driver support, and the ADM3488
+allows up to \SI{250}{kbit/s}. A UART divides its clock to make the bit timing, so it only gets close to
+the nominal rate. USART2 and USART3 divide the \SI{36}{MHz} APB1 clock by 313, which gives
+\num{115016}~baud, \SI{0.16}{\percent} slow; both nodes use the same divider, so the two ends of the
+RS-422 link run at exactly the same rate. The PC's FT232R divides \SI{3}{MHz} by 26, \num{115385}~baud,
+\SI{0.16}{\percent} fast (FTDI application note AN232B-05). The resulting \SI{0.32}{\percent} difference
+is a ninth of the \SI{\pm3}{\percent} a UART link tolerates. Table~\ref{tab:fw-timing} gives what the
+rate means for the links.
+
+\begin{table}[H]
+\centering
+\caption{Timing of the links at \num{115200}~baud.}
+\label{tab:fw-timing}
+\begin{tabularx}{\linewidth}{l r >{\raggedright\arraybackslash}X}
+\toprule
+What & Time & What it means \\ \midrule
+One byte & \SI{86.8}{\micro\second} & \\
+Voltage frame (\SI{8}{\byte}) & \SI{0.69}{ms} & plus at most \SI{1}{ms} until the receiving operation runs:
+a voltage reaches the control node at most \SI{1.7}{ms} after it is sent \\
+All three messages (\SI{29}{\byte}) & \SI{2.5}{ms} & every \SI{50}{ms} the periods coincide; the bytes
+are sent before the next frame is due \SI{5}{ms} later, so the queue never grows \\
+Receive buffer (\SI{256}{\byte}) & \SI{76}{ms} & reading may stop this long at the real load
+(\SI{22}{ms} at full line speed) before a byte is lost; the control node reads every \SI{1}{ms} \\
+Reading 30 registers & \SI{6.3}{ms} & request and reply; once per second uses \SI{0.6}{\percent} of the line \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+On the PC link no bytes can be lost: the PC sends one request at a time and waits for the reply, so a
+late reply only makes the PC report a timeout.
+
+\subsection{Communication Test}\label{sec:fw-commtest}
+
+Before the boards were assembled, both links were tested with the test firmware TestComm, in which each
+node runs a few test operations instead of its normal ones (Figure~\ref{fig:fw-commtest}). Three jumper
+wires connected the two USART3s directly, bypassing the RS-422 transceivers, and the PC was connected
+through the FT232R as in normal use. Each direction of both links was tested once: the USER button of
+one node sends a test message that toggles LD3 on the other node (tests 1 and 2), the PC writes a letter
+to the test command register that toggles LD5 on the control node (test 3, function 06), and the PC
+reads how long the control node's USER button was pressed from the test value register (test 4,
+function 03). All four tests passed. The same firmware is used for the RS-422 tests of the boards
+(Sections~\ref{sec:asm-rs422} and~\ref{sec:sys-comm}). The test code is in \texttt{pc-app/comm\_test.py}
+and in \texttt{operations\_config\_comm\_test.c} of each node.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-commtest.png}
+\caption{Setup of the communication test. Dashed arrows show what each test triggers; the numbers are
+the test numbers in the text.}
+\label{fig:fw-commtest}
+\end{figure}
