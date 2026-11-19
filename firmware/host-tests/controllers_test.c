@@ -4,10 +4,12 @@
 // Build and run (from this folder):
 //   cc -std=c11 -Wall -Wextra -I../control-node/controllers controllers_test.c \
 //      ../control-node/controllers/pid_core.c ../control-node/controllers/kalman_filter.c -lm && ./a.out
+// ./a.out --csv prints the time series of the closed-loop simulation instead (report figure).
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "pid_core.h"
 #include "kalman_filter.h"
 
@@ -89,6 +91,8 @@ static void test_pid(void)
 // samples, noise R(d) of the Sharp sensor. Speed limited to 200 mm/s, acceleration to 2000 mm/s^2.
 typedef struct { double posErrRms, speedRms, measErrRms, overshoot; } SimResult;
 
+static FILE *csv;                         // --csv: time series of the still-target runs
+
 static SimResult simulate(int useKalman, float q, float targetSpeed, unsigned seed)
 {
     srand(seed);
@@ -121,6 +125,9 @@ static SimResult simulate(int useKalman, float q, float targetSpeed, unsigned se
         y -= travelLast;
         if (k >= 600) y += targetSpeed * ts * (float)sin(k * ts * 2.0);   // target moving back and forth
 
+        if (csv && targetSpeed == 0.0f && q == KALMAN_Q_DEFAULT)
+            fprintf(csv, "%d,%.3f,%.2f,%.3f,%.3f,%.3f,%.2f,%.4f\n", useKalman, k * (double)ts, (double)r,
+                    (double)y, (double)meas, (double)est, (double)u, (double)kf.K);
         if (k >= 300 && k < 600 && y < minY) minY = y;
         if (k >= 700) {                     // after the step has settled
             se += (y - r) * (y - r);
@@ -133,8 +140,15 @@ static SimResult simulate(int useKalman, float q, float targetSpeed, unsigned se
     return res;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1 && strcmp(argv[1], "--csv") == 0) {    // for the report figure (kalman_figures.py)
+        csv = stdout;
+        fprintf(csv, "kalman,t_s,setpoint_mm,true_mm,measured_mm,estimate_mm,speed_cmd_mm_s,gain\n");
+        simulate(0, KALMAN_Q_DEFAULT, 0.0f, 7);
+        simulate(1, KALMAN_Q_DEFAULT, 0.0f, 7);
+        return 0;
+    }
     test_kalman_delay();
     test_kalman_gain();
     test_pid();
