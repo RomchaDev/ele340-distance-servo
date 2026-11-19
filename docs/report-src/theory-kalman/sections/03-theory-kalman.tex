@@ -257,9 +257,9 @@ reflashing.
 runs the firmware's own \texttt{pid\_core.c} and \texttt{kalman\_filter.c} on a PC
 (\texttt{firmware/host-tests/controllers\_test.c}). The plant is an integrator from speed to
 distance with the LinMot limits (\SI{200}{mm/s}, \SI{2000}{mm/s^2}), a measurement delay of 5 samples
-and Gaussian noise with $\sigma_w(d)$ from Fig.~\ref{fig:kf-sensor-noise}. The controller is the PI
-controller from the SIMC tuning in the control design~\cite{skogestad2003} ($K_p = 8.33$,
-$T_i = \SI{0.48}{s}$). The setpoint steps from \SI{900}{mm} to \SI{700}{mm} at $t = \SI{3}{s}$, and
+and Gaussian noise with $\sigma_w(d)$ from Fig.~\ref{fig:kf-sensor-noise}. The controller is an example
+PI controller tuned with SIMC~\cite{skogestad2003} as in Section~\ref{sec:ctrl-design}
+($K_p = \SI{8.33}{s^{-1}}$, $T_i = \SI{0.48}{s}$). The setpoint steps from \SI{900}{mm} to \SI{700}{mm} at $t = \SI{3}{s}$, and
 the metrics are computed from $t = \SI{7}{s}$, after the step.
 
 \reportfigure{kalman-simulation.png}{Closed-loop simulation of a setpoint step from \SI{900}{mm} to
