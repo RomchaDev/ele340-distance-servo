@@ -97,6 +97,15 @@ setpoint changes, warnings and faults. Every Start-Stop session is logged to
 state, sensor_state) from the recorder stream, so the times are the control node's. Stop leaves the slider where it is;
 "Return to start" drives it back to 0 mm.
 
+**Quantitative targets P1-P6** (report; one table, `TARGETS` in `pid_metrics.py`, used by both screens, the comparison
+table and the files): P1 rise time ≤ 0.3 s, P2 overshoot ≤ 10 mm, P3 settling ≤ 1 s (50 mm step); P4 max |e| ≤ 15 mm and
+mean |e| ≤ 8 mm (target at 0.1 m/s: moving-target test at 100 mm/s); P5 steady-state error ≤ 3 mm (step test) and speed
+jitter ≤ 30 mm/s (free run, target still); P6 phase margin ≥ 45° at the design delay and ≥ 30° at the largest delay
+(`tau_worst` in variants.json: largest raw τ + Ts/2). Tuning rates every run (✓/✗, or "–" when the test differs from the
+target's definition, e.g. not a 50 mm step or not 100 mm/s); Operate shows P5 live over 10 s, P1-P3 of the last setpoint
+change (rated for 40-60 mm) and P6 of the gains in the firmware; P4 is measured in Tuning only. Each target's
+definition is its tooltip.
+
 **Tuning** sends gains to the firmware and measures them:
 
 - **Controller**: a preset from the newest `data/model/<date>/variants.json` (`control_model.py`; full name as tooltip)

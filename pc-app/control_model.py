@@ -21,8 +21,8 @@ import numpy as np
 from scipy.optimize import fsolve
 
 TS = 0.010                  # controller sample time: one PID run per distance frame [s]
-U_MAX = 200.0               # firmware speed limit [mm/s]
-A_MAX = 2000.0              # firmware acceleration limit [mm/s^2]
+U_MAX = 500.0               # firmware speed limit [mm/s] (linmot.h)
+A_MAX = 5000.0              # firmware acceleration limit [mm/s^2] (linmot.h)
 TF = 0.05                   # D-term measurement filter [s] (Tf > 5 Ts, lecture 10-28)
 # Sensor model (from the rig, 2026-11-19): the Sharp sensor takes a new reading every 28.7-47.9 ms (datasheet:
 # 38.3 +- 9.6 ms, not synchronised) and holds it, with its own error (held, so it shows as bursts of 3-5 frames);
@@ -36,7 +36,13 @@ DRIFT_MM, DRIFT_TC = 0.6, 0.5           # Ornstein-Uhlenbeck drift: std [mm], ti
 # the measured one minus that age (each frame carries the current held value: no further delay).
 HOLD_MEAN = (SENSOR_PERIOD[0] ** 2 + SENSOR_PERIOD[0] * SENSOR_PERIOD[1] + SENSOR_PERIOD[1] ** 2) / (3 * sum(SENSOR_PERIOD))
 HERE = os.path.dirname(os.path.abspath(__file__))
-COLORS = dict(Fast="#17becf", Calm="#bcbd22", A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f")
+# Controller 1 (REG_CONTROLLER = 1): the PID with the predictor of pid_controller.c, its constants and the delays its
+# loop still sees: the hold of the output (Ts/2) + the drive's lag (2.5 ms: 0.38 mm at 150 mm/s on the LinMot scope),
+# and that + 20 ms (the largest measured deviation of the dead time from its mean) as the largest.
+EST = dict(K=1.02, tau=0.048, Tf=0.06, Tv=0.2, ff=True, extrap=True, dead=3.0, vdead=15.0)   # = pid_controller.c
+TAU_RES_DESIGN = TS / 2 + 0.0025
+TAU_RES_WORST = TAU_RES_DESIGN + 0.020
+COLORS = dict(Fast="#17becf", Calm="#bcbd22", A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f", Pred="#000000")
 
 
 # ---------------------------------------------------------------- plant from the step runs
@@ -163,15 +169,22 @@ def variants(K, tau_d):
         a, p = best
         v["P"] = dict(name=f"pole placement PID, triple Pade pole at -{a:.1f} 1/s", Kp=p["Kp"], Ti=p["Ti"],
                       Td=p["Td"], Tf=0.0)
+    v["Pred"] = dict(name="PID with predictor, P only (Kp 12)", Kp=12.0, Ti=0.0, Td=0.0, Tf=TF, controller=1)
     for x in v.values():
         x.setdefault("Tf", TF)
+        x.setdefault("controller", 0)
     return v
+
+
+def loop_delays(v, tau_design, tau_worst):
+    """The delays for the margins: the plant's for the PID, the residual ones with the predictor (controller 1)."""
+    return (TAU_RES_DESIGN, TAU_RES_WORST) if v.get("controller") == 1 else (tau_design, tau_worst)
 
 
 # ---------------------------------------------------------------- simulation as the firmware runs it
 
 def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0, noise=False, seed=0,
-             dt=0.001, ts=TS, closed=True, u_open=None, true_distance=False, meas_tc=0.0):
+             dt=0.001, ts=TS, closed=True, u_open=None, true_distance=False, meas_tc=0.0, est=None):
     """The loop as the firmware runs it. Geometry y = y0 + d - K p; the sensor reads it every 28.7-47.9 ms
     and holds the value; after a pure delay (tau minus the hold's mean age, so that a step test of this model
     gives the measured tau) the control node gets one frame every ts, with frame noise and drift
@@ -181,6 +194,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
     Returns t, measured y (frames, held between them), speed command u; with true_distance the real
     distance y0 + d - K p instead of the measured one."""
     kp, ti, td, tf = v["Kp"], v["Ti"], v["Td"], v.get("Tf", TF) or 1e-9
+    if est is None and v.get("controller") == 1:     # the predictor of controller 1
+        est = EST
     rng = np.random.default_rng(seed)
     pure = max(0.0, tau - HOLD_MEAN)
     n, nd, nts = int(t_end / dt), int(round(pure / dt)), int(round(ts / dt))
@@ -189,6 +204,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
     vel = u = ui1 = e1 = ymf1 = 0.0
     reset = True
     yl = y0
+    dh = None
+    vd = 0.0
     next_read, held = rng.uniform(0, SENSOR_PERIOD[1]), None
     held_log = np.zeros(n)
     drift = rng.normal(0.0, DRIFT_MM) if noise else 0.0
@@ -208,7 +225,17 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
         if not closed:                                         # open loop: the PC's speed, applied at once
             u = u_open(t[i])
         elif i % nts == 0:
-            if meas_tc > 0:                                    # optional low-pass on the measurement (study only)
+            if est:                                            # predictor: target estimate from the reading plus
+                pn = p[i - 1] if i else 0.0                    # the own (known) motion, smoothed; distance = target - K p now
+                kd = int(round(est["tau"] / dt))
+                pd = p[i - 1 - kd] if i - 1 - kd >= 0 else 0.0
+                draw = ym + est["K"] * pd
+                dh_old = draw if dh is None else dh
+                dh = draw if dh is None else dh + (draw - dh) * ts / (est["Tf"] + ts)
+                if est.get("Tv"):                              # target speed from the estimate, smoothed
+                    vd += ((dh - dh_old) / ts - vd) * ts / (est["Tv"] + ts)
+                ym_c = dh + (vd * (est["tau"] + est["Tf"]) if est.get("extrap") else 0.0) - est["K"] * pn
+            elif meas_tc > 0:                                  # optional low-pass on the measurement (study only)
                 yl = ym if i == 0 else yl + (ym - yl) * ts / (meas_tc + ts)
                 ym_c = yl
             else:
@@ -217,6 +244,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
             if reset:
                 ui1, ymf1, e1, reset = 0.0, ym_c, ym_c - rr, False
             e = ym_c - rr
+            if est and est.get("dead"):                        # study: no reaction to errors inside the noise
+                e = np.sign(e) * max(abs(e) - est["dead"], 0.0)
             up = kp * e
             a = tf / (tf + ts)
             ymf = a * ymf1 + (1 - a) * ym_c
@@ -228,7 +257,10 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 if (u_try > U_MAX and e > 0) or (u_try < -U_MAX and e < 0):
                     ui = ui1
                 ui = max(-U_MAX, min(U_MAX, ui))
-            u = max(-U_MAX, min(U_MAX, up + ui + ud))
+            uff = vd / est["K"] if est and est.get("ff") else 0.0     # follow the target's estimated speed
+            if est and est.get("vdead"):                       # study: ignore target speeds inside the noise
+                uff = np.sign(uff) * max(abs(uff) - est["vdead"], 0.0)
+            u = max(-U_MAX, min(U_MAX, up + ui + ud + uff))
             ui1, e1, ymf1 = ui, e, ymf
         vel += max(-A_MAX * dt, min(A_MAX * dt, u - vel))
         p[i] = (p[i - 1] if i else 0.0) + vel * dt
@@ -277,12 +309,13 @@ def design(K, tau_mean, tau_std, tau_max_drive, tau_max_raw, sigma, out):
              "|---|---|---|---|---|---|---|---|---|---|---|"]
     res = {}
     for k, v in V.items():
-        mg = [margins(v, K, tau) for _, tau in cases]
+        mg = [margins(v, K, tau) for _, tau in cases] if v.get("controller") != 1 else \
+            [margins(v, K, tau) for tau in (TAU_RES_DESIGN, TAU_RES_WORST, TAU_RES_WORST)]
         res[k] = dict(v, margins=mg[0], pm_max_drive=mg[1]["pm"], pm_max_raw=mg[2]["pm"])
         lines.append(f"| {k} | {v['name']} | {v['Kp']:.2f} | {v['Ti']:.3f} | {1000 * v['Td']:.1f} | "
                      f"{mg[0]['wc']:.1f} | {mg[0]['pm']:.1f}° | {mg[0]['gm']:.2f} | {1000 * mg[0]['dm']:.0f} | "
                      f"{mg[1]['pm']:.1f}° | {mg[2]['pm']:.1f}° |")
-    lines += ["", "Simulated (firmware algorithm, speed ±200 mm/s, acceleration 2000 mm/s², plant dead time = mean):", "",
+    lines += ["", f"Simulated (firmware algorithm, speed ±{U_MAX:.0f} mm/s, acceleration {A_MAX:.0f} mm/s², plant dead time = mean):", "",
               "| Var | 10 mm step: overshoot, rise, settling ±1 mm | 50 mm step: overshoot, rise, settling ±5 mm | "
               "target at 100 mm/s: max error | standstill: std of speed cmd, of distance | poles (Padé) |",
               "|---|---|---|---|---|---|"]
@@ -299,8 +332,10 @@ def design(K, tau_mean, tau_std, tau_max_drive, tau_max_raw, sigma, out):
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "control-model.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
-    json.dump(dict(K=K, tau_mean=tau_mean, tau_std=tau_std, tau_design=tau_d,
-                   variants={k: {x: v[x] for x in ("name", "Kp", "Ti", "Td", "Tf")} for k, v in V.items()}),
+    json.dump(dict(K=K, tau_mean=tau_mean, tau_std=tau_std, tau_design=tau_d, tau_worst=tau_max_raw + TS / 2,
+                   tau_res_design=TAU_RES_DESIGN, tau_res_worst=TAU_RES_WORST,
+                   variants={k: {x: v[x] for x in ("name", "Kp", "Ti", "Td", "Tf", "controller")}
+                             for k, v in V.items()}),
               open(os.path.join(out, "variants.json"), "w"), indent=1)
     figures(K, tau_d, tau_mean, V, out)
     print("\n".join(lines))

@@ -29,7 +29,7 @@ def step_metrics(t, y, r0, r1, band=None):
     y = np.asarray(y, dtype=float)
     ok = np.isfinite(y) & (t >= 0)
     tt, yy = t[ok], y[ok]
-    out = {"rise_s": None, "overshoot_pct": None, "settle_s": None, "sse_mm": None, "iae_mm_s": None,
+    out = {"rise_s": None, "overshoot_pct": None, "overshoot_mm": None, "settle_s": None, "sse_mm": None, "iae_mm_s": None,
            "band_mm": None}
     step = r1 - r0
     if len(tt) < 10 or step == 0:
@@ -40,6 +40,7 @@ def step_metrics(t, y, r0, r1, band=None):
     if len(i10) and len(i90):
         out["rise_s"] = float(tt[i90[0]] - tt[i10[0]])
     out["overshoot_pct"] = float(max(0.0, frac.max() - 1.0) * 100)
+    out["overshoot_mm"] = out["overshoot_pct"] / 100.0 * abs(step)
     if band is None:
         tail = tt >= tt[-1] - 2.0
         band = max(0.05 * abs(step), 3.0 * float(np.std(ys[tail])))
@@ -95,3 +96,84 @@ FIELDS = {"step": [("rise_s", "rise time 10-90 %", "ms", 1000.0), ("overshoot_pc
                    ("e_after_mm", "e 1 s after the ramp", "mm", 1.0)],
           "free": [("std_e_mm", "std of e", "mm", 1.0), ("max_abs_e_mm", "max |e|", "mm", 1.0),
                    ("std_u_mm_s", "std of the speed command", "mm/s", 1.0)]}
+
+
+# ---------------------------------------------------------------- quantitative targets (report: P1-P6)
+# The single source for both screens of pid_app.py, its comparison table and its files. test: the run type whose
+# metric is rated ("margins": computed from the gains); tip: the one-line definition shown as tooltip.
+TARGETS = [
+    {"id": "P1", "quantity": "rise time 10-90 %", "key": "rise_s", "cmp": "<=", "limit": 0.3, "unit": "s",
+     "test": "step", "tip": "50 mm step: first-order response with Tc = τ after the dead time, 10-90 % in about 2.2·Tc ≈ 0.15 s, + ramp margin"},
+    {"id": "P2", "quantity": "overshoot", "key": "overshoot_mm", "cmp": "<=", "limit": 10.0, "unit": "mm",
+     "test": "step", "tip": "50 mm step: largest distance past the new setpoint (real distance), ≤ 20 % of the step"},
+    {"id": "P3", "quantity": "settling time", "key": "settle_s", "cmp": "<=", "limit": 1.0, "unit": "s",
+     "test": "step", "tip": "50 mm step: until the distance stays within ±max(5 % of the step, 3 × standstill wander)"},
+    {"id": "P4", "quantity": "max |e|, target 0.1 m/s", "key": "max_abs_e_mm", "cmp": "<=", "limit": 15.0,
+     "unit": "mm", "test": "ramp", "tip": "target moving at 0.1 m/s (moving-target test at 100 mm/s): largest |e| on "
+                                         "the ramps, real distance"},
+    {"id": "P4", "quantity": "mean |e|, target 0.1 m/s", "key": "mean_abs_e_mm", "cmp": "<=", "limit": 8.0,
+     "unit": "mm", "test": "ramp", "tip": "target moving at 0.1 m/s: mean |e| on the ramps, real distance"},
+    {"id": "P5", "quantity": "steady-state error", "key": "sse_mm", "cmp": "<=", "limit": 3.0, "unit": "mm",
+     "abs": True, "test": "step", "tip": "fixed target: |mean e| over the last 1 s of the step test, real distance"},
+    {"id": "P5", "quantity": "speed jitter", "key": "std_u_mm_s", "cmp": "<=", "limit": 30.0, "unit": "mm/s",
+     "test": "free", "tip": "fixed target: standard deviation of the speed command (free run, target still)"},
+    {"id": "P6", "quantity": "PM, design delay", "key": "pm_deg", "cmp": ">=", "limit": 45.0, "unit": "°",
+     "test": "margins", "tip": "phase margin at the design delay (mean + 1σ + Ts/2, 66.6 ms)"},
+    {"id": "P6", "quantity": "PM, largest delay", "key": "pm_worst_deg", "cmp": ">=", "limit": 30.0, "unit": "°",
+     "test": "margins", "tip": "phase margin at the largest delay (largest raw τ measured + Ts/2, 103 ms)"},
+]
+
+
+def fmt_target_value(t, v):
+    if v is None:
+        return "–"
+    return {"s": f"{v:.2f} s", "mm": f"{v:.1f} mm", "mm/s": f"{v:.0f} mm/s", "°": f"{v:.1f}°"}[t["unit"]]
+
+
+def limit_text(t):
+    return ("≤ " if t["cmp"] == "<=" else "≥ ") + fmt_target_value(t, t["limit"])
+
+
+def target_value(t, metrics):
+    v = (metrics or {}).get(t["key"])
+    if v is not None and t.get("abs"):
+        v = abs(v)
+    return v
+
+
+def applies(t, run_type, params):
+    """True if the target rates this run, None if the run's test differs from the target's definition (shown
+    without a rating), False if it does not concern this run."""
+    if t["test"] != run_type:
+        return False
+    if t["id"] in ("P1", "P2", "P3") and not 40 <= abs(params.get("r1", 0) - params.get("r0", 0)) <= 60:
+        return None
+    if t["id"] == "P4" and not 90 <= params.get("speed", 0) <= 110:
+        return None
+    return True
+
+
+def why_not(t):
+    return {"P4": "target defined at 100 mm/s"}.get(t["id"], "target defined at a 50 mm step")
+
+
+def passes(t, v):
+    if v is None:
+        return None
+    return v <= t["limit"] if t["cmp"] == "<=" else v >= t["limit"]
+
+
+def rate_run(run_type, params, metrics, margins):
+    """[(target, value, verdict)] for the targets that concern this run; verdict True/False, or None if not rated."""
+    out = []
+    for t in TARGETS:
+        if t["test"] == "margins":
+            v = target_value(t, margins)
+            out.append((t, v, passes(t, v)))
+            continue
+        a = applies(t, run_type, params)
+        if a is False:
+            continue
+        v = target_value(t, metrics)
+        out.append((t, v, passes(t, v) if a else None))
+    return out

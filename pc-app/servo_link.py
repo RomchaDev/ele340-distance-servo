@@ -58,8 +58,8 @@ FAST_FIRST, FAST_COUNT = REG_DISTANCE, REG_LINMOT_POSITION - REG_DISTANCE + 1   
 COMMAND_STOP, COMMAND_RUN, COMMAND_CALIBRATE, COMMAND_OPEN_LOOP = 0, 1, 3, 4
 STATE_STOPPED, STATE_RUNNING, STATE_ESTOP, STATE_CALIBRATING, STATE_OPEN_LOOP = 0, 1, 2, 3, 4
 STATE_NAMES = {0: "stopped", 1: "running", 2: "emergency stop", 3: "calibrating", 4: "open loop"}
-MAX_SPEED_MM_S = 200.0      # linmot.h: LINMOT_MAX_SPEED_MM_S
-MAX_ACCEL_MM_S2 = 2000.0    # linmot.h: LINMOT_MAX_ACCEL_MM_S2
+MAX_SPEED_MM_S = 500.0      # linmot.h: LINMOT_MAX_SPEED_MM_S
+MAX_ACCEL_MM_S2 = 5000.0    # linmot.h: LINMOT_MAX_ACCEL_MM_S2
 INPUT_VOLTAGE, INPUT_INVERSE = 0, 1
 
 SAMPLE_PERIOD_S = 0.010     # the sensor node sends a voltage every 10 ms
@@ -312,6 +312,13 @@ class ServoLink:
         with self._lock:
             self._dev.write_register(REG_REC_INDEX, index, functioncode=6)
             return self._dev.read_registers(REG_REC_WINDOW, REC_WINDOW_SAMPLES * REC_SAMPLE_REGS, functioncode=3)
+
+    def set_controller(self, n):
+        """REG_CONTROLLER: 0 = PID, 1 = PID with the predictor."""
+        self._write(REG_CONTROLLER, int(n))
+
+    def read_controller(self):
+        return self._read(REG_CONTROLLER, 1)[0]
 
     def set_pid(self, kp, ti, td, tf):
         with self._lock:

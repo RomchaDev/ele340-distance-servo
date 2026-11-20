@@ -1090,7 +1090,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.res_grid.addWidget(v, i, 1)
         c.body.addLayout(self.res_grid)
         c.body.addWidget(muted("τ is the lecture's dead time: where the ramp's line crosses y<sub>0</sub>. The "
-                               "firmware's 2000 mm/s² acceleration ramp is in τ_p (the same fit to the firmware's "
+                               "firmware's acceleration ramp is in τ_p (the same fit to the firmware's "
                                "pulse count); τ − τ_p is what happens after the pulses (drive, sensor, filter, ADC, "
                                "RS-422)."))
         self.res_banner = QtWidgets.QLabel()

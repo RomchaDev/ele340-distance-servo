@@ -31,8 +31,8 @@ from PySide6.QtCore import Qt, Signal
 import control_model as cm
 import pid_metrics as pm
 from api_server import ToolServer
-from servo_link import (COMMAND_OPEN_LOOP, COMMAND_RUN, COMMAND_STOP, STATE_ESTOP, STATE_NAMES, STATE_OPEN_LOOP,
-                        STATE_STOPPED, RecStream)
+from servo_link import (COMMAND_OPEN_LOOP, COMMAND_RUN, COMMAND_STOP, MAX_SPEED_MM_S, STATE_ESTOP, STATE_NAMES,
+                        STATE_OPEN_LOOP, STATE_STOPPED, RecStream)
 from servo_sim import SimServo
 from step_app import (ACCENT, DANGER, DIST_VALID, INK, MUTED, OK, RUN_COLOURS, SIMULATOR, STYLE, WARN, LinkThread,
                       RunAborted, banner, fmt, muted)
@@ -80,24 +80,32 @@ class Model:
             d = json.loads(self.path.read_text(encoding="utf-8"))
             self.K, self.tau_mean, self.tau_std = d["K"], d["tau_mean"], d["tau_std"]
             self.tau_design, self.variants = d["tau_design"], d["variants"]
-        self.tau_pess = self.tau_mean + 2 * self.tau_std + cm.TS / 2
+            self.tau_worst = d.get("tau_worst")
+        if not getattr(self, "tau_worst", None):
+            self.tau_worst = self.tau_mean + 2 * self.tau_std + cm.TS / 2   # older variants.json
+        self.tau_res = (cm.TAU_RES_DESIGN, cm.TAU_RES_WORST)               # the predictor's residual delays
+
+    def delays(self, g):
+        """Delays for the margins: the plant's, or the residual ones with the predictor (controller 1)."""
+        return self.tau_res if g.get("controller") == 1 else (self.tau_design, self.tau_worst)
 
     def margins(self, g):
         v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED}
         if g["Kp"] <= 0:
             return None
-        m = cm.margins(v, self.K, self.tau_design)
-        pess = cm.margins(v, self.K, self.tau_pess)["pm"]
+        td_, tw_ = self.delays(g)
+        m = cm.margins(v, self.K, td_)
+        pess = cm.margins(v, self.K, tw_)["pm"]
         f = lambda x: None if x is None or not math.isfinite(x) else float(x)
         return {"pm_deg": f(m["pm"]), "gm": f(m["gm"]), "gm_db": f(20 * math.log10(m["gm"])) if m["gm"] > 0 and
                 math.isfinite(m["gm"]) else None, "wc_rad_s": f(m["wc"]), "fc_hz": f(m["wc"] / (2 * math.pi)),
-                "dm_s": f(m["dm"]), "pm_pess_deg": f(pess), "K": self.K, "tau_design_s": self.tau_design,
-                "tau_pess_s": self.tau_pess}
+                "dm_s": f(m["dm"]), "pm_worst_deg": f(pess), "K": self.K, "tau_design_s": td_,
+                "tau_worst_s": tw_, "controller": g.get("controller", 0)}
 
     def simulate(self, g, r_of, r0, t0, t1):
         """Noise-free simulation of the loop (control_model.simulate) from t0 to t1 (t = 0 at the test start), the
         plant at the measured mean dead time. Returns t, the real distance (no sensor), u every 10 ms."""
-        v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED}
+        v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED, "controller": g.get("controller", 0)}
         ts, ys, us = cm.simulate(self.K, self.tau_mean, v, r=lambda t: r_of(t + t0), y0=r0, t_end=t1 - t0,
                                  true_distance=True)
         k = slice(0, None, 10)
@@ -147,7 +155,8 @@ class PidRun:
 
     def gains_text(self):
         g = self.gains
-        return f"Kp {g['Kp']:.2f}  Ti {g['Ti']:.3f}  Td {1000 * g['Td']:.0f} ms"
+        return f"Kp {g['Kp']:.2f}  Ti {g['Ti']:.3f}  Td {1000 * g['Td']:.0f} ms" + \
+            ("  · predictor" if g.get("controller") == 1 else "")
 
     def title(self):
         p = self.params
@@ -164,12 +173,24 @@ class PidRun:
             return f"{label} –"
         return f"{label} {1000 * v:.0f} ms" if unit == "s" else f"{label} {v:.1f} {unit}"
 
+    def ratings(self):
+        return pm.rate_run(self.type, self.params, self.metrics, self.margins)
+
+    def target_summary(self):
+        """'P1 ✓ P2 ✓ P3 ✗ P5 ✓' (per target ID: ✗ if any of its values fails, – if not rated)."""
+        res = {}
+        for t, v, ok in self.ratings():
+            if t["test"] == "margins":
+                continue
+            prev = res.get(t["id"], "✓")
+            res[t["id"]] = "✗" if ok is False or prev == "✗" else ("–" if ok is None else prev)
+        return "  ".join(f"{k} {v}" for k, v in res.items())
+
     def label(self):
         preset = f" · {self.preset}" if self.preset else ""
         s = f"#{self.id}  {self.title()}{preset}  ·  {self.ended}\n{self.gains_text()}"
         if self.metrics:
-            s += f"\n{self.key_text()} (sim {self.key_text('sim_metrics').split(' ', 1)[-1]})" if self.type != "free" \
-                else f"\n{self.key_text()}"
+            s += f"\n{self.target_summary()}"
         return s
 
     def sim(self, model):
@@ -351,6 +372,7 @@ class PidLink(LinkThread):
                 if st.distance_mm and not -8 <= travel <= p["stroke"] - 5 + 8:
                     raise RunAborted(f"setpoint {r:.0f} mm needs {travel:.0f} mm of LinMot travel (0-{p['stroke'] - 5})")
             link.set_pid(g["Kp"], g["Ti"], g["Td"], TF_FIXED)
+            link.set_controller(g.get("controller", 0))          # REG_CONTROLLER: 1 = with the predictor
             link.set_setpoint(p["r0"])
             link.set_command(COMMAND_RUN)
             t_c = time.perf_counter()
@@ -467,7 +489,7 @@ class PidLink(LinkThread):
                 raise RunAborted("emergency stop (SW1) active: release it first")
             try:
                 g = link.read_pid()
-                self.message.emit("op:gains", f"Kp {g[0]:.2f}  Ti {g[1]:.3f} s  Td {1000 * g[2]:.0f} ms")
+                self.message.emit("op:gains", f"{g[0]},{g[1]},{g[2]},{link.read_controller()}")
             except Exception:           # noqa: BLE001 - only shown
                 pass
             link.set_setpoint(p["setpoint"])
@@ -905,12 +927,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.met_title = QtWidgets.QLabel("Select a run")
         self.met_title.setObjectName("sectionTitle")
         ml.addWidget(self.met_title)
-        self.met_table = QtWidgets.QTableWidget(0, 3)
-        self.met_table.setHorizontalHeaderLabels(["", "measured", "simulated"])
+        self.met_table = QtWidgets.QTableWidget(0, 5)
+        self.met_table.setHorizontalHeaderLabels(["", "measured", "target", "", "simulated"])
         self.met_table.verticalHeader().setVisible(False)
         self.met_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.met_table.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
-        self.met_table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
+        hh = self.met_table.horizontalHeader()
+        hh.setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
         ml.addWidget(self.met_table, 1)
         self.met_warn = muted("")
         ml.addWidget(self.met_warn)
@@ -962,26 +986,39 @@ class MainWindow(QtWidgets.QMainWindow):
             grid.addWidget(lbl, 0, i)
             grid.addWidget(w, 1, i)
             w.valueChanged.connect(self._gains_edited)
+        self.cb_pred = QtWidgets.QCheckBox("Predictor")
+        self.cb_pred.setToolTip("Controller 1: the PID works on a predicted distance (target estimate from the reading "
+                                "plus the own motion, extrapolated over the dead time) with the target's speed as "
+                                "feed-forward; the margins then use the residual delays")
+        self.cb_pred.toggled.connect(self._gains_edited)
+        grid.addWidget(muted("controller"), 0, 3)
+        grid.addWidget(self.cb_pred, 1, 3)
         cl.addLayout(grid)
         mg = QtWidgets.QGridLayout()
         mg.setHorizontalSpacing(8)
         mg.setVerticalSpacing(2)
         self.m_labels = {}
-        for i, (k, title) in enumerate([("pm", "PM"), ("gm", "GM"), ("wc", "ω<sub>c</sub>"), ("dm", "delay margin"),
-                                        ("pess", "PM, τ –")]):
-            t = muted(title)
-            v = QtWidgets.QLabel("–")
-            v.setStyleSheet("font-weight: 600;")
-            v.setTextFormat(Qt.RichText)
-            r, col = divmod(i, 3)
-            mg.addWidget(t, 2 * r, col)
-            mg.addWidget(v, 2 * r + 1, col)
-            self.m_labels[k] = (t, v)
+        p6 = [t for t in pm.TARGETS if t["test"] == "margins"]
+        for i, t in enumerate(p6):
+            name = QtWidgets.QLabel("")
+            self.m_names = getattr(self, "m_names", {})
+            self.m_names[t["key"]] = name
+            name.setToolTip(t["tip"])
+            val, mark = QtWidgets.QLabel("–"), QtWidgets.QLabel("")
+            val.setStyleSheet("font-weight: 600;")
+            mg.addWidget(name, i, 0)
+            mg.addWidget(val, i, 1)
+            mg.addWidget(muted(f"({pm.limit_text(t)})"), i, 2)
+            mg.addWidget(mark, i, 3)
+            self.m_labels[t["key"]] = (val, mark)
+        mg.setColumnStretch(0, 1)
         cl.addLayout(mg)
+        self.m_more = muted("")
+        cl.addWidget(self.m_more)
         src = f"data/model/{self.model.path.parent.name}/variants.json" if self.model.path else "built-in defaults"
         c.setToolTip(f"Margins of L(s) = C(s) K e^(−τs)/s with K = {self.model.K:.3f} and the design dead time "
-                     f"τ = {1000 * self.model.tau_design:.1f} ms (mean + 1σ + Ts/2); the last value at the pessimistic "
-                     f"τ = {1000 * self.model.tau_pess:.0f} ms (mean + 2σ + Ts/2). From {src}. "
+                     f"τ = {1000 * self.model.tau_design:.1f} ms (mean + 1σ + Ts/2) and at the largest "
+                     f"τ = {1000 * self.model.tau_worst:.0f} ms (largest raw τ measured + Ts/2). From {src}. "
                      "Green ≥ 45°, orange 30–45°, red < 30°.")
         lay.addWidget(c)
 
@@ -1089,19 +1126,57 @@ class MainWindow(QtWidgets.QMainWindow):
         g.addWidget(self.op_state, 3, 0, 1, 2)
         cl.addLayout(g)
         lv.addWidget(c)
-        c, cl = card("Last 10 s")
+        c, cl = card("Targets")
         g = QtWidgets.QGridLayout()
-        self.op_mets = {}
-        for i, (k, label) in enumerate([("mean", "mean |e|"), ("max", "max |e|"), ("std", "std of e")]):
-            g.addWidget(muted(label), 0, i)
+        g.setHorizontalSpacing(8)
+        g.setVerticalSpacing(3)
+        self.op_t = {}
+        tips = {t["key"]: t["tip"] for t in pm.TARGETS}
+        lines = [("sse", "P5 |mean e|, 10 s", "≤ 3 mm", tips["sse_mm"] + "; live: sensor, last 10 s at a fixed "
+                  "setpoint (from 3 s after a change)"),
+                 ("jit", "P5 speed jitter, 10 s", "≤ 30 mm/s", tips["std_u_mm_s"] + "; live: last 10 s at a fixed "
+                  "setpoint (from 3 s after a change)"),
+                 ("max", "max |e|, 10 s", "", "largest deviation over the last 10 s (information)"),
+                 ("pm", "P6 PM (firmware gains)", "≥ 45° / 30°", "phase margins of the gains in the firmware at the "
+                  "design and the largest delay")]
+        for i, (k, name, lim, tip) in enumerate(lines):
+            a = QtWidgets.QLabel(name)
+            a.setToolTip(tip)
             v = QtWidgets.QLabel("–")
             v.setStyleSheet("font-weight: 600;")
-            g.addWidget(v, 1, i)
-            self.op_mets[k] = v
+            v.setTextFormat(Qt.RichText)
+            v.setToolTip(tip)
+            lm = muted(lim)
+            for wdg in (a, v, lm):                      # never squeezed below one text line
+                wdg.setMinimumHeight(wdg.fontMetrics().height() + 4)
+            g.addWidget(a, i, 0)
+            g.addWidget(v, i, 1, Qt.AlignRight)
+            g.addWidget(lm, i, 2)
+            self.op_t[k] = v
         cl.addLayout(g)
+        self.op_step = QtWidgets.QLabel("P1–P3: change the desired distance by 50 mm while running")
+        self.op_step.setWordWrap(True)
+        self.op_step.setTextFormat(Qt.RichText)
+        self.op_step.setToolTip("Rise time ≤ 0.3 s, overshoot ≤ 10 mm, settling ≤ 1 s, from the last setpoint change "
+                                "(sensor reading, smoothed); rated only for a step of 40-60 mm")
+        cl.addWidget(self.op_step)
+        p4 = muted("P4 moving target: measured in Tuning (moving-target test)")
+        p4.setToolTip(tips["max_abs_e_mm"])
+        cl.addWidget(p4)
+        hint = muted("P5 holds with the target standing still")
+        cl.addWidget(hint)
         lv.addWidget(c)
         lv.addStretch(1)
-        h.addWidget(left)
+        left_scroll = QtWidgets.QScrollArea()          # small screens: scroll instead of squeezing the text
+        left_scroll.setWidget(left)
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        left_scroll.setFixedWidth(320 + 14)            # the column's width plus a vertical scroll bar
+        left_scroll.setStyleSheet("QScrollArea { background: transparent; }")
+        left_scroll.viewport().setAutoFillBackground(False)
+        left.setAutoFillBackground(False)
+        h.addWidget(left_scroll)
         right = QtWidgets.QSplitter(Qt.Vertical)
         plots = QtWidgets.QFrame()
         plots.setObjectName("panel")
@@ -1115,8 +1190,8 @@ class MainWindow(QtWidgets.QMainWindow):
             p.getAxis("left").setWidth(52)
             self.op_plot.addWidget(p)
         self.op_pu.setLabel("bottom", "t [s] (control node time)")
-        self.op_pu.setYRange(-220, 220)                                    # the speed limit is +-200 mm/s
-        self.op_pu.getAxis("left").setTicks([[(v, str(v)) for v in (-200, 0, 200)]])
+        self.op_pu.setYRange(-1.1 * MAX_SPEED_MM_S, 1.1 * MAX_SPEED_MM_S)   # the firmware's speed limit
+        self.op_pu.getAxis("left").setTicks([[(v, str(v)) for v in (-int(MAX_SPEED_MM_S), 0, int(MAX_SPEED_MM_S))]])
         self.op_pe.setXLink(self.op_pd)
         self.op_pu.setXLink(self.op_pd)
         self.op_plot.setSizes([380, 190, 150])
@@ -1233,11 +1308,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.op_vals["r"].setText(f"{last[1]:.0f} mm")
         self.op_vals["y"].setText("–" if not np.isfinite(last[2]) else f"{last[2]:.0f} mm")
         self.op_vals["e"].setText("–" if not np.isfinite(e[-1]) else f"{e[-1]:+.1f} mm")
-        w = (t >= t[-1] - 10.0) & np.isfinite(e)
-        if w.any():
-            self.op_mets["mean"].setText(f"{np.mean(np.abs(e[w])):.1f} mm")
-            self.op_mets["max"].setText(f"{np.max(np.abs(e[w])):.1f} mm")
-            self.op_mets["std"].setText(f"{np.std(e[w]):.1f} mm")
+        self._op_targets(a, t, e)
         lin, stroke = last[3], self.sp_stroke.value()      # out of reach: the LinMot at a limit, |e| large
         ee = e[-1] if np.isfinite(e[-1]) else 0.0
         side = "farther" if lin <= 0.5 and ee < -20 else "closer" if lin >= stroke - 5.5 and ee > 20 else None
@@ -1247,6 +1318,40 @@ class MainWindow(QtWidgets.QMainWindow):
         elif self.op_reach_side != side:
             self.op_reach_since, self.op_reach_side = now, side
         self._op_warn()
+
+    def _op_targets(self, a, t, e):
+        """Targets panel: P5 over the last 10 s, P1-P3 of the last setpoint change, P6 of the firmware gains."""
+        mark = lambda ok: f" <span style='color:{OK if ok else DANGER}'>{'✓' if ok else '✗'}</span>"
+        ch = np.flatnonzero(np.diff(a[:, 1]) != 0)       # the last setpoint change in the buffer
+        # P5 is defined at a fixed setpoint: the window starts 3 s after the start or the last setpoint change
+        calm_from = max(t[-1] - 10.0, (t[ch[-1] + 1] if len(ch) else t[0]) + 3.0)
+        w = (t >= calm_from) & np.isfinite(e)
+        if w.sum() > 20:
+            sse, jit = abs(float(np.mean(e[w]))), float(np.std(a[w, 4]))
+            self.op_t["sse"].setText(f"{sse:.1f} mm" + mark(sse <= 3.0))
+            self.op_t["jit"].setText(f"{jit:.0f} mm/s" + mark(jit <= 30.0))
+            self.op_t["max"].setText(f"{float(np.max(np.abs(e[w]))):.1f} mm")
+        else:
+            for k in ("sse", "jit", "max"):
+                self.op_t[k].setText("settling…")
+        if len(ch):
+            k = ch[-1] + 1
+            r0, r1, ts = a[k - 1, 1], a[k, 1], t[k]
+            since = t[-1] - ts
+            head = f"Last step {r0:.0f}→{r1:.0f}"
+            if since < 3.0:
+                self.op_step.setText(f"{head}: measuring… ({since:.1f} s)")
+            else:
+                m = pm.step_metrics(t[k - 1:] - ts, a[k - 1:, 2], r0, r1)
+                rated = 40 <= abs(r1 - r0) <= 60
+                parts = []
+                for key, label, lim, f_ in [("rise_s", "rise", 0.3, "{:.2f} s"), ("overshoot_mm", "overshoot", 10.0,
+                                            "{:.0f} mm"), ("settle_s", "settled", 1.0, "{:.2f} s")]:
+                    v = m.get(key)
+                    parts.append(f"{label} " + ("–" if v is None else f_.format(v)) +
+                                 (mark(v is not None and v <= lim) if rated and v is not None else ""))
+                self.op_step.setText(f"{head}: " + ", ".join(parts) + ("" if rated else
+                                     " <span style='color:#6b7280'>(rated at a 40-60 mm step)</span>"))
 
     def _op_banner_set(self, text, kind):
         if not text:
@@ -1289,7 +1394,14 @@ class MainWindow(QtWidgets.QMainWindow):
         if level.startswith("op:"):             # Operate events from the link thread
             kind = level[3:]
             if kind == "gains":
-                self.op_ctrl.setText(f"Controller in the firmware: {text}")
+                kp, ti, td, ctrl = (float(x) for x in text.split(","))
+                self.op_ctrl.setText(f"Firmware: Kp {kp:.2f}  Ti {ti:.3f} s  Td {1000 * td:.0f} ms"
+                                     + (" · predictor" if ctrl == 1 else ""))
+                m = self.model.margins({"Kp": kp, "Ti": ti, "Td": td, "controller": int(ctrl)})
+                if m:
+                    ok = lambda v, lim: f"<span style='color:{OK if v and v >= lim else DANGER}'>{'✓' if v and v >= lim else '✗'}</span>"
+                    self.op_t["pm"].setText(f"{fmt(m['pm_deg'], 1, 0, '°')} {ok(m['pm_deg'], 45)} / "
+                                            f"{fmt(m['pm_worst_deg'], 1, 0, '°')} {ok(m['pm_worst_deg'], 30)}")
                 return
             self._op_event(text, kind)
             level = "info" if kind == "info" else "warn"
@@ -1423,19 +1535,21 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ---------------------------------------------------------------- controller
     def gains(self):
-        return {"Kp": float(self.sp_kp.value()), "Ti": float(self.sp_ti.value()), "Td": self.sp_td.value() / 1000.0}
+        return {"Kp": float(self.sp_kp.value()), "Ti": float(self.sp_ti.value()), "Td": self.sp_td.value() / 1000.0,
+                "controller": 1 if self.cb_pred.isChecked() else 0}
 
     def _preset_chosen(self, i):
         key = self.preset.itemData(i)
         if not key:
             return
         v = self.model.variants[key]
-        for w in (self.sp_kp, self.sp_ti, self.sp_td):
+        for w in (self.sp_kp, self.sp_ti, self.sp_td, self.cb_pred):
             w.blockSignals(True)
+        self.cb_pred.setChecked(v.get("controller", 0) == 1)
         self.sp_kp.setValue(v["Kp"])
         self.sp_ti.setValue(v["Ti"])
         self.sp_td.setValue(1000 * v["Td"])
-        for w in (self.sp_kp, self.sp_ti, self.sp_td):
+        for w in (self.sp_kp, self.sp_ti, self.sp_td, self.cb_pred):
             w.blockSignals(False)
         self.preset.setToolTip(v["name"])
         self._update_margins()
@@ -1444,7 +1558,8 @@ class MainWindow(QtWidgets.QMainWindow):
         key = self.preset.currentData()
         if key:
             v, g = self.model.variants[key], self.gains()
-            if not all(abs(g[k] - v[k]) < 1e-3 for k in ("Kp", "Ti", "Td")):
+            if not all(abs(g[k] - v[k]) < 1e-3 for k in ("Kp", "Ti", "Td")) or \
+                    g["controller"] != v.get("controller", 0):
                 self.preset.blockSignals(True)
                 self.preset.setCurrentIndex(0)
                 self.preset.setToolTip("")
@@ -1455,25 +1570,30 @@ class MainWindow(QtWidgets.QMainWindow):
         return self.preset.currentData() or ""
 
     def _update_margins(self):
-        m = self.model.margins(self.gains())
+        g = self.gains()
+        m = self.model.margins(g)
         self.cur_margins = m
-        L = self.m_labels
-        L["pess"][0].setText(f"PM, τ {1000 * self.model.tau_pess:.0f} ms")
-        if not m:
-            for _, v in L.values():
-                v.setText("–")
-            return m
-        col = lambda x: f"<span style='color:{pm_colour(x)}'>{fmt(x, 1, 1, '°')}</span>"
-        L["pm"][1].setText(col(m["pm_deg"]))
-        L["gm"][1].setText("∞" if m["gm"] is None else f"{m['gm']:.2f}")
-        L["gm"][1].setToolTip("" if m["gm_db"] is None else f"{m['gm_db']:.1f} dB")
-        L["wc"][1].setText(f"{fmt(m['wc_rad_s'], 1, 1)} rad/s")
-        L["wc"][1].setToolTip(f"{fmt(m['fc_hz'], 1, 2)} Hz")
-        L["dm"][1].setText(fmt(m["dm_s"], 1000, 0, " ms"))
-        L["pess"][1].setText(col(m["pm_pess_deg"]))
+        (d1, d2), pred = self.model.delays(g), g["controller"] == 1
+        self.m_names["pm_deg"].setText(f"P6 PM, {'residual ' if pred else 'τ '}{1000 * d1:.1f} ms")
+        self.m_names["pm_worst_deg"].setText(f"P6 PM, {'residual ' if pred else 'τ '}{1000 * d2:.1f} ms")
+        for k in self.m_names:
+            self.m_names[k].setToolTip("residual delays with the predictor: Ts/2 + drive lag 2.5 ms, + 20 ms (largest "
+                                       "deviation of the dead time)" if pred else
+                                       next(t["tip"] for t in pm.TARGETS if t["key"] == k))
+        for t in pm.TARGETS:
+            if t["test"] != "margins":
+                continue
+            val, mark = self.m_labels[t["key"]]
+            v = pm.target_value(t, m)
+            ok = pm.passes(t, v)
+            val.setText(pm.fmt_target_value(t, v))
+            mark.setText("✓" if ok else "✗" if ok is False else "")
+            mark.setStyleSheet(f"font-weight: 700; color: {OK if ok else DANGER};")
+        self.m_more.setText("–" if not m else
+                            f"GM {'∞' if m['gm'] is None else format(m['gm'], '.2f')} · ω<sub>c</sub> "
+                            f"{fmt(m['wc_rad_s'], 1, 1)} rad/s · delay margin {fmt(m['dm_s'], 1000, 0, ' ms')}")
         return m
 
-    # ---------------------------------------------------------------- test
     def test_params(self):
         t = self.test_type.currentData()
         p = {"type": t, "r0": float(self.sp_r0.value())}
@@ -1589,6 +1709,8 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.live is not None:
             self.live["event"] = pr.get("event_ms")
             self.live["schedule"] = pr.get("schedule") or []
+        if pr.get("distance_mm") is not None and pr.get("state") in (COMMAND_RUN, STATE_OPEN_LOOP, STATE_STOPPED):
+            self._add_distance(pr["distance_mm"], pr.get("linmot_mm"))
         if pr.get("distance_mm") is not None:
             stale = (self.live_status or {}).get("sensor_state", 0) & 0x8001
             self._badge("distance", "–" if stale else f"{pr['distance_mm']} mm")
@@ -1627,7 +1749,7 @@ class MainWindow(QtWidgets.QMainWindow):
                                                          "duration_s")}
         r.ended, r.warnings = res["ended"], list(res["warnings"])
         r.plant = {"K": self.model.K, "tau_mean_s": self.model.tau_mean, "tau_design_s": self.model.tau_design,
-                   "tau_pess_s": self.model.tau_pess, "file": str(self.model.path) if self.model.path else None}
+                   "tau_worst_s": self.model.tau_worst, "file": str(self.model.path) if self.model.path else None}
         r.margins = self.model.margins(r.gains)
         rec = np.array(res["rec"], dtype=float)
         rec[:, 0] = (rec[:, 0] - res["event_ms"]) / 1000.0
@@ -1701,42 +1823,49 @@ class MainWindow(QtWidgets.QMainWindow):
         for r in sorted(self.runs.values(), key=lambda r: r.id):
             g, m = r.gains, r.margins or {}
             row = {"run": r.id, "test": r.title(), "preset": r.preset, "Kp": g["Kp"], "Ti_s": g["Ti"],
-                   "Td_ms": 1000 * g["Td"], "PM_deg": m.get("pm_deg"), "PM_pess_deg": m.get("pm_pess_deg"),
-                   "GM": m.get("gm"), "wc_rad_s": m.get("wc_rad_s"),
+                   "Td_ms": 1000 * g["Td"], "controller": g.get("controller", 0), "GM": m.get("gm"), "wc_rad_s": m.get("wc_rad_s"),
                    "DM_ms": None if m.get("dm_s") is None else 1000 * m["dm_s"], "ended": r.ended,
                    "duration_s": float(r.rec[-1, 0] - r.rec[0, 0]) if len(r.rec) else None,
                    "file": r.path.name if r.path else ""}
+            for t, v, ok in r.ratings():
+                k = f"{t['id']}_{t['key']}"
+                row[k] = v
+                row[k + "_pass"] = ok
+                if t["test"] != "margins":
+                    row[k + "_sim"] = pm.target_value(t, r.sim_metrics)
             for k, *_ in pm.FIELDS[r.type]:
-                row[k] = r.metrics.get(k)
-                row[k + "_sim"] = r.sim_metrics.get(k)
+                row.setdefault(k, r.metrics.get(k))
             rows.append(row)
         return rows
 
     def _update_table(self):
         runs = sorted(self.runs.values(), key=lambda r: r.id)
-        cols = ["#", "Test", "Kp", "Ti [s]", "Td [ms]", "PM", "PM pess."]
-        mcols = []
-        for t in ("step", "ramp", "free"):
-            if any(r.type == t for r in runs):
-                mcols += [(t, k, label, unit, sc) for k, label, unit, sc in pm.FIELDS[t]]
-        self.table.setColumnCount(len(cols) + len(mcols))
-        self.table.setHorizontalHeaderLabels(cols + [f"{label}\n[{unit}]" for _, _, label, unit, _ in mcols])
+        types = {r.type for r in runs}
+        tcols = [t for t in pm.TARGETS if t["test"] == "margins" or t["test"] in types]
+        heads = ["#", "Test", "Kp", "Ti [s]", "Td [ms]"] + [f"{t['id']} {t['quantity']}\n{pm.limit_text(t)}"
+                                                             for t in tcols]
+        self.table.setColumnCount(len(heads))
+        self.table.setHorizontalHeaderLabels(heads)
+        for j, t in enumerate(tcols):
+            self.table.horizontalHeaderItem(5 + j).setToolTip(t["tip"])
         self.table.setRowCount(len(runs))
         for i, r in enumerate(runs):
-            g, m = r.gains, r.margins or {}
-            vals = [f"#{r.id}", r.title() + (f" · {r.preset}" if r.preset else ""), f"{g['Kp']:.2f}",
-                    f"{g['Ti']:.3f}", f"{1000 * g['Td']:.0f}", fmt(m.get("pm_deg"), 1, 1, "°"),
-                    fmt(m.get("pm_pess_deg"), 1, 1, "°")]
-            for t, k, _, unit, sc in mcols:
-                d = 0 if unit in ("ms", "%") else 1
-                vals.append("" if r.type != t else f"{fmt(r.metrics.get(k), sc, d)} / {fmt(r.sim_metrics.get(k), sc, d)}")
-            for j, v in enumerate(vals):
+            g = r.gains
+            cells = [(f"#{r.id}", r.colour), (r.title() + (f" · {r.preset}" if r.preset else ""), None),
+                     (f"{g['Kp']:.2f}", None), (f"{g['Ti']:.3f}", None), (f"{1000 * g['Td']:.0f}", None)]
+            rated = {(t["id"], t["key"]): (v, ok) for t, v, ok in r.ratings()}
+            for t in tcols:
+                if (t["id"], t["key"]) not in rated:
+                    cells.append(("", None))
+                    continue
+                v, ok = rated[(t["id"], t["key"])]
+                mark = " ✓" if ok else " ✗" if ok is False else " –"
+                cells.append((pm.fmt_target_value(t, v) + mark, OK if ok else DANGER if ok is False else MUTED))
+            for j, (v, colour) in enumerate(cells):
                 it = QtWidgets.QTableWidgetItem(v)
                 it.setTextAlignment(Qt.AlignCenter if j != 1 else Qt.AlignLeft | Qt.AlignVCenter)
-                if j == 0:
-                    it.setForeground(QtGui.QColor(r.colour))
-                if j in (5, 6):
-                    it.setForeground(QtGui.QColor(pm_colour(m.get("pm_deg" if j == 5 else "pm_pess_deg"))))
+                if colour:
+                    it.setForeground(QtGui.QColor(colour))
                 self.table.setItem(i, j, it)
         self.table.resizeColumnsToContents()
         self.table.resizeRowsToContents()
@@ -1786,6 +1915,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if rid in self.runs or rid <= 0:
             rid = max(self.runs, default=0) + 1
         r = PidRun.from_json(d, rid)
+        r.margins = self.model.margins(r.gains)          # at the current design and largest delay
         r.path = path
         self.runs[rid] = r
         self._add_list_item(r)
@@ -1815,24 +1945,38 @@ class MainWindow(QtWidgets.QMainWindow):
     def _show_metrics(self, r):
         self.met_title.setText(f"Run #{r.id}: {r.title()}" + (f" · {r.preset}" if r.preset else "") +
                                f" · {r.gains_text()}")
-        rows = [(label, unit, sc, r.metrics.get(k), r.sim_metrics.get(k)) for k, label, unit, sc in pm.FIELDS[r.type]]
-        m = r.margins or {}
-        self.met_table.setRowCount(len(rows) + 2)
-        for i, (label, unit, sc, a, b) in enumerate(rows):
+        rows = []
+        for t, v, ok in r.ratings():
+            sim = "" if t["test"] == "margins" or r.type == "free" else \
+                pm.fmt_target_value(t, pm.target_value(t, r.sim_metrics))
+            status = "✓" if ok else "✗" if ok is False else f"– ({pm.why_not(t)})"
+            rows.append((f"{t['id']}  {t['quantity']}", pm.fmt_target_value(t, v), pm.limit_text(t), status, sim,
+                         OK if ok else DANGER if ok is False else MUTED, t["tip"]))
+        keys = {t["key"] for t in pm.TARGETS}
+        for k, label, unit, sc in pm.FIELDS[r.type]:       # secondary: metrics without a target
+            if k in keys:
+                continue
             d = 0 if unit in ("ms", "%") else 1
-            for j, v in enumerate([f"{label} [{unit}]", fmt(a, sc, d), fmt(b, sc, d) if r.type != "free" else "–"]):
-                self.met_table.setItem(i, j, QtWidgets.QTableWidgetItem(v))
-        n = len(rows)
-        for i, (label, key) in enumerate([("phase margin, design τ", "pm_deg"), ("phase margin, pessimistic τ",
-                                                                                "pm_pess_deg")]):
-            it = QtWidgets.QTableWidgetItem(fmt(m.get(key), 1, 1, "°"))
-            it.setForeground(QtGui.QColor(pm_colour(m.get(key))))
-            self.met_table.setItem(n + i, 0, QtWidgets.QTableWidgetItem(label))
-            self.met_table.setItem(n + i, 1, it)
-            self.met_table.setItem(n + i, 2, QtWidgets.QTableWidgetItem(""))
+            rows.append((label, f"{fmt(r.metrics.get(k), sc, d)} {unit}", "", "",
+                         "" if r.type == "free" else f"{fmt(r.sim_metrics.get(k), sc, d)} {unit}", None, ""))
+        self.met_table.setRowCount(len(rows))
+        for i, (name, val, lim, status, sim, colour, tip) in enumerate(rows):
+            for j, v in enumerate([name, val, lim, status, sim]):
+                it = QtWidgets.QTableWidgetItem(v)
+                if tip:
+                    it.setToolTip(tip)
+                if colour is None:
+                    it.setForeground(QtGui.QColor(MUTED))
+                elif j == 3:
+                    it.setForeground(QtGui.QColor(colour))
+                    f = it.font()
+                    f.setBold(True)
+                    it.setFont(f)
+                elif j == 4:
+                    it.setForeground(QtGui.QColor(MUTED))
+                self.met_table.setItem(i, j, it)
         self.met_warn.setText("; ".join(r.warnings))
 
-    # ---------------------------------------------------------------- plotting
     def _show_toggled(self, key, on):
         self.show_opts[key] = on
         self._redraw()
@@ -1979,7 +2123,8 @@ class MainWindow(QtWidgets.QMainWindow):
         a("presets", "Presets from variants.json with their margins, and the plant they assume.", {},
           lambda: g(self._api_presets))
         a("set_gains", "Set Kp [1/s], Ti [s], Td [s] (or preset: 'A', 'Fast', ...); returns the margins.",
-          {"Kp": "optional", "Ti": "optional", "Td": "s, optional", "preset": "str, optional"},
+          {"Kp": "optional", "Ti": "optional", "Td": "s, optional", "preset": "str, optional",
+           "predictor": "bool, optional (controller 1)"},
           lambda **kw: g(lambda: self._api_set_gains(**kw)))
         a("margins", "Margins for these gains without changing the UI.", {"Kp": "1/s", "Ti": "s", "Td": "s"},
           lambda Kp, Ti=0.0, Td=0.0: g(lambda: self.model.margins({"Kp": Kp, "Ti": Ti, "Td": Td})))
@@ -2066,10 +2211,12 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _api_presets(self):
         return {"file": str(self.model.path) if self.model.path else None, "K": self.model.K,
-                "tau_design_s": self.model.tau_design, "tau_pess_s": self.model.tau_pess,
+                "tau_design_s": self.model.tau_design, "tau_worst_s": self.model.tau_worst,
                 "presets": {k: dict(v, margins=self.model.margins(v)) for k, v in self.model.variants.items()}}
 
-    def _api_set_gains(self, Kp=None, Ti=None, Td=None, preset=None):
+    def _api_set_gains(self, Kp=None, Ti=None, Td=None, preset=None, predictor=None):
+        if predictor is not None:
+            self.cb_pred.setChecked(bool(predictor))
         if preset:
             i = self.preset.findData(preset)
             if i < 0:
@@ -2193,7 +2340,7 @@ class MainWindow(QtWidgets.QMainWindow):
         a = np.array(self.op_buf, dtype=float) if self.op_buf else None
         return {"running": self.op_running, "banner": self.op_warn_text or "",
                 "values": {k: v.text() for k, v in self.op_vals.items()},
-                "metrics_10s": {k: v.text() for k, v in self.op_mets.items()},
+                "targets": {k: v.text() for k, v in self.op_t.items()}, "last_step": self.op_step.text(),
                 "samples": 0 if a is None else len(a), "file": self.op_file.text(),
                 "events": [self.op_events.item(i).text() for i in range(min(10, self.op_events.count()))],
                 "last": self.op_last, "linmot_mm": self.live_status.get("linmot_mm")}

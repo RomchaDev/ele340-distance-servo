@@ -106,14 +106,14 @@ def fit(t, y, u, p0=None, t_max=None):
 
 def fit_linmot(t, p, u, t_max=None):
     """The same model for the commanded LinMot motion (the firmware's pulse count, K = 1): its tau_p is the
-    firmware's acceleration ramp (about u / (2 * 2000 mm/s^2)), which happens before the drive moves."""
+    firmware's acceleration ramp (about u / (2 * a), a = 5000 mm/s^2), which happens before the drive moves."""
     t = np.asarray(t, dtype=float)
     p = np.asarray(p, dtype=float)
     if t_max is not None:
         keep = t <= t_max
         t, p = t[keep], p[keep]
     f = lambda tt, tau: model(tt, 1.0, tau, 0.0, u)
-    (tau,), _ = curve_fit(f, t, -p, p0=[max(abs(u) / (2 * 2000.0), 1e-3)], bounds=([0.0], [0.5]), maxfev=20000)
+    (tau,), _ = curve_fit(f, t, -p, p0=[max(abs(u) / (2 * 5000.0), 1e-3)], bounds=([0.0], [0.5]), maxfev=20000)
     return {"tau_p": float(tau)}
 
 
@@ -128,7 +128,7 @@ HOLD_FACTOR = 2.0           # the Sharp holds its output for ~4 frames (38 ms): 
                             # standard error of a slope from 10 ms points is about sqrt(4) = 2 times too small
 
 
-def settled_time(t, y, u, hold_s=0.5, rel_tol=0.05, tau_max=0.15, accel=2000.0, min_gain=0.5):
+def settled_time(t, y, u, hold_s=0.5, rel_tol=0.05, tau_max=0.15, accel=5000.0, min_gain=0.5):
     """First time at which the distance has fallen at a constant speed for hold_s.
 
     t: time since the speed step [s]; y: distance. Conditions at time t_i: the LinMot's ramp is over and the sensor
@@ -158,14 +158,14 @@ def settled_time(t, y, u, hold_s=0.5, rel_tol=0.05, tau_max=0.15, accel=2000.0, 
     return None
 
 
-def needed_travel(v, accel=2000.0, tau_max=0.15, hold_s=0.5, margin_s=0.1):
+def needed_travel(v, accel=5000.0, tau_max=0.15, hold_s=0.5, margin_s=0.1):
     """LinMot travel [mm] a run at v [mm/s] needs: ramp up, the dead time and the settle window at full speed,
     and braking."""
     v = abs(v)
     return v * v / (2 * accel) + v * (tau_max + hold_s + margin_s) + v * v / (2 * accel)
 
 
-def max_speed(travel_mm, accel=2000.0, tau_max=0.15, hold_s=0.5, margin_s=0.1):
+def max_speed(travel_mm, accel=5000.0, tau_max=0.15, hold_s=0.5, margin_s=0.1):
     """Largest speed whose run fits into travel_mm (inverse of needed_travel)."""
     tt = tau_max + hold_s + margin_s
     return (-tt + math.sqrt(tt * tt + 4 * travel_mm / accel)) * accel / 2

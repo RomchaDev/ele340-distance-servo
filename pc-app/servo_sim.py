@@ -9,7 +9,7 @@ The stroke register: writing it (only while stopped) takes the LinMot's position
 0 .. stroke - 5 mm; starting a mode does not touch the zero (as the firmware).
 
 direct_distance=True (step and PID apps): the plant of the rig, stepped every 1 ms like the firmware. The LinMot speed
-ramps to its command at 2000 mm/s^2 (max 200 mm/s) and brakes for the soft limits (linmot.c); the distance is
+ramps to its command at MAX_ACCEL_MM_S2 (max MAX_SPEED_MM_S) and brakes for the soft limits (linmot.c); the distance is
 y0 + target motion - K p; the Sharp sensor reads it every 28.7-47.9 ms and holds the value, the frames reach the
 control node after a pure delay (the measured dead time minus the hold's mean age, as control_model.simulate) with
 frame noise and a slow drift. Open loop (command 4) runs at the test speed; running (command 1) runs the firmware's PID
@@ -87,6 +87,8 @@ class SimServo:
         self.u = 0.0                        # PID output [mm/s]
         self.setpoint = 500
         self.pid = list(PID_DEFAULT)
+        self.controller = 0                 # REG_CONTROLLER: 0 PID, 1 PID with the predictor
+        self._pred = None                   # predictor state (pid_controller.c): None = start afresh
         self._pid_state = None              # None = reset (bumpless start)
         self._limits = None
         self._last_t = 0.0
@@ -235,10 +237,17 @@ class SimServo:
         tf = tf or 1e-9
         ts = SAMPLE_PERIOD_S
         rr = float(self.setpoint)
+        ff = 0.0
+        if self.controller == 1:            # predictor: target estimate from the reading plus the own motion
+            ym, ff = self._predict(ym)
+        else:
+            self._pred = None
         if self._pid_state is None:
             self._pid_state = [0.0, ym, ym - rr]             # ui1, ymf1, e1
         ui1, ymf1, e1 = self._pid_state
         e = ym - rr
+        if self.controller == 1:            # pid_controller.c: PRED_DEAD_MM
+            e = math.copysign(max(abs(e) - 3.0, 0.0), e)
         up = kp * e
         a = tf / (tf + ts)
         ymf = a * ymf1 + (1 - a) * ym
@@ -246,12 +255,43 @@ class SimServo:
         ui = 0.0
         if ti > 0:
             ui = ui1 + kp * ts / ti * (e + e1) / 2
-            u_try = up + ui + ud
+            u_try = up + ui + ud + ff
             if (u_try > MAX_SPEED_MM_S and e > 0) or (u_try < -MAX_SPEED_MM_S and e < 0):
                 ui = ui1
             ui = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, ui))
-        self.u = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ui + ud))
+        self.u = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ui + ud + ff))
         self._pid_state = [ui, ymf, e]
+
+    def _predict(self, y):
+        """pid_controller.c predict(): own position history per frame, target estimate y + K p(t - tau) smoothed
+        (60 ms), its speed smoothed (200 ms), extrapolated to now; feed-forward = target speed / K."""
+        K, tau, tf, tv, ts, n = 1.02, 0.048, 0.060, 0.200, SAMPLE_PERIOD_S, 8
+        pos = self.position
+        if self._pred is None:
+            self._pred = {"hist": [pos] * n, "new": 0, "target": y + K * pos, "speed": 0.0}
+        P = self._pred
+        P["new"] = (P["new"] + 1) % n
+        P["hist"][P["new"]] = pos
+        back = tau / ts
+        k = int(back)
+        a, b = P["hist"][(P["new"] - k) % n], P["hist"][(P["new"] - k - 1) % n]
+        raw = y + K * (a + (back - k) * (b - a))
+        old = P["target"]
+        P["target"] += (raw - P["target"]) * ts / (tf + ts)
+        P["speed"] += ((P["target"] - old) / ts - P["speed"]) * ts / (tv + ts)
+        v = P["speed"]
+        v = math.copysign(max(abs(v) - 15.0, 0.0), v)          # PRED_VDEAD
+        return P["target"] + P["speed"] * (tau + tf) - K * pos, v / K
+
+    def set_controller(self, n):
+        self._wire(0.0015)
+        self._update()
+        if n not in (0, 1):
+            raise ValueError("controller rejected (Modbus exception 3)")
+        self.controller = int(n)
+
+    def read_controller(self):
+        return self.controller
 
     def _frame(self, t):
         """One voltage frame: the firmware converts it, keeps the last distance inside the valid range, runs the PID
@@ -346,6 +386,7 @@ class SimServo:
         elif command == COMMAND_RUN and calibrated and self.stroke > 0 and self.mode == COMMAND_STOP:
             self.mode = COMMAND_RUN
             self._pid_state = None          # bumpless start
+            self._pred = None
             self.u = 0.0
             self.speed = 0.0
         elif command == self.mode and command != COMMAND_STOP:
@@ -370,7 +411,7 @@ class SimServo:
         self._wire(0.0015)
         self._update()
         v = int(round(mm_s))
-        if not -200 <= v <= 200:
+        if not -MAX_SPEED_MM_S <= v <= MAX_SPEED_MM_S:
             raise ValueError("test speed rejected (Modbus exception 3)")
         self.test_speed = v
         self._stamp_event()
