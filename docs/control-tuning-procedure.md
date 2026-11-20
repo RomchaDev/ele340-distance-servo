@@ -152,3 +152,21 @@ error of C or E (the integral removes the lag), at the cost of ~26 mm/s speed ji
   controller sees nothing but e = y − r; the predictor also follows the estimated target speed, which a fixed target
   does not have. So the ramp test (13 mm mean) does not measure it; the simulation with a moving target gives a mean
   of about 8.5 mm (5.1 mm without the deadbands). Hand tests in Operate show the qualitative behaviour.
+
+## 6. Smoother following of slow targets (2026-11-20, evening; simulated, rig test pending)
+
+An Operate session (124 s, target moved by hand) showed stop-and-go on slow targets: 0.8 starts per second, bursts of
+about 80 ms, the slider at 4× the target's speed. Cause: a target at 15-20 mm/s is cut off by the 15 mm/s speed
+deadband, so the 3 mm error deadband lets the lag build up and Kp 12 catches it up in a burst. A deadband scaled by
+the estimated target speed did not help in simulation (3.7 → 3.5 starts/s; the speed estimate is too noisy to switch
+on). Changes (simulated with the rig's plant and sensor noise; `control_model.py`, `EST`):
+
+| | Kp 12, deadbands 3 mm / 15 mm/s | Kp 6, 3 mm / 8 mm/s, speed filter 300 ms, setpoint profile |
+|---|---|---|
+| Slow target 20 mm/s: starts/s, command roughness | 3.9, 7.2 mm/s per frame | 1.5, 3.9 |
+| Sine target, peak 50 mm/s: mean error | 4.2 mm | 6.0 mm |
+| Standstill: speed jitter, slider wander | 4.7 mm/s, 0.58 mm | 2.3 mm/s, 0.31 mm |
+| 50 mm setpoint step: rise, overshoot | 258 ms, 0.5 mm | 127 ms, 3.2 mm |
+
+The setpoint profile (400 mm/s, 3000 mm/s², fed forward) makes setpoint steps fast without a high Kp; with the lower
+Kp the feed-forward of the target's speed carries the following and P only corrects the rest.

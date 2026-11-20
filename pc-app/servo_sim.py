@@ -239,7 +239,10 @@ class SimServo:
         rr = float(self.setpoint)
         ff = 0.0
         if self.controller == 1:            # predictor: target estimate from the reading plus the own motion
+            first = self._pred is None
             ym, ff = self._predict(ym)
+            rr, ffr = self._profile(rr, ym, first)
+            ff += ffr
         else:
             self._pred = None
         if self._pid_state is None:
@@ -262,10 +265,26 @@ class SimServo:
         self.u = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ui + ud + ff))
         self._pid_state = [ui, ymf, e]
 
+    def _profile(self, r, m, init):
+        """pid_controller.c profile(): the setpoint moves to r along a trapezoid (400 mm/s, 3000 mm/s^2) from the
+        distance at the start; returns the profiled setpoint and its speed fed forward."""
+        rate, acc, ts, K = 400.0, 3000.0, SAMPLE_PERIOD_S, 1.02
+        if init or not hasattr(self, "_prof"):
+            self._prof = [m, 0.0]
+        pos, v = self._prof
+        dist = r - pos
+        want = math.copysign(min(rate, math.sqrt(2 * acc * abs(dist))), dist)
+        v += max(-acc * ts, min(acc * ts, want - v))
+        if abs(dist) < abs(v) * ts:
+            v = dist / ts
+        pos += v * ts
+        self._prof = [pos, v]
+        return pos, -v / K
+
     def _predict(self, y):
         """pid_controller.c predict(): own position history per frame, target estimate y + K p(t - tau) smoothed
         (60 ms), its speed smoothed (200 ms), extrapolated to now; feed-forward = target speed / K."""
-        K, tau, tf, tv, ts, n = 1.02, 0.048, 0.060, 0.200, SAMPLE_PERIOD_S, 8
+        K, tau, tf, tv, ts, n = 1.02, 0.048, 0.060, 0.300, SAMPLE_PERIOD_S, 8
         pos = self.position
         if self._pred is None:
             self._pred = {"hist": [pos] * n, "new": 0, "target": y + K * pos, "speed": 0.0}
@@ -280,7 +299,7 @@ class SimServo:
         P["target"] += (raw - P["target"]) * ts / (tf + ts)
         P["speed"] += ((P["target"] - old) / ts - P["speed"]) * ts / (tv + ts)
         v = P["speed"]
-        v = math.copysign(max(abs(v) - 15.0, 0.0), v)          # PRED_VDEAD
+        v = math.copysign(max(abs(v) - 8.0, 0.0), v)           # PRED_VDEAD
         return P["target"] + P["speed"] * (tau + tf) - K * pos, v / K
 
     def set_controller(self, n):

@@ -39,7 +39,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Controller 1 (REG_CONTROLLER = 1): the PID with the predictor of pid_controller.c, its constants and the delays its
 # loop still sees: the hold of the output (Ts/2) + the drive's lag (2.5 ms: 0.38 mm at 150 mm/s on the LinMot scope),
 # and that + 20 ms (the largest measured deviation of the dead time from its mean) as the largest.
-EST = dict(K=1.02, tau=0.048, Tf=0.06, Tv=0.2, ff=True, extrap=True, dead=3.0, vdead=15.0)   # = pid_controller.c
+EST = dict(K=1.02, tau=0.048, Tf=0.06, Tv=0.3, ff=True, extrap=True, dead=3.0, vdead=8.0,
+           r_rate=400.0, r_acc=3000.0)                     # = pid_controller.c
 TAU_RES_DESIGN = TS / 2 + 0.0025
 TAU_RES_WORST = TAU_RES_DESIGN + 0.020
 COLORS = dict(Fast="#17becf", Calm="#bcbd22", A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f", Pred="#000000")
@@ -169,7 +170,7 @@ def variants(K, tau_d):
         a, p = best
         v["P"] = dict(name=f"pole placement PID, triple Pade pole at -{a:.1f} 1/s", Kp=p["Kp"], Ti=p["Ti"],
                       Td=p["Td"], Tf=0.0)
-    v["Pred"] = dict(name="PID with predictor, P only (Kp 12)", Kp=12.0, Ti=0.0, Td=0.0, Tf=TF, controller=1)
+    v["Pred"] = dict(name="PID with predictor, P only (Kp 6)", Kp=6.0, Ti=0.0, Td=0.0, Tf=TF, controller=1)
     for x in v.values():
         x.setdefault("Tf", TF)
         x.setdefault("controller", 0)
@@ -206,6 +207,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
     yl = y0
     dh = None
     vd = 0.0
+    rf = None
+    rv = 0.0
     next_read, held = rng.uniform(0, SENSOR_PERIOD[1]), None
     held_log = np.zeros(n)
     drift = rng.normal(0.0, DRIFT_MM) if noise else 0.0
@@ -241,12 +244,34 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
             else:
                 ym_c = ym
             rr = r(t[i])
+            uff_r = 0.0
+            if est and est.get("r_rate"):                     # setpoint profile: moves at r_rate, its speed fed forward
+                if rf is None:
+                    rf, rv = ym_c, 0.0                         # the profile starts where the distance is
+                ar = est.get("r_acc", 1e9)                     # trapezoid: accelerate, cruise, brake in time
+                dist = rr - rf
+                vmax = min(est["r_rate"], np.sqrt(2 * ar * abs(dist)))
+                vwant = np.sign(dist) * vmax
+                rv += max(-ar * ts, min(ar * ts, vwant - rv))
+                if abs(dist) < abs(rv) * ts:
+                    rv = dist / ts
+                rf += rv * ts
+                uff_r = -rv / est["K"]                         # a smaller setpoint = move towards the target
+                rr = rf
             if reset:
                 ui1, ymf1, e1, reset = 0.0, ym_c, ym_c - rr, False
             e = ym_c - rr
-            if est and est.get("dead"):                        # study: no reaction to errors inside the noise
-                e = np.sign(e) * max(abs(e) - est["dead"], 0.0)
-            up = kp * e
+            sdb = 1.0                                          # deadband scale: 1 = target still, 0 = moving
+            if est and est.get("adapt"):
+                lo, hi = est["adapt"]
+                sdb = min(max((hi - abs(vd)) / (hi - lo), 0.0), 1.0)
+            if est and est.get("dead"):                        # no reaction to errors inside the noise
+                e = np.sign(e) * max(abs(e) - sdb * est["dead"], 0.0)
+            if est and est.get("kp_small"):                   # gentle gain for small errors, full gain beyond e_big
+                ks, eb = est["kp_small"], est["e_big"]
+                up = ks * e if abs(e) <= eb else np.sign(e) * (ks * eb + kp * (abs(e) - eb))
+            else:
+                up = kp * e
             a = tf / (tf + ts)
             ymf = a * ymf1 + (1 - a) * ym_c
             ud = kp * td / ts * (ymf - ymf1) if td > 0 else 0.0
@@ -259,8 +284,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 ui = max(-U_MAX, min(U_MAX, ui))
             uff = vd / est["K"] if est and est.get("ff") else 0.0     # follow the target's estimated speed
             if est and est.get("vdead"):                       # study: ignore target speeds inside the noise
-                uff = np.sign(uff) * max(abs(uff) - est["vdead"], 0.0)
-            u = max(-U_MAX, min(U_MAX, up + ui + ud + uff))
+                uff = np.sign(uff) * max(abs(uff) - sdb * est["vdead"] / est["K"], 0.0)
+            u = max(-U_MAX, min(U_MAX, up + ui + ud + uff + uff_r))
             ui1, e1, ymf1 = ui, e, ymf
         vel += max(-A_MAX * dt, min(A_MAX * dt, u - vel))
         p[i] = (p[i - 1] if i else 0.0) + vel * dt
