@@ -17,14 +17,17 @@ static float ui1, e1, yf1;                  // integral, error and filtered dist
 #define PRED_K        1.02f                 // plant gain from the step test
 #define PRED_TAU_S    0.048f                // dead time after the pulses, from the step test
 #define PRED_TF_S     0.060f                // smoothing of the target position
-#define PRED_TV_S     0.200f                // smoothing of the target speed
+#define PRED_TV_S     0.300f                // smoothing of the target speed
 #define PRED_DEAD_MM  3.0f                  // no reaction to errors within the sensor noise (P5: |e| <= 3 mm)
-#define PRED_VDEAD    15.0f                 // target speeds below this [mm/s] are noise at standstill: not followed
+#define PRED_VDEAD    8.0f                  // target speeds below this [mm/s] are noise at standstill: not followed
+#define PRED_R_RATE   400.0f                // setpoint profile: a new setpoint is approached at up to this speed [mm/s]
+#define PRED_R_ACC    3000.0f               // ... accelerating and braking at this rate [mm/s^2] (below the LinMot's)
 #define PRED_HISTORY  8u                    // own positions of the last frames (> PRED_TAU_S / PID_TS_S + 1)
 static float posHist[PRED_HISTORY];         // own position at each of the last frames [mm], newest at posNew
 static uint8_t posNew;
 static float targetMm, targetSpeed;         // estimated target position (sensor frame) and its speed
 static uint8_t lastChoice = 0xFFu;          // the predictor starts afresh when it is switched on
+static float profPos, profSpeed;            // setpoint profile: where the profiled setpoint is and how fast it moves
 
 static float nonnegative(float x)          { return (x > 0.0f) ? x : 0.0f; }   // NaN -> 0
 static float limit(float x, float m)       { return (x > m) ? m : (x < -m) ? -m : x; }
@@ -74,6 +77,23 @@ static float delayed_position(void)
     return a + frac * (b - a);
 }
 
+// Setpoint profile: a new setpoint is not jumped to; the profiled setpoint moves towards it along a trapezoid
+// (PRED_R_ACC, PRED_R_RATE) and its speed is fed forward, so a setpoint change is fast without a high Kp.
+static float profile(float r, float from, bool init, float *ff)
+{
+    const float ts = PID_TS_S;
+    if (init) { profPos = from; profSpeed = 0.0f; }
+    float dist = r - profPos;
+    float vmax = fminf(PRED_R_RATE, sqrtf(2.0f * PRED_R_ACC * fabsf(dist)));
+    float want = (dist >= 0.0f) ? vmax : -vmax;
+    float dv = want - profSpeed, step = PRED_R_ACC * ts;
+    profSpeed += (dv > step) ? step : (dv < -step) ? -step : dv;
+    if (fabsf(dist) < fabsf(profSpeed) * ts) profSpeed = dist / ts;   // arrive exactly
+    profPos += profSpeed * ts;
+    *ff = -profSpeed / PRED_K;                             // a smaller setpoint: move towards the target
+    return profPos;
+}
+
 // Returns the distance the controller uses and, through *ff, the speed that follows the target.
 static float predict(float y, float pos, bool init, float *ff)
 {
@@ -114,13 +134,15 @@ Result HandlePidController(void)
     Read_PidGains(&g);
     uint8_t choice;
     App_ControllerChoice(&choice);
-    float m = (float)y, ff = 0.0f, dead = 0.0f;
+    float m = (float)y, rp = (float)r, ff = 0.0f, ffr = 0.0f, dead = 0.0f;
     if (choice == 1u) {
         float pos;
+        bool init = reset || lastChoice != 1u;
         LinMot_PositionMm(&pos);
-        m = predict((float)y, pos, reset || lastChoice != 1u, &ff);   // before pid(), which clears `reset`
+        m = predict((float)y, pos, init, &ff);             // before pid(), which clears `reset`
+        rp = profile((float)r, m, init, &ffr);             // the profile starts where the distance is
         dead = PRED_DEAD_MM;
     }
     lastChoice = choice;
-    return App_SetSpeedCommand(pid(m, (float)r, &g, ff, dead));
+    return App_SetSpeedCommand(pid(m, rp, &g, ff + ffr, dead));
 }

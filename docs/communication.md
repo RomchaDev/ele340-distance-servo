@@ -96,7 +96,7 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 26, 27 | curve offset | read/write | float, high word first; x = (u - offset) / scale |
 | 28, 29 | curve scale | read/write | float |
 | 30-51 | curve coefficients c0-c10 | read/write | floats; distance [mm] = c0 + c1 x + c2 x² + ... |
-| 52, 53 | PID Kp [(mm/s)/mm] | read/write | float, high word first; used from the next sample; default 12 (docs/control-tuning-procedure.md) |
+| 52, 53 | PID Kp [(mm/s)/mm] | read/write | float, high word first; used from the next sample; default 6 (docs/control-tuning-procedure.md) |
 | 54, 55 | PID Ti [s] | read/write | float; 0 = no integral action; default 0 |
 | 56, 57 | PID Td [s] | read/write | float; 0 = no derivative action; default 0 |
 | 58, 59 | PID Tf [s] | read/write | float; time constant of the measurement filter for the D term; default 0.05 |
