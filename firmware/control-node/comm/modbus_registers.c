@@ -27,7 +27,7 @@ static uint8_t validate_test_speed(uint16_t value)
 
 static uint8_t validate_controller(uint16_t value)
 {
-    return (value <= 2) ? 0 : MODBUS_EX_ILLEGAL_VALUE;                      // 0 linear, 1 linearised, 2 Kalman
+    return (value <= 1) ? 0 : MODBUS_EX_ILLEGAL_VALUE;                      // 0 PID, 1 PID with the predictor
 }
 
 // Writing the stroke sets the LinMot's zero (HandleStroke): only while stopped.
@@ -64,16 +64,15 @@ static uint8_t validate_curve_input(uint16_t value)
 ModbusRegister registers[REG_COUNT] = {
     [REG_SETPOINT]     = { .writable = true, .validate = validate_setpoint, .value = 500 },
     [REG_COMMAND]      = { .writable = true, .validate = validate_command },
-    [REG_CONTROLLER]   = { .writable = true, .validate = validate_controller },
+    [REG_CONTROLLER]   = { .writable = true, .validate = validate_controller, .value = 1 },   // predictor
     [REG_TEST_COMMAND] = { .writable = true },                                            // every value accepted
     [REG_CAL_TARGET]   = { .writable = true, .validate = validate_cal_target },
     [REG_STROKE]       = { .writable = true, .validate = validate_stroke },
     [REG_CURVE_COUNT]  = { .writable = true, .validate = validate_curve_count },
     [REG_CURVE_INPUT]  = { .writable = true, .validate = validate_curve_input },
-    // PID defaults, IEEE 754 high word first: SIMC from the step test of 2026-11-19 (K 1.017, dead time
-    // 66.6 ms with margin), docs/control-tuning-procedure.md: Kp 7.38 1/s, Ti 0.533 s, Td 0, Tf 0.05 s
-    [REG_PID_KP]       = { .value = 0x40EC }, [REG_PID_KP + 1] = { .value = 0x28F6 },
-    [REG_PID_TI]       = { .value = 0x3F08 }, [REG_PID_TI + 1] = { .value = 0x72B0 },
+    // Controller defaults (docs/control-tuning-procedure.md): the predictor with P control, Kp 12 1/s,
+    // Ti = Td = 0, Tf 0.05 s; IEEE 754 floats, high word first
+    [REG_PID_KP]       = { .value = 0x4140 },
     [REG_PID_TF]       = { .value = 0x3D4C }, [REG_PID_TF + 1] = { .value = 0xCCCD },
     [REG_TEST_SPEED]   = { .writable = true, .validate = validate_test_speed },
     [REG_REC_CONTROL]  = { .writable = true, .validate = validate_rec_control },

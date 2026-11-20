@@ -11,6 +11,21 @@ static bool reset = true;                   // next computation starts without j
 static uint16_t lastCount;                  // distance counter at the last computation
 static float ui1, e1, yf1;                  // integral, error and filtered distance of the last sample
 
+// Predictor (controller choice 1): the control node knows its own motion exactly (pulse count), so it
+// takes it out of the sensor reading, smooths what is left (the target), and adds its own motion back
+// without delay. The controller then sees the dead time only in the target's motion, not in its own.
+#define PRED_K        1.02f                 // plant gain from the step test
+#define PRED_TAU_S    0.048f                // dead time after the pulses, from the step test
+#define PRED_TF_S     0.060f                // smoothing of the target position
+#define PRED_TV_S     0.200f                // smoothing of the target speed
+#define PRED_DEAD_MM  3.0f                  // no reaction to errors within the sensor noise (P5: |e| <= 3 mm)
+#define PRED_VDEAD    15.0f                 // target speeds below this [mm/s] are noise at standstill: not followed
+#define PRED_HISTORY  8u                    // own positions of the last frames (> PRED_TAU_S / PID_TS_S + 1)
+static float posHist[PRED_HISTORY];         // own position at each of the last frames [mm], newest at posNew
+static uint8_t posNew;
+static float targetMm, targetSpeed;         // estimated target position (sensor frame) and its speed
+static uint8_t lastChoice = 0xFFu;          // the predictor starts afresh when it is switched on
+
 static float nonnegative(float x)          { return (x > 0.0f) ? x : 0.0f; }   // NaN -> 0
 static float limit(float x, float m)       { return (x > m) ? m : (x < -m) ? -m : x; }
 
@@ -19,17 +34,20 @@ static float limit(float x, float m)       { return (x > m) ? m : (x < -m) ? -m 
 //   integral: trapezoid; not updated while the output is saturated and the error pushes further
 //     (conditional integration: a clamp alone winds up during large steps)
 //   derivative: on the distance through a first-order filter Tf, so a setpoint step gives no kick
-static float pid(float y, float r, const PidGains *g)
+static float deadband(float x, float d)    { return (x > d) ? x - d : (x < -d) ? x + d : 0.0f; }
+
+// dead: errors within +-dead give no reaction (continuous: outside, the error counts minus dead)
+static float pid(float y, float r, const PidGains *g, float ff, float dead)
 {
     float kp = nonnegative(g->kp), ti = nonnegative(g->ti), td = nonnegative(g->td);
     float tf = nonnegative(g->tf);
     const float ts = PID_TS_S;
 
     if (reset) {
-        ui1 = 0.0f; yf1 = y; e1 = y - r;
+        ui1 = 0.0f; yf1 = y; e1 = deadband(y - r, dead);
         reset = false;
     }
-    float e  = y - r;
+    float e  = deadband(y - r, dead);
     float up = kp * e;
     float a  = tf / (tf + ts);
     float yf = a * yf1 + (1.0f - a) * y;
@@ -37,12 +55,42 @@ static float pid(float y, float r, const PidGains *g)
     float ui = 0.0f;
     if (ti > 0.0f) {
         ui = ui1 + kp * ts / ti * (e + e1) / 2.0f;
-        float u = up + ui + ud;
+        float u = up + ui + ud + ff;
         if ((u > U_MAX && e > 0.0f) || (u < -U_MAX && e < 0.0f)) ui = ui1;
         ui = limit(ui, U_MAX);
     }
     ui1 = ui; e1 = e; yf1 = yf;
-    return limit(up + ui + ud, U_MAX);
+    return limit(up + ui + ud + ff, U_MAX);
+}
+
+// Own position PRED_TAU_S ago, interpolated between the stored frames (one per PID_TS_S).
+static float delayed_position(void)
+{
+    float back = PRED_TAU_S / PID_TS_S;
+    uint8_t k = (uint8_t)back;
+    float frac = back - (float)k;
+    float a = posHist[(posNew + PRED_HISTORY - k) % PRED_HISTORY];
+    float b = posHist[(posNew + PRED_HISTORY - k - 1u) % PRED_HISTORY];
+    return a + frac * (b - a);
+}
+
+// Returns the distance the controller uses and, through *ff, the speed that follows the target.
+static float predict(float y, float pos, bool init, float *ff)
+{
+    if (init) {
+        for (uint8_t i = 0; i < PRED_HISTORY; i++) posHist[i] = pos;
+        targetMm = y + PRED_K * pos;
+        targetSpeed = 0.0f;
+    }
+    posNew = (uint8_t)((posNew + 1u) % PRED_HISTORY);
+    posHist[posNew] = pos;
+    const float ts = PID_TS_S;
+    float raw = y + PRED_K * delayed_position();          // the target, as the sensor saw it PRED_TAU_S ago
+    float old = targetMm;
+    targetMm += (raw - targetMm) * ts / (PRED_TF_S + ts);
+    targetSpeed += ((targetMm - old) / ts - targetSpeed) * ts / (PRED_TV_S + ts);
+    *ff = deadband(targetSpeed, PRED_VDEAD) / PRED_K;      // positive: the target moves away, follow it
+    return targetMm + targetSpeed * (PRED_TAU_S + PRED_TF_S) - PRED_K * pos;   // extrapolated to now
 }
 
 Result HandlePidController(void)
@@ -64,5 +112,15 @@ Result HandlePidController(void)
     App_SetpointMm(&r);
     PidGains g;
     Read_PidGains(&g);
-    return App_SetSpeedCommand(pid((float)y, (float)r, &g));
+    uint8_t choice;
+    App_ControllerChoice(&choice);
+    float m = (float)y, ff = 0.0f, dead = 0.0f;
+    if (choice == 1u) {
+        float pos;
+        LinMot_PositionMm(&pos);
+        m = predict((float)y, pos, reset || lastChoice != 1u, &ff);   // before pid(), which clears `reset`
+        dead = PRED_DEAD_MM;
+    }
+    lastChoice = choice;
+    return App_SetSpeedCommand(pid(m, (float)r, &g, ff, dead));
 }

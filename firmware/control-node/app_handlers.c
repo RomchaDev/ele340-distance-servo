@@ -29,7 +29,7 @@ static bool isStatusStartup = true;         // no valid status frame yet
 static uint16_t distanceCount;              // valid distances so far, wraps; the PID runs once per new one
 static int16_t setpointMm = 500;            // same default as REG_SETPOINT
 static Mode mode;
-static uint8_t controllerChoice;
+static uint8_t controllerChoice = 1;        // = the default of REG_CONTROLLER: the predictor
 static uint16_t strokeMm;                   // 0 = not set by the PC yet
 static uint16_t calTarget;                  // calibration target position [0.1 mm]
 static int16_t testSpeed;                   // open-loop test speed [mm/s]
@@ -135,8 +135,7 @@ Result HandleCommand(uint16_t value)
 
 Result HandleController(uint16_t value)
 {
-    controllerChoice = (uint8_t)value;
-    // TODO: SetOperationEnabled() so that only the chosen controller variant runs
+    controllerChoice = (uint8_t)value;      // read by the PID operation on every computation
     return RESULT(RES_OK);
 }
 
@@ -199,6 +198,7 @@ Result HandleEstopState(bool pressed)
 
 Result App_DistanceMm(int16_t *out)        { *out = distanceMm;       return RESULT(RES_OK); }
 Result App_DistanceCount(uint16_t *out)    { *out = distanceCount;    return RESULT(RES_OK); }
+Result App_ControllerChoice(uint8_t *out)  { *out = controllerChoice; return RESULT(RES_OK); }
 Result App_Acceleration(Acceleration *out) { *out = acceleration;     return RESULT(RES_OK); }
 Result App_SensorStatus(SensorStatus *out) { *out = sensorStatus;     return RESULT(RES_OK); }
 Result App_IsOutOfRange(bool *out)         { *out = isOutOfRange;     return RESULT(RES_OK); }

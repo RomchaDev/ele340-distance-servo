@@ -69,7 +69,7 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 |---|---|---|---|
 | 0 | setpoint [mm] | read/write | 300–1000: the curve is valid 180–1150 mm, and a target closer than about 9 cm (sensor fold-back) reads as 180–280 mm, so the controller backs away from it |
 | 1 | command | read/write | 0 = stop, 1 = run (needs a stored curve), 3 = calibrate, 4 = open-loop test. Every mode except stop needs register 23 written since power-up; also changed by the USER button and the e-stop |
-| 2 | controller choice | read/write | 0 = linear, 1 = linearised, 2 = Kalman-filter based |
+| 2 | controller choice | read/write | 0 = PID, 1 = PID with the predictor (default; firmware README) |
 | 3 | distance [mm] | read | from the voltage and the stored curve; not updated outside 180–1150 mm or without a curve |
 | 4 | deviation [mm] | read | distance − setpoint, signed |
 | 5 | servo state | read | 0 = stopped, 1 = running, 2 = e-stop, 3 = calibrating, 4 = open loop |
@@ -96,12 +96,12 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 26, 27 | curve offset | read/write | float, high word first; x = (u - offset) / scale |
 | 28, 29 | curve scale | read/write | float |
 | 30-51 | curve coefficients c0-c10 | read/write | floats; distance [mm] = c0 + c1 x + c2 x² + ... |
-| 52, 53 | PID Kp [(mm/s)/mm] | read/write | float, high word first; used from the next sample; default 7.38 (docs/control-tuning-procedure.md) |
-| 54, 55 | PID Ti [s] | read/write | float; 0 = no integral action; default 0.533 |
+| 52, 53 | PID Kp [(mm/s)/mm] | read/write | float, high word first; used from the next sample; default 12 (docs/control-tuning-procedure.md) |
+| 54, 55 | PID Ti [s] | read/write | float; 0 = no integral action; default 0 |
 | 56, 57 | PID Td [s] | read/write | float; 0 = no derivative action; default 0 |
 | 58, 59 | PID Tf [s] | read/write | float; time constant of the measurement filter for the D term; default 0.05 |
 | 60, 61 | reserved | read | 0 |
-| 62 | open-loop test speed [mm/s] | read/write | signed, −200 to 200; the LinMot runs at it in open-loop mode (ramped at 2000 mm/s², braked before the limits); reset to 0 when a mode starts |
+| 62 | open-loop test speed [mm/s] | read/write | signed, −500 to 500; the LinMot runs at it in open-loop mode (ramped at 2000 mm/s², braked before the limits); reset to 0 when a mode starts |
 | 63 | speed command [mm/s] | read | signed; the speed the firmware commands to the LinMot (controller output or test speed); 0 when stopped |
 | 64 | recorder control | read/write | 1 = start (clears, time 0 = now), 0 = stop; reads 1 while recording. Records until stopped into a ring of the last 800 samples (8 s): the PC reads while it runs |
 | 65 | recorder count | read | samples since the start, wraps at 65536 |

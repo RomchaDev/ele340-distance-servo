@@ -31,7 +31,8 @@ Result HandleEstopState(bool pressed);
 
 // Application state used by the controller and the health check; values through *out
 Result App_DistanceMm(int16_t *out);
-Result App_DistanceCount(uint16_t *out);    // +1 per valid distance, wraps: the PID runs once per new one
+Result App_DistanceCount(uint16_t *out);
+Result App_ControllerChoice(uint8_t *out);  // 0 = PID, 1 = PID with the predictor (register 2)    // +1 per valid distance, wraps: the PID runs once per new one
 Result App_IsDistanceTimeout(bool *out);    // true before the first frame or after the timeout
 Result App_DistanceTimeouts(uint16_t *out); // times the distance became older than DISTANCE_TIMEOUT_MS
 Result App_Acceleration(Acceleration *out);

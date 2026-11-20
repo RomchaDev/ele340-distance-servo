@@ -8,9 +8,10 @@
 #include <stdbool.h>
 #include "result.h"
 
-#define LINMOT_UM_PER_PULSE   1.0f          // must match "Pos. Indexing Settings, Resolution" in LinMot Talk
-#define LINMOT_MAX_SPEED_MM_S 200.0f        // MAX3084 on the card: max 500 kbps = 250 kHz = 250 mm/s at 1 um
-#define LINMOT_MAX_ACCEL_MM_S2 2000.0f      // TODO: from the moving mass and the control design
+#define LINMOT_UM_PER_PULSE   5.0f          // must match "Pos. Indexing Settings, Resolution" in LinMot Talk
+#define LINMOT_MAX_SPEED_MM_S 500.0f        // 100 kHz; the MAX3084 on the card carries up to 250 kHz (1.25 m/s at 5 um);
+                                            // the drive's own VA limit (LinMot Talk) must be above this
+#define LINMOT_MAX_ACCEL_MM_S2 5000.0f      // below the drive's VA acceleration (10 m/s^2); braking from full speed: 25 mm
 
 Result LinMot_Init(void);                   // after MX_TIM3_Init: output off, pulse counter on, position 0
 Result LinMot_Start(void);                  // allow pulses again after LinMot_Stop
