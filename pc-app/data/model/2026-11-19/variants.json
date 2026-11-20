@@ -3,69 +3,89 @@
  "tau_mean": 0.048003027356409114,
  "tau_std": 0.01362157645019702,
  "tau_design": 0.06662460380660613,
+ "tau_worst": 0.10269489364909712,
+ "tau_res_design": 0.0075,
+ "tau_res_worst": 0.0275,
  "variants": {
   "A": {
    "name": "SIMC PI, Tc = tau, k1 = 4 (standard)",
    "Kp": 7.380996552834689,
    "Ti": 0.5329968304528491,
    "Td": 0.0,
-   "Tf": 0.05
+   "Tf": 0.05,
+   "controller": 0
   },
   "B": {
    "name": "SIMC PI, Tc = tau, k1 = 1.44",
    "Kp": 7.380996552834689,
    "Ti": 0.19187885896302564,
    "Td": 0.0,
-   "Tf": 0.05
+   "Tf": 0.05,
+   "controller": 0
   },
   "C": {
    "name": "SIMC PI, Tc = 2 tau (calm)",
    "Kp": 4.920664368556459,
    "Ti": 0.7994952456792737,
    "Td": 0.0,
-   "Tf": 0.05
+   "Tf": 0.05,
+   "controller": 0
   },
   "D": {
    "name": "SIMC PI, Tc = 0.8 tau (fastest)",
    "Kp": 8.201107280927431,
    "Ti": 0.4796971474075642,
    "Td": 0.0,
-   "Tf": 0.05
+   "Tf": 0.05,
+   "controller": 0
   },
   "E": {
    "name": "P only, Kp of A",
    "Kp": 7.380996552834689,
    "Ti": 0.0,
    "Td": 0.0,
-   "Tf": 0.05
+   "Tf": 0.05,
+   "controller": 0
   },
   "Fast": {
    "name": "SIMC PI, Tc = 0.6 tau: faster, small overshoot, more jitter",
    "Kp": 9.226245691043362,
    "Ti": 0.4263974643622792,
    "Td": 0.0,
-   "Tf": 0.05
+   "Tf": 0.05,
+   "controller": 0
   },
   "Calm": {
    "name": "P only, Tc = 3 tau: calm at standstill, no overshoot, lags a moving target",
    "Kp": 3.6904982764173444,
    "Ti": 0.0,
    "Td": 0.0,
-   "Tf": 0.05
+   "Tf": 0.05,
+   "controller": 0
   },
   "F": {
    "name": "PID: A + Td = tau/2 (series), parallel form",
    "Kp": 7.842308837386857,
    "Ti": 0.5663091323561521,
    "Td": 0.031352754732520534,
-   "Tf": 0.05
+   "Tf": 0.05,
+   "controller": 0
   },
   "P": {
    "name": "pole placement PID, triple Pade pole at -13.9 1/s",
    "Kp": 13.96500438878992,
    "Ti": 0.24959772045980633,
    "Td": 0.025358439935302637,
-   "Tf": 0.0
+   "Tf": 0.0,
+   "controller": 0
+  },
+  "Pred": {
+   "name": "PID with predictor, P only (Kp 12)",
+   "Kp": 12.0,
+   "Ti": 0.0,
+   "Td": 0.0,
+   "Tf": 0.05,
+   "controller": 1
   }
  }
 }
