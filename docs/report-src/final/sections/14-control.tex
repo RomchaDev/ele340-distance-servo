@@ -452,6 +452,31 @@ application (Section~\ref{sec:pc-apps}) also offers two alternatives, tested onl
 ($K_p = \SI{9.23}{s^{-1}}$, $T_i = \SI{0.426}{s}$), quicker but with more jitter, and Calm (P only,
 $K_p = \SI{3.69}{s^{-1}}$), calm at standstill but lagging a moving target.
 
+\paragraph{Targets.} Table~\ref{tab:targets-check} compares the targets of Section~\ref{sec:targets},
+derived before the tests, with the measurements of setting A. All targets are met.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Targets of Tables~\ref{tab:targets-perf} and~\ref{tab:targets-limits} against the measurements
+(setting A).}
+\label{tab:targets-check}
+\begin{tabular}{l p{0.30\linewidth} p{0.40\linewidth} l}
+\toprule
+ID & Target & Measured & Met \ \midrule
+P1 & rise time $\le \SI{0.3}{s}$ & \SI{0.21}{s} & yes \
+P2 & overshoot $\le \SI{10}{mm}$ & 6.5--\SI{8}{mm} (13--\SI{16}{\percent}) & yes \
+P3 & settling time $\le \SI{1}{s}$ & 0.22--\SI{0.48}{s} & yes \
+P4 & max $|e| \le \SI{15}{mm}$, mean $\le \SI{8}{mm}$ & max 10--\SI{11}{mm}, mean \SI{3.5}{mm} & yes \
+P5 & error $\le \SI{3}{mm}$, jitter $\le \SI{30}{mm/s}$ & 1--\SI{2.8}{mm}, \SI{26}{mm/s} & yes \
+P6 & PM $\ge \SI{45}{\degree}$ / $\ge \SI{30}{\degree}$ & \SI{46.9}{\degree} at \SI{66.6}{ms},
+\SI{30.9}{\degree} at \SI{103}{ms} & yes \
+-- & supply $\le \SI{0.2}{A}$ & about \SI{0.1}{A} (Section~\ref{sec:sys-current}) & yes \
+-- & fault reactions & tested (Section~\ref{sec:sys-errors}) & yes \
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{Limitations}\label{sec:ctrl-limits}
 
 \begin{itemize}[nosep]

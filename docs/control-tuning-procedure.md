@@ -128,3 +128,27 @@ nothing against the noise and was removed.
 
 **Choice: A (Kp 7.38 s⁻¹, Ti 0.533 s, Td 0)**, the firmware default: it follows a moving target with half the
 error of C or E (the integral removes the lag), at the cost of ~26 mm/s speed jitter from the sensor noise.
+
+## 5. Changes 2026-11-20: faster drive, predictor, deadbands
+
+- **Speed:** 5 µm per pulse (firmware and LinMot Talk), limits 500 mm/s and 5000 mm/s² (were 200 mm/s, 2000 mm/s²).
+  Checked with a ruler (100.0 mm commanded = about 100 mm moved) and the LinMot Talk oscilloscope: the drive lags its
+  demand by 0.38 mm at 150 mm/s (2.5 ms), so the coarser pulses add no delay. A new step test (target at 530-573 mm)
+  gave larger and inconsistent delays (63-100 ms): the calibration slope at 450-570 mm is 4-8 % off (K 1.04-1.08) and
+  the sensor is noisier there, which biases the line fit; the plant's dead time is taken as unchanged (48 ms).
+- **Effect on A:** without the 200 mm/s saturation, a 50 mm step overshoots 20 mm (P2 fails).
+- **Predictor** (controller 1, see firmware README): the target estimate takes the own motion out of the reading, so
+  the controller sees the dead time only in the target's motion. Simulated with the rig's plant: step overshoot 15 → 3 mm.
+- **Deadbands:** with the predictor, errors within ±3 mm and target speeds below 15 mm/s are ignored. A softer
+  controller or more filtering only trades jitter for slowness; the deadband removes the motion at a still target.
+- **Rig, 2026-11-20** (target at about 570 mm; `pc-app/data/pid/2026-11-20/`):
+
+| | A (PID) | Predictor, P Kp 12, deadbands (default) |
+|---|---|---|
+| Step 500 → 450 mm: rise / overshoot / settling | 0.14 s / 20.2 mm / 0.49 s | 0.16 s / 0.8 mm / 0.21 s |
+| Standstill: slider std / range, speed std, time still | 2.43 / 11.6 mm, 26 mm/s, 4 % | 0.86 / 3.5 mm, 5.5 mm/s, 68 % |
+
+- **P4 (moving target) and the predictor:** the moving-setpoint test is equivalent to a moving target only when the
+  controller sees nothing but e = y − r; the predictor also follows the estimated target speed, which a fixed target
+  does not have. So the ramp test (13 mm mean) does not measure it; the simulation with a moving target gives a mean
+  of about 8.5 mm (5.1 mm without the deadbands). Hand tests in Operate show the qualitative behaviour.

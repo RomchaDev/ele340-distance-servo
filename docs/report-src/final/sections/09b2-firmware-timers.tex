@@ -54,14 +54,14 @@ smallest PSC that keeps ARR within 16 bits and sets CCR1 to half of $\text{ARR}+
 \begin{lstlisting}[caption={Setting the frequency (\texttt{pwm\_out.c}).},label={lst:fw-pwm-freq},firstnumber=28]
 Result PwmOut_SetFrequency(PwmOut *p, float hz)
 {
-TIM_TypeDef *t = p->htim->Instance;
-uint32_t ticks = (uint32_t)(timer_clock() / hz + 0.5f); // + 0.5 rounds the result
-uint32_t psc = (ticks - 1u) / 65536u; // smallest PSC that keeps ARR in 16 bits
-uint32_t arr = ticks / (psc + 1u) - 1u; // counter runs 0..ARR, so ARR = counts - 1
-t->PSC = psc;
-t->ARR = arr;
-t->CCR1 = (arr + 1u) / 2u; // 50 %
-return RESULT(RES_OK);
+    TIM_TypeDef *t = p->htim->Instance;
+    uint32_t ticks = (uint32_t)(timer_clock() / hz + 0.5f); // + 0.5 rounds the result
+    uint32_t psc = (ticks - 1u) / 65536u;  // smallest PSC that keeps ARR in 16 bits
+    uint32_t arr = ticks / (psc + 1u) - 1u; // counter runs 0..ARR, so ARR = counts - 1
+    t->PSC = psc;
+    t->ARR = arr;
+    t->CCR1 = (arr + 1u) / 2u;              // 50 %
+    return RESULT(RES_OK);
 }
 \end{lstlisting}
 \end{minipage}
@@ -82,44 +82,4 @@ one. \texttt{PwmOut\_Stop} stops the counter and forces the pin low at once. Sin
 calls it too (Section~\ref{sec:fw-estop}), it does nothing if the output was never initialised, as in
 the test builds.
 
-\subsection{Test}\label{sec:fw-timer-test}
-
-The test firmware TestTimers starts the output at \SI{2.5}{kHz} and doubles the frequency at each press of
-the USER button, back to \SI{2.5}{kHz} after \SI{10}{kHz} (Table~\ref{tab:fw-timer-test}). A marker pin,
-PE9, is high while the new values are written. Channel 1 of the oscilloscope was on the timer output,
-channel 2 on the marker; the LinMot was disconnected.
-
-\begin{table}[H]
-\centering
-\caption{Expected output of the timer test. PSC is 0, and $\text{ARR}+1$ divides \SI{72}{MHz} exactly,
-so there is no rounding error.}
-\label{tab:fw-timer-test}
-\begin{tabular}{l r r r}
-\toprule
-USER button & $f_\text{pin}$ & Period & ARR \\ \midrule
-after reset & \SI{2.5}{kHz} & \SI{400}{\micro\second} & \num{28799} \\
-1st press & \SI{5}{kHz} & \SI{200}{\micro\second} & \num{14399} \\
-2nd press & \SI{10}{kHz} & \SI{100}{\micro\second} & \num{7199} \\
-3rd press & \SI{2.5}{kHz} & \SI{400}{\micro\second} & \num{28799} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The measured periods on the control node were \SI{400.02}{\micro\second}, \SI{200.01}{\micro\second} and
-\SI{100.01}{\micro\second}, within \SI{0.01}{\percent} of the table, with a duty cycle of
-\SI{50.00}{\percent}; the sensor node gave the same. For Figure~\ref{fig:fw-timer-test-change}, the
-oscilloscope triggered on the marker at the change from \SI{2.5}{kHz} to \SI{5}{kHz}. The new values were
-written in the low half of a \SI{400}{\micro\second} period, but that period still lasted its full
-\SI{400}{\micro\second}, and the first \SI{200}{\micro\second} period started only when the counter
-restarted. The new values therefore waited in the preload registers as intended; without the preload,
-the period would have stretched to $65536/\SI{72}{MHz} = \SI{910}{\micro\second}$.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\linewidth]{figures/fw-timer-test-change.png}
-\caption{Change from \SI{2.5}{kHz} to \SI{5}{kHz} on the control node, \SI{1}{V} and
-\SI{200}{\micro\second} per division, triggered on the rising edge of the marker (T). Yellow: output
-PB4. Green: marker PE9, high for \SI{4.1}{\micro\second} while the new values are written. Orange:
-annotations.}
-\label{fig:fw-timer-test-change}
-\end{figure}
+The output is tested in Section~\ref{sec:fw-timer-test}.

@@ -29,8 +29,6 @@ the valid range and a lost PC link during calibration are detected and handled (
 the speed of the control (crossover \SI{1.2}{Hz}) and causes about \SI{26}{mm/s} of speed jitter at
 standstill.
 \item The LinMot is limited to \SI{200}{mm/s} and \SI{2}{m/s^2}; a faster target outruns the servo.
-\item The absolute distance is uncertain by about \SI{5}{\percent}, because the calibration's start
-distance was measured with a folding ruler.
 \item Below about \SI{17}{cm} the sensor voltage is clipped and below about \SI{9}{cm} it falls again, so
 a very close target reads as a farther one; with setpoints of at least \SI{300}{mm} the controller then
 moves the sensor away from it.

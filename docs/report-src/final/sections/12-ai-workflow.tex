@@ -2,11 +2,7 @@
 
 AI tools were part of the development of the distance servo from the system design to this report.
 This chapter describes how we used them, what worked, what did not, and what we would do the same way
-again. The main tool was Claude Code (Anthropic), an AI coding agent that runs on the developer's PC,
-reads and edits the files of the project repository, runs programs and scripts, and can operate a web
-browser. \todo{Which other AI tools team members used, if any (e.g.\ ChatGPT for explanations), and
-for what.}
-
+again. The main tool was Claude Code (Opus 5.5) from Anthropic.
 \subsection{How We Worked}\label{sec:ai-workflow}
 
 One rule applied to everything: a person decided what to build and how, the AI did the work in small,
@@ -17,22 +13,15 @@ session, such as the project's deadlines, our writing style for the report, the 
 figures and the rules for citing datasheets, are kept in instruction files that it reads at the start
 of a session, so they do not have to be repeated and are applied the same way each time.
 
-\paragraph{Firmware.} We designed the firmware architecture ourselves (Section~\ref{sec:fw-arch}): the
+\paragraph{Firmware and software.} We designed the firmware architecture ourselves (Section~\ref{sec:fw-arch}): the
 layers, the periodic operations and their types, the interfaces between the common code and the
 nodes, and the error handling. The AI wrote most of the code from these designs, one module at a time,
 and we reviewed it, corrected details and, where a design did not work out, changed the architecture
 and had the code updated. Test builds such as the communication test and the timer test
 (Sections~\ref{sec:fw-commtest} and~\ref{sec:fw-timer-test}) were written the same way. Without the
 AI, the structured architecture would have cost much more time than a simple main loop; with it, the
-coding time grew only a little (Section~\ref{sec:fw-eval}).
-
-\paragraph{PC application, simulator and tests.} The Python programs on the PC were written the same
-way: the Modbus link to the control node, the calibration application, the step-response and controller test applications
-(Section~\ref{sec:pc-apps}), and a test tool for the first moves of the LinMot. Together with the calibration application, the AI wrote a simulator of the
-control node, the LinMot and the Sharp sensor, which models the sensor curve and noise, the clipping
-of the amplifier, the \SI{10}{ms} voltage frames and the PC timeout, and an automatic test that runs a
-whole calibration against the simulator. This let us test the calibration before the system was
-assembled.
+coding time grew only a little (Section~\ref{sec:fw-eval}). The PC applications for tuning,
+calibration and the final product were written in the same way.
 
 \paragraph{Datasheet analysis.} The AI read datasheets and answered questions about them, always with
 the table or figure and page of each value, so that we could check every value at its source. For the
@@ -48,22 +37,23 @@ Section~\ref{sec:sys-ripple}: five acquisitions per rail, evaluated in the same 
 both boards. We connected the probes, decided what to measure and checked every capture. The LinMot
 drive was configured for step and direction input with the AI's help from the LinMot documentation,
 and scripts drove the LinMot through the control node during the error-path tests
-(Section~\ref{sec:sys-errors}). \todo{Confirm how the LinMot setup was done and who did it.}
+(Section~\ref{sec:sys-errors}).
 
 \paragraph{Assembly.} From our rules for the soldering order, the AI generated a plan from the KiCad
 board file: for each stage, the parts to fit and the readings to take (Section~\ref{sec:task66}).
 
 \paragraph{Report.} The AI drafted sections of this report from our notes, results and the code, and
 drew most diagrams with drawing scripts that keep one style and one colour code across the report. We
-reviewed every section, rewrote what was unclear, and checked every number against its source.
-\todo{State which chapters were drafted with AI and which were written by hand, if the course
-requires it.}
+reviewed every section, rewrote what was unclear, and checked every number against its source. In most
+cases the AI could not provide wording that was clear enough and suited the nature of the project, so
+many manual adjustments were made, and the sections drafted by the AI usually went through at least three
+rounds of human feedback.
 
 \subsection{Advantages}\label{sec:ai-pros}
 
 \begin{itemize}
-\item \textbf{Speed.} Work that would have taken days, such as a module with its test build, a
-simulator or a series of oscilloscope measurements, took hours. This left time for a cleaner
+\item \textbf{Speed.} Work that would have taken days, such as a module with its test build or a
+series of oscilloscope measurements, took hours. This left time for a cleaner
 architecture, more tests and more measurements than we could otherwise have done.
 \item \textbf{Consistency.} Code, figures and report text follow the same conventions throughout,
 because the agent applies the instruction files every time.
@@ -75,7 +65,7 @@ evaluation for every rail and board, so results can be compared directly and rep
 while the work was done, not reconstructed afterwards.
 \end{itemize}
 
-\subsection{Disadvantages and Risks}\label{sec:ai-cons}
+\subsection{Disadvantages and Limitations}\label{sec:ai-cons}
 
 \begin{itemize}
 \item \textbf{Confident mistakes.} The AI states wrong facts in the same tone as correct ones. Examples
@@ -86,7 +76,7 @@ Section~\ref{sec:fw-cubemx-timers} called 181.5 cycles the longest ADC sampling 
 schematic, the datasheet or a recalculation. Every result has to be verified, and this takes time.
 \item \textbf{Text for the wrong reader.} Drafts sometimes explained things with terms the reader of
 this report cannot be expected to know, such as a comparison with virtual methods in C++, or used
-labels that are ambiguous on their own, such as ``status check'' in a figure. Such text has to be
+labels that are ambiguous on their own. Such text has to be
 rewritten for the actual reader.
 \item \textbf{Understanding.} Code that one did not write oneself is easy to accept without fully
 understanding it. Designing the architecture ourselves and reviewing every change kept us in control

@@ -111,77 +111,7 @@ load U1 needs about \SI{0.4}{V} above its output, although its specified input r
 \SI{8}{V}.
 The first REF2033 failed during the tests and was replaced (Appendix~\ref{app:asm-faults}).
 
-\subsection{Supply Ripple}\label{sec:asm-ripple}
-
-The ripple was measured on every rail with the board alone and \SI{24}{V} into J1: one $\times$10 probe,
-\SI{10}{mV/div}, full bandwidth, reading the band that repeats every period and ignoring the narrow
-spikes at the switching edges. The probe picks up some voltage from the buck's fast edges by itself, so
-each rail is compared with the \emph{floor}: the same measurement with probe tip and ground clip on the
-same ground pin. Ripple at or below the floor cannot be told apart from the measurement. The floor can
-differ between ground pins, for example next to the buck (TG1) and near the loads (TG2), so it was
-measured at every ground pin used, and each rail is compared with the floor at its own pin; in the
-final series all floors were equal (Table~\ref{tab:asm-ripple}).
-
-\paragraph{C8 fitted with the wrong value.}\label{sec:asm-c8} The first check showed a smooth
-\SI{35}{mV} wave on V3.3\_D (Figure~\ref{fig:asm-c8}a). Its period of 2.3--\SI{2.7}{\micro s} did not
-match the buck's \SI{1.9}{\micro s}, and V3.3\_A, fed from the same V5, was flat, so U2 oscillated by
-itself. A \SI{50}{nF} capacitor added to V3.3\_D removed the wave, which it could not do on a rail with
-the designed \SI{10.2}{\micro F}; the rail measured only \SI{0.9}{\micro F}. C8 turned out to be
-\SI{10}{nF} instead of \SI{10}{\micro F}, which left U2 near the \SI{0.33}{\micro F} it needs to be
-stable (MC33275 datasheet, External Capacitors, p.~8). With a correct C8 the oscillation was gone
-(Figure~\ref{fig:asm-c8}d).
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/asm-c8-fault.png}
-\caption{The C8 fault. Yellow: rail under test, green: V5 as timing reference. (a) V3.3\_D with
-C8 = \SI{10}{nF}: a \SI{35}{mV} wave not locked to the buck. (b) V3.3\_A at the same time: flat.
-(c) V3.3\_D with \SI{9}{nF} added: smaller. (d) V3.3\_D with C8 = \SI{10}{\micro F}: no oscillation, band
-\SI{5.25}{mV}, equal to the floor. The V5 traces in (b) and (c) carry a ground-loop error of an early
-probe setup.}
-\label{fig:asm-c8}
-\end{figure}
-
-\paragraph{Results.}\label{sec:asm-ripple-results} After the fix, V3.3\_D, V3.3\_A and VBIAS were at the
-floor (Table~\ref{tab:asm-ripple}). For V3.3\_A this is expected: U4 suppresses supply ripple by about
-\SI{45}{dB} at \SI{100}{kHz} with a \SI{10}{\micro F} output capacitor (REF20xx datasheet, Figure 6-21,
-p.~10), and more at the switching frequency, so less than \SI{1}{mV} of V5's ripple reaches it. Only V5
-showed ripple, \SI{10.5}{mV}, about \SI{4}{mV} above the floor. The output capacitor C4 alone gives
-$\Delta I_L/(8 f C) = \SI{75}{mA}/(8 \cdot \SI{532}{kHz} \cdot \SI{10}{\micro F}) \approx \SI{2}{mV}$ at
-\SI{24}{V} input, with the inductor ripple current $\Delta I_L \approx \SI{75}{mA}$. The measured
-\SI{0.2}{\percent} of \SI{5}{V} is well within the \SIrange{4.5}{5.5}{V} the sensor accepts. Two measurement errors were found on the way: a
-broken probe ground lead, and a ground loop through two probes clipped to different ground pins; the
-final series used one probe. The screenshots are in Appendix~\ref{app:asm-records}, and
-Section~\ref{sec:sys-ripple} repeats the measurement at full load.
-
-\begin{table}[H]
-\centering
-\small
-\begin{tabular}{@{}lllrr@{}}
-\toprule
-Rail & Probe tip & Ground clip & Band [mV] & Floor [mV] \\
-\midrule
-V5 & TP1 & TG1 & 10.5 & 6.75 \\
-V3.3\_D & TP2 & TG2 & 5.25 & 6.75 \\
-V3.3\_A & TP10 & TP16 & 6.50 & 6.75 \\
-VBIAS & TP11 & TP16 & 5.25 & 6.75 \\
-\bottomrule
-\end{tabular}
-\caption{Ripple on the supply rails, board alone, \SI{24}{V} into J1. Band: the repeating band, spikes
-excluded. Floor: tip and clip both on the ground pin used for that rail.}
-\label{tab:asm-ripple}
-\end{table}
-
-\subsection{RS-422 Loopback Test}\label{sec:asm-rs422}
-
-Wires on J2 connected each board's transmit pair to its own receive pair, so the driver saw both
-terminations, \SI{60}{\ohm}, as in the link between the boards. With the communication test firmware
-(Section~\ref{sec:fw-commtest}), each press of the USER button sends a test frame, and the red LED LD3
-toggles when a frame arrives with a valid checksum. LD3 toggled on every press. With the pairs swapped,
-the receiver gets the inverted signal and LD3 stayed off, which shows that the frames took the path
-through J2 and not an internal short such as a solder bridge. The test passed on the control node's board; on
-the sensor node's board an open solder joint in the receive path was found later in the system test
-(Section~\ref{sec:sys-comm}). Details are in Appendix~\ref{app:asm-rs422}.
+The supply ripple and the RS-422 interface of the assembled boards are tested in Section~\ref{sec:hw-tests}.
 
 \subsection{The Assembled Boards}\label{sec:asm-photos}
 

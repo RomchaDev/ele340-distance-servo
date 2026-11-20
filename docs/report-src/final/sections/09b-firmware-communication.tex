@@ -34,7 +34,8 @@ USART interrupt itself (\texttt{UART\_IrqIdle}), because the HAL reports no idle
 ends exactly at the end of the circular buffer, which with the PC's 8-byte requests happens once every
 32 requests.
 \end{itemize}
-The interrupts only set flags; the protocols take them in the main loop.
+The interrupts only set flags; the protocols take them in the main loop. The code is explained in
+Appendix~\ref{app:fw-uart}.
 
 \begin{figure}[H]
 \centering
@@ -95,7 +96,7 @@ START was a data byte \texttt{0xAA}, so the frame is dropped and the search star
 frame with a correct CRC goes into the slot of its TYPE, where it replaces any older frame, so the
 control node always works with the newest value. A wrong CRC, a receive error or an impossible LEN is
 counted as a link error, and the SEQ gap as lost frames (Section~\ref{sec:fw-errors}). The operation of
-each message type then takes the newest frame from its slot once.
+each message type then takes the newest frame from its slot once (code in Appendix~\ref{app:fw-stream}).
 
 \subsection{PC Link (Modbus RTU)}\label{sec:fw-modbus}
 
@@ -134,7 +135,7 @@ node treats the PC as disconnected (Section~\ref{sec:fw-errors}).
 \paragraph{Registers.} Each register has an address, a flag
 whether the PC may write it, an optional validator that checks written values and returns the exception
 code for a rejected one, and a write counter. A register operation watches the counter and passes each
-new value to its handler. The addresses are consecutive, so the PC reads a block of registers with one request
+new value to its handler. The addresses are consecutive, so the PC reads a block of registers with one request (code in Appendix~\ref{app:fw-modbus})
 (Table~\ref{tab:fw-regs}).
 
 \begin{table}[H]
@@ -196,23 +197,4 @@ Reading 30 registers & \SI{6.3}{ms} & request and reply; once per second uses \S
 On the PC link no bytes can be lost: the PC sends one request at a time and waits for the reply, so a
 late reply only makes the PC report a timeout.
 
-\subsection{Communication Test}\label{sec:fw-commtest}
-
-Before the boards were assembled, both links were tested with the test firmware TestComm, in which each
-node runs a few test operations instead of its normal ones (Figure~\ref{fig:fw-commtest}). Three jumper
-wires connected the two USART3s directly, bypassing the RS-422 transceivers, and the PC was connected
-through the FT232R as in normal use. Each direction of both links was tested once: the USER button of
-one node sends a test message that toggles LD3 on the other node (tests 1 and 2), the PC writes a letter
-to the test command register that toggles LD5 on the control node (test 3, function 06), and the PC
-reads how long the control node's USER button was pressed from the test value register (test 4,
-function 03). All four tests passed. The same firmware is used for the RS-422 tests of the boards
-(Sections~\ref{sec:asm-rs422} and~\ref{sec:sys-comm}). The test code is in \texttt{pc-app/comm\_test.py}
-and in \texttt{operations\_config\_comm\_test.c} of each node.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/fw-commtest.png}
-\caption{Setup of the communication test. Dashed arrows show what each test triggers; the numbers are
-the test numbers in the text.}
-\label{fig:fw-commtest}
-\end{figure}
+Both links are tested in Section~\ref{sec:hw-comm}.

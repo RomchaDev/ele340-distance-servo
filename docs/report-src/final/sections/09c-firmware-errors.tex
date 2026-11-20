@@ -71,7 +71,8 @@ the millisecond tick, which stays correct when the tick wraps after 49.7 days.
 
 \subsection{Sensor Node Status}\label{sec:fw-err-sensor}
 
-The control node copies the state byte of the sensor status message into register~9
+Every \SI{50}{ms} the sensor node sends a status message with its error flags and counters. The control
+node copies its state byte into register~9
 (Table~\ref{tab:fw-sensor-bits}). It converts every voltage frame with the calibration curve
 (Section~\ref{sec:fw-sensor}) and does not use a distance outside the valid range of the curve, 180--\SI{1150}{mm}, because a clamped
 value would drive the controller to a wrong position; the distance then ages, and the controller stops
@@ -130,12 +131,12 @@ the LinMot pulses at once, not after up to one operation period, and sets the fl
 restart by itself, and clears the flag once SW1 is released; until then the servo cannot be started.
 
 \begin{lstlisting}[caption={E-stop interrupt (\texttt{estop.c}).},label={lst:fw-estop},firstnumber=12]
-// Called by the HAL for every EXTI line; signature fixed by the HAL.
+// Called by the HAL for every EXTI line; signature fixed by the HAL, nobody to return to.
 void HAL_GPIO_EXTI_Callback(uint16_t pin)
 {
-if (pin != ESTOP_PIN) return;
-LinMot_Stop();
-estopActive = true;
+    if (pin != ESTOP_PIN) return;
+    LinMot_Stop();
+    estopActive = true;
 }
 \end{lstlisting}
 \end{minipage}

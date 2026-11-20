@@ -33,9 +33,7 @@ Each layer uses only the layers below it. Where a lower layer has to reach the a
 function that the application handed over as a pointer (dashed arrows), for example the handler stored
 in an operation. The common code therefore never names anything node-specific, so \texttt{periodic},
 \texttt{comm}, \texttt{timer} and \texttt{core} are the same files on both nodes, and a change in one
-node cannot break the other. Every public function returns a \texttt{Result} that tells how the call
-went (Section~\ref{sec:fw-err-kinds}), so a function that cannot fail yet can report a failure later
-without changing its callers.
+node cannot break the other.
 
 The structure follows four of the SOLID design principles:
 \begin{itemize}[nosep]
@@ -72,15 +70,15 @@ runs them one after another, and the processor passes its result to the applicat
 \noindent\begin{minipage}{\linewidth}
 \begin{lstlisting}[caption={Periodic operation record (\texttt{periodic\_operation.h}, lines 93--103).},label={lst:fw-op},firstnumber=93]
 struct PeriodicOperation {
-int id;
-volatile bool enabled; // false: SysTick and the scheduler skip it
-uint32_t period; // in SysTick ticks (ms)
-volatile uint32_t ticks; // shared with SysTick ISR
-volatile bool due; // set by SysTick, cleared when the processor runs
-volatile uint32_t missedCount; // SysTick found `due` still set: deadline missed
-uint32_t errorCount; // failed runs (error results)
-Processor processor; // does the operation's work; one function per operation type
-PeriodicOperationData data; // type-specific data: one union member per operation type
+    int id;
+    volatile bool enabled;          // false: SysTick and the scheduler skip it
+    uint32_t period;                // in SysTick ticks (ms)
+    volatile uint32_t ticks;        // shared with SysTick ISR
+    volatile bool due;              // set by SysTick, cleared when the processor runs
+    volatile uint32_t missedCount;  // SysTick found `due` still set: deadline missed
+    uint32_t errorCount;            // failed runs (error results)
+    Processor processor;            // does the operation's work; one function per operation type
+    PeriodicOperationData data;     // type-specific data: one union member per operation type
 };
 \end{lstlisting}
 \end{minipage}
@@ -91,18 +89,18 @@ period has passed (Listing~\ref{lst:fw-sched}). If the operation is still due fr
 missed its deadline, which is counted.
 
 \begin{lstlisting}[caption={Marking operations as due (\texttt{scheduler.c}, lines 7--19).},label={lst:fw-sched},firstnumber=7]
-Result Scheduler_Tick(void) // every 1 ms, from Core_Tick in the SysTick interrupt
+Result Scheduler_Tick(void)                // every 1 ms, from Core_Tick in the SysTick interrupt
 {
-for (int i = 0; i < operationCount; i++) {
-PeriodicOperation *op = &operations[i];
-if (!op->enabled) continue;
-if (++op->ticks >= op->period) {
-op->ticks = 0; // also after a processor error
-if (op->due) op->missedCount++; // last run still pending: deadline missed
-op->due = true;
-}
-}
-return RESULT(RES_OK);
+    for (int i = 0; i < operationCount; i++) {
+        PeriodicOperation *op = &operations[i];
+        if (!op->enabled) continue;
+        if (++op->ticks >= op->period) {
+            op->ticks = 0;                  // also after a processor error
+            if (op->due) op->missedCount++; // last run still pending: deadline missed
+            op->due = true;
+        }
+    }
+    return RESULT(RES_OK);
 }
 \end{lstlisting}
 \end{minipage}
@@ -114,22 +112,22 @@ operation's processor in list order and counts every error result.
 \begin{lstlisting}[caption={Running the due operations (\texttt{scheduler.c}, lines 21--39).},label={lst:fw-run},firstnumber=21]
 static Result run(PeriodicOperation *op)
 {
-Result r = op->processor(op);
-if (r.code != RES_OK && r.code != RES_NO_DATA)
-HandleErr(op, r);
-return r;
+    Result r = op->processor(op);
+    if (r.code != RES_OK && r.code != RES_NO_DATA)
+        HandleErr(op, r);
+    return r;
 }
 
 // The results are consumed by HandleErr; the loop itself cannot fail.
-Result RunDueOperations(void) // from Core_Run, in the main loop
+Result RunDueOperations(void)              // from Core_Run, in the main loop
 {
-for (int i = 0; i < operationCount; i++) {
-PeriodicOperation *op = &operations[i];
-if (!op->enabled || !op->due) continue;
-op->due = false;
-run(op);
-}
-return RESULT(RES_OK);
+    for (int i = 0; i < operationCount; i++) {
+        PeriodicOperation *op = &operations[i];
+        if (!op->enabled || !op->due) continue;
+        op->due = false;
+        run(op);
+    }
+    return RESULT(RES_OK);
 }
 \end{lstlisting}
 \end{minipage}
@@ -157,21 +155,10 @@ Task & -- & is called every period (e.g.\ a controller) \\
 \end{table}
 
 \noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[caption={A GPIO operation in the control node's list (\texttt{operations\_config.c}; \texttt{OP(id)} stands for \texttt{\&operations[id], id}).},label={lst:fw-gpio-use},numbers=none]
-MakeGpioOperation(OP(OP_ID_START_STOP_BUTTON), 10,
-GPIOA, GPIO_PIN_0, true, false, HandleStartStopButton); // USER button, pressed = HIGH
+\begin{lstlisting}[caption={A GPIO operation in the control node's list (\texttt{operations\_config.c}, line 59; \texttt{OP(id)} stands for \texttt{\&operations[id], id}).},label={lst:fw-gpio-use},numbers=none]
+    r = Result_First(r, MakeGpioOperation(OP(OP_ID_START_STOP_BUTTON), 10, GPIOA, GPIO_PIN_0, true,  false, HandleStartStopButton));  // Discovery USER button, pressed = HIGH
 \end{lstlisting}
 \end{minipage}
-
-Three rules keep the operations independent of each other:
-\begin{itemize}[nosep]
-\item \textbf{Work runs only in the main loop.} An interrupt only marks operations as due, so one
-operation never interrupts another, and their data need no protection.
-\item \textbf{List order is run order.} An operation that produces data comes before the one that uses
-it, so both run in the same pass (e.g.\ RS-422 frames before the controllers).
-\item \textbf{Problems are counted.} Missed deadlines and error results are counted per operation and
-reported to the PC (Section~\ref{sec:fw-errors}).
-\end{itemize}
 
 Figure~\ref{fig:fw-ops} shows the operations of both nodes and how data flows between them. The period
 of a control node operation says how often the control node runs it, not how often new data arrive: the
@@ -210,5 +197,7 @@ type, the Modbus slave with its \SI{256}{\byte} buffer, so the control node's 11
 millisecond, about 100 instructions, below \SI{0.5}{\percent} of the CPU time. The call path goes through
 function pointers, so the operation list, not one function, shows what runs. On this microcontroller the
 costs do not matter: the control node uses \SI{18}{\percent} of the RAM and \SI{12}{\percent} of the
-flash. Writing the framework took little extra time, because an AI coding agent wrote most of the code
-from our design (Section~\ref{sec:ai}).
+flash. For a project of this size, such a framework would once have cost more time than it saved. With an
+AI coding agent writing the code from our design (Section~\ref{sec:ai}), the structured firmware took
+hardly longer to write than a main loop with a few \texttt{if} statements, so its advantages came at
+almost no extra time.

@@ -20,3 +20,19 @@ Main text printed pp. 6-81 (title + contents = 5 pages before it), appendices pp
   room number removed, "made our steps more careful" -> fact), 00c (sensor-node functions, functional-test refs),
   01-04 (Canvas/handed-out/task wording), 03-theory-kalman (dates, "rig", unbreakable path, register-clash todo),
   main.tex (09f input).
+
+## Hardware Tests chapter (2026-11-19)
+- New sections/11a-hardware-tests.tex (input before 11-system-tests): setup, timer test, communication (firmware
+  test, RS-422 loopback, link between the nodes with signal-quality table), supply current, supply ripple (short).
+- Moved out of: 09b2 (timer test), 09b (communication test), 10 (supply ripple, loopback), 11 (setup, communication,
+  current, ripple; 11 now holds only the error paths).
+- In place in Overleaf: A1 gets "Supply Ripple After Assembly" (short C8 story, C8 figure, bench ripple table);
+  A2 gets the buck switch-node figure and points to both test chapters.
+
+## Firmware code appendix (2026-11-19)
+- A5-firmware-details.tex: new "Communication Code" (UART driver, stream receive/send, Modbus slave, register
+  operation) and "Test Firmware" (timer test, communication test), each listing with its explanation above;
+  filled from the sources by fill_code.py (@@SRC:path:first:last@@).
+- 09a: Result sentence and "three rules" paragraph removed, AI argument rewritten; listing bodies re-read from the
+  sources. 09b2, 09c listings likewise. 09b and 11a point to the appendix.
+- main.tex (in Overleaf): lstset gets keepspaces=true, because columns=fullflexible collapsed the indentation.

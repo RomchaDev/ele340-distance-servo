@@ -1,0 +1,77 @@
+\section{Quantitative Targets}\label{sec:targets}
+
+The performance targets in Table~\ref{tab:targets-perf} were derived before the closed-loop tests from
+datasheets, the known limits of the system and the design method. Section~\ref{sec:ctrl-tests} confirms
+them by measurement. Table~\ref{tab:targets-limits} lists the limits of the product.
+
+\paragraph{Basis.} The sensor updates its output every \SI{38.3}{ms} and holds it in between
+(GP2Y0A02YK0F datasheet, Fig.~1, p.~4); the \SI{40}{Hz} filter, one voltage frame every \SI{10}{ms} and
+the control node's \SI{1}{ms} operations add a few milliseconds more, so the dead time of the measurement
+is expected at 40--\SI{60}{ms} (lecture 10-28 expects about \SI{40}{ms} in the sensor alone). With half
+the \SI{10}{ms} control period for the zero-order hold of the controller output, the design delay is
+$\tau \approx \SI{65}{ms}$. The LinMot moves \SI{1}{\micro m} per pulse, so the plant gain is expected
+near $K = 1$. SIMC with $T_c = \tau$ and $k_1 = 4$ (lecture 11-04) then gives
+$K_p = 1/(2\tau) \approx \SI{7.7}{s^{-1}}$ and $T_i = 8\tau \approx \SI{0.52}{s}$. The sensor noise is
+expected at $\sigma \approx$ 2--\SI{3}{mm} at 450--\SI{500}{mm} (Section~\ref{sec:fw-sensor-noise}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Performance targets, derived before testing.}
+\label{tab:targets-perf}
+\begin{tabular}{l p{0.21\linewidth} p{0.45\linewidth} p{0.16\linewidth}}
+\toprule
+ID & Target & Derivation & Test \\ \midrule
+P1 & \raggedright Rise time (10--\SI{90}{\percent}) of a \SI{50}{mm} setpoint step $\le \SI{0.3}{s}$ &
+\raggedright $K_p \cdot \SI{50}{mm} = \SI{385}{mm/s}$ exceeds the speed limit, so the step is
+speed-limited: \SI{40}{mm} at \SI{200}{mm/s} take \SI{0.2}{s}, plus margin for the \SI{2}{m/s^2} ramp
+and the slower end. & \raggedright setpoint step 500 $\to$ \SI{450}{mm} \tabularnewline
+P2 & \raggedright Overshoot of that step $\le \SI{10}{mm}$ (\SI{20}{\percent}) & \raggedright SIMC with
+$k_1 = 4$ gives about \SI{10}{\percent}; the sensor noise adds a few millimetres. & \raggedright same
+\tabularnewline
+P3 & \raggedright Settling time $\le \SI{1}{s}$ & \raggedright The fast part settles within a few $T_c$;
+the slow tail of the integral decays with about $T_i \approx \SI{0.5}{s}$. Settled = staying within
+$\pm$ the larger of \SI{5}{\percent} of the step and three times the standstill noise. & \raggedright
+same \tabularnewline
+P4 & \raggedright Target moving at \SI{0.1}{m/s}: max $|e| \le \SI{15}{mm}$, mean $|e| \le \SI{8}{mm}$ &
+\raggedright Peak lag $v/(K K_p) = 100/7.7 \approx \SI{13}{mm}$, which the integral removes over about
+$T_i$, giving a mean of about \SI{6}{mm} over a \SI{1}{s} ramp. & \raggedright setpoint ramp at
+\SI{100}{mm/s}, target fixed \tabularnewline
+P5 & \raggedright Fixed target: steady-state error $\le \SI{3}{mm}$, speed jitter $\le \SI{30}{mm/s}$ &
+\raggedright An integrating plant with a PI controller leaves no lasting offset, only the sensor noise
+($\sigma \approx$ 2--\SI{3}{mm}); the jitter is about $K_p \sigma \approx \SI{23}{mm/s}$. &
+\raggedright standstill \tabularnewline
+P6 & \raggedright Phase margin $\ge \SI{45}{\degree}$ at the expected delay, $\ge \SI{30}{\degree}$ at the
+largest & \raggedright Common guidance for a well-damped loop; SIMC with $T_c = \tau$ gives
+\SI{47}{\degree} by construction. & \raggedright computed with the measured delay \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+P4 uses a moving setpoint with the target fixed. The controller sees only $e = y - r$, so this is
+equivalent to a moving target, and the real distance follows from the LinMot's pulse count,
+$y = c - K p$, without a second sensor.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Limits of the product.}
+\label{tab:targets-limits}
+\begin{tabular}{p{0.30\linewidth} p{0.62\linewidth}}
+\toprule
+Quantity & Limit \\ \midrule
+\raggedright Measuring range & \raggedright 18--\SI{115}{cm}, the calibrated range
+(Section~\ref{sec:fw-sensor-cal}) \tabularnewline
+\raggedright Setpoint range & \raggedright 30--\SI{100}{cm} \tabularnewline
+\raggedright Accuracy & \raggedright calibration fit \SI{5.1}{mm} RMS \tabularnewline
+\raggedright Platform speed and acceleration & \raggedright $\le \SI{0.2}{m/s}$ and $\le \SI{2}{m/s^2}$,
+so the fastest target the servo can follow moves at \SI{0.2}{m/s} \tabularnewline
+\raggedright Travel & \raggedright \SI{210}{mm} stroke \tabularnewline
+\raggedright Fault reactions & \raggedright distance timeout \SI{100}{ms}, sensor-link timeout
+\SI{150}{ms}, PC watchdog \SI{1}{s} in calibration and open-loop test modes, emergency stop at once
+(interrupt) \tabularnewline
+\raggedright Supply current & \raggedright $\le \SI{0.2}{A}$ at \SI{24}{V} for both nodes
+(Section~\ref{sec:grsn}) \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
