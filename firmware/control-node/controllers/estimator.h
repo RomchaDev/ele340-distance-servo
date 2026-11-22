@@ -11,8 +11,10 @@
 
 #define ESTIMATOR_PERIOD_MS 1u
 #define ESTIMATOR_MAX_TRAVEL_MM 5.0f        // per sample; more = a new zero was taken, start again
+#define ESTIMATOR_TWO_STATE 1     // 1 = two-state Kalman filter (distance + target speed), 0 = one-state filter
 
 Result HandleEstimator(void);
 Result Estimator_DistanceMm(float *mm, uint16_t *count);   // count: +1 per estimate, wraps
+Result Estimator_TargetSpeed(float *mmS);               // two-state filter: target speed [mm/s], + = moving away
 
 #endif
