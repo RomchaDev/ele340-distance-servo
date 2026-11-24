@@ -4,6 +4,7 @@
 #include "app_handlers.h"
 #include "linmot.h"
 #include "messages.h"
+#include "kalman2_filter.h"
 
 #define U_MAX LINMOT_MAX_SPEED_MM_S
 
@@ -11,21 +12,28 @@ static bool reset = true;                   // next computation starts without j
 static uint16_t lastCount;                  // distance counter at the last computation
 static float ui1, e1, yf1;                  // integral, error and filtered distance of the last sample
 
-// Predictor (controller choice 1): the control node knows its own motion exactly (pulse count), so it
-// takes it out of the sensor reading, smooths what is left (the target), and adds its own motion back
-// without delay. The controller then sees the dead time only in the target's motion, not in its own.
-#define PRED_K        1.02f                 // plant gain from the step test
-#define PRED_TAU_S    0.048f                // dead time after the pulses, from the step test
-#define PRED_TF_S     0.060f                // smoothing of the target position
-#define PRED_TV_S     0.300f                // smoothing of the target speed
-#define PRED_DEAD_MM  3.0f                  // no reaction to errors within the sensor noise (P5: |e| <= 3 mm)
-#define PRED_VDEAD    8.0f                  // target speeds below this [mm/s] are noise at standstill: not followed
+// Kalman-based predictor (controller choice 1): the two-state Kalman filter (kalman2_filter.c, distance as
+// the sensor sees it and target speed) takes the own, exactly known motion as input; its estimate is then
+// projected to now (own travel the sensor does not show yet, target speed x dead time), and the target
+// speed is fed forward. The controller sees the dead time only in the target's motion.
+#define PRED_K        1.08f                 // plant gain at the working distance (450-550 mm, rig 2026-11-24)
+#define PRED_TAU_S    (KALMAN2_DELAY_SAMPLES * PID_TS_S)   // dead time after the pulses (step test: 48 ms)
+#define PRED_DEAD_MM  3.0f                  // no reaction to errors within the sensor noise (P5: |e| <= 3 mm) ...
+#define PRED_VDEAD    8.0f                  // ... nor to target speeds below this [mm/s]; both grow with the sensor's step
+#define PRED_VCAP     30.0f                 // the target's speed is followed blindly up to this [mm/s]: when the target
+                                            // stops, we learn it ~0.1 s later (dead time + detection), and in that time
+                                            // 30 mm/s moves the slider 3 mm, the noise. Faster targets: P closes the gap
 #define PRED_R_RATE   400.0f                // setpoint profile: a new setpoint is approached at up to this speed [mm/s]
 #define PRED_R_ACC    3000.0f               // ... accelerating and braking at this rate [mm/s^2] (below the LinMot's)
-#define PRED_HISTORY  8u                    // own positions of the last frames (> PRED_TAU_S / PID_TS_S + 1)
-static float posHist[PRED_HISTORY];         // own position at each of the last frames [mm], newest at posNew
-static uint8_t posNew;
-static float targetMm, targetSpeed;         // estimated target position (sensor frame) and its speed
+#define PRED_SOFT_MM  10.0f                 // the first 10 mm of error beyond the deadband get half the gain, ...
+#define PRED_FAST_MM  20.0f                 // ... errors beyond 20 mm double gain (a fast target is caught up),
+#define PRED_C_ACC    1000.0f               // and a small correction changes speed at most this fast [mm/s^2] ...
+#define PRED_C_SLOW   60.0f                 // ... below this speed [mm/s]: a sensor step or small target move gives a
+                                            // gentle move, a large one starts at the LinMot's full ramp
+#define PRED_MAX_TRAVEL_MM 8.0f             // more travel in one sample: a new zero was taken, start the filter again
+static Kalman2Filter kf;
+static float lastPos;                       // own position at the last sample [mm]
+static float corr;                          // the last correction (P + target speed) [mm/s], for its slew limit
 static uint8_t lastChoice = 0xFFu;          // the predictor starts afresh when it is switched on
 static float profPos, profSpeed;            // setpoint profile: where the profiled setpoint is and how fast it moves
 
@@ -39,8 +47,14 @@ static float limit(float x, float m)       { return (x > m) ? m : (x < -m) ? -m 
 //   derivative: on the distance through a first-order filter Tf, so a setpoint step gives no kick
 static float deadband(float x, float d)    { return (x > d) ? x - d : (x < -d) ? x + d : 0.0f; }
 
-// dead: errors within +-dead give no reaction (continuous: outside, the error counts minus dead)
-static float pid(float y, float r, const PidGains *g, float ff, float dead)
+// The sensor's output holds a level until the distance has changed by about this much, then jumps
+// (fixed target, rig 2026-11-24: ~7 mm at 450 mm, ~15 mm at 700 mm, ~20 mm at 850 mm). The deadbands are
+// half a step and one step per second, so the slider does not chase the steps far away.
+static float sensor_step_mm(float d)       { return 6.0f * (d / 450.0f) * (d / 450.0f); }
+
+// dead: errors within +-dead give no reaction (continuous: outside, the error counts minus dead);
+// soft: half the gain for the first PRED_SOFT_MM beyond it, double gain beyond PRED_FAST_MM (continuous)
+static float pid(float y, float r, const PidGains *g, float ff, float dead, bool soft)
 {
     float kp = nonnegative(g->kp), ti = nonnegative(g->ti), td = nonnegative(g->td);
     float tf = nonnegative(g->tf);
@@ -52,6 +66,10 @@ static float pid(float y, float r, const PidGains *g, float ff, float dead)
     }
     float e  = deadband(y - r, dead);
     float up = kp * e;
+    if (soft) {
+        up = (fabsf(e) <= PRED_SOFT_MM) ? 0.5f * kp * e : kp * (e - copysignf(0.5f * PRED_SOFT_MM, e));
+        if (fabsf(e) > PRED_FAST_MM) up += kp * (e - copysignf(PRED_FAST_MM, e));
+    }
     float a  = tf / (tf + ts);
     float yf = a * yf1 + (1.0f - a) * y;
     float ud = (td > 0.0f) ? kp * td / ts * (yf - yf1) : 0.0f;   // + because e = y - r
@@ -64,17 +82,6 @@ static float pid(float y, float r, const PidGains *g, float ff, float dead)
     }
     ui1 = ui; e1 = e; yf1 = yf;
     return limit(up + ui + ud + ff, U_MAX);
-}
-
-// Own position PRED_TAU_S ago, interpolated between the stored frames (one per PID_TS_S).
-static float delayed_position(void)
-{
-    float back = PRED_TAU_S / PID_TS_S;
-    uint8_t k = (uint8_t)back;
-    float frac = back - (float)k;
-    float a = posHist[(posNew + PRED_HISTORY - k) % PRED_HISTORY];
-    float b = posHist[(posNew + PRED_HISTORY - k - 1u) % PRED_HISTORY];
-    return a + frac * (b - a);
 }
 
 // Setpoint profile: a new setpoint is not jumped to; the profiled setpoint moves towards it along a trapezoid
@@ -95,22 +102,18 @@ static float profile(float r, float from, bool init, float *ff)
 }
 
 // Returns the distance the controller uses and, through *ff, the speed that follows the target.
-static float predict(float y, float pos, bool init, float *ff)
+static float predict(float y, float pos, bool init, float sigmaA, float *ff)
 {
-    if (init) {
-        for (uint8_t i = 0; i < PRED_HISTORY; i++) posHist[i] = pos;
-        targetMm = y + PRED_K * pos;
-        targetSpeed = 0.0f;
+    float travel = pos - lastPos;
+    lastPos = pos;
+    if (init || fabsf(travel) > PRED_MAX_TRAVEL_MM) {   // new start or new zero: the history no longer fits
+        Kalman2_Reset(&kf);
+        travel = 0.0f;
     }
-    posNew = (uint8_t)((posNew + 1u) % PRED_HISTORY);
-    posHist[posNew] = pos;
-    const float ts = PID_TS_S;
-    float raw = y + PRED_K * delayed_position();          // the target, as the sensor saw it PRED_TAU_S ago
-    float old = targetMm;
-    targetMm += (raw - targetMm) * ts / (PRED_TF_S + ts);
-    targetSpeed += ((targetMm - old) / ts - targetSpeed) * ts / (PRED_TV_S + ts);
-    *ff = deadband(targetSpeed, PRED_VDEAD) / PRED_K;      // positive: the target moves away, follow it
-    return targetMm + targetSpeed * (PRED_TAU_S + PRED_TF_S) - PRED_K * pos;   // extrapolated to now
+    float d = Kalman2_Update(&kf, y, PRED_K * travel, sigmaA);   // input: distance change of the own motion
+    float v = kf.started ? limit(kf.v, PRED_VCAP) : 0.0f;
+    *ff = deadband(v, fmaxf(PRED_VDEAD, sensor_step_mm(d))) / PRED_K;   // positive: the target moves away, follow it
+    return d + v * PRED_TAU_S - Kalman2_Unseen(&kf);       // projected to now
 }
 
 Result HandlePidController(void)
@@ -134,15 +137,21 @@ Result HandlePidController(void)
     Read_PidGains(&g);
     uint8_t choice;
     App_ControllerChoice(&choice);
-    float m = (float)y, rp = (float)r, ff = 0.0f, ffr = 0.0f, dead = 0.0f;
-    if (choice == 1u) {
-        float pos;
-        bool init = reset || lastChoice != 1u;
-        LinMot_PositionMm(&pos);
-        m = predict((float)y, pos, init, &ff);             // before pid(), which clears `reset`
-        rp = profile((float)r, m, init, &ffr);             // the profile starts where the distance is
-        dead = PRED_DEAD_MM;
+    if (choice != 1u) {                                    // plain PID
+        lastChoice = choice;
+        return App_SetSpeedCommand(pid((float)y, (float)r, &g, 0.0f, 0.0f, false));
     }
+    float pos, ff, ffr;
+    bool init = reset || lastChoice != 1u;
     lastChoice = choice;
-    return App_SetSpeedCommand(pid(m, rp, &g, ff + ffr, dead));
+    LinMot_PositionMm(&pos);
+    float m = predict((float)y, pos, init, g.sigmaA, &ff);   // before pid(), which clears `reset`
+    float rp = profile((float)r, m, init, &ffr);             // the profile starts where the distance is
+    float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm(m));
+    if (init) corr = 0.0f;
+    float c = pid(m, rp, &g, ff, dead, true);             // correction: P and the target's speed
+    float step = PRED_C_ACC * PID_TS_S;
+    if (fabsf(c) >= PRED_C_SLOW) corr = c;                // large: the LinMot ramps it
+    else corr = (c > corr + step) ? corr + step : (c < corr - step) ? corr - step : c;
+    return App_SetSpeedCommand(limit(corr + ffr, U_MAX)); // plus the setpoint profile, shaped by itself
 }

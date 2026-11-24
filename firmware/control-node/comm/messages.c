@@ -55,6 +55,7 @@ Result Read_PidGains(PidGains *out)
     out->ti = get_float(REG_PID_TI);
     out->td = get_float(REG_PID_TD);
     out->tf = get_float(REG_PID_TF);
+    out->sigmaA = get_float(REG_KALMAN_SIGMA_A);
     return RESULT(RES_OK);
 }
 

@@ -23,7 +23,7 @@ Result Read_SpeedCommand(int16_t *mmS);     // the last reported one, for the re
 Result Report_Curve(const Curve *c);       // the curve in use, so the PC can read it back
 Result Read_Curve(uint16_t count, Curve *out);     // the curve the PC wrote into the registers
 
-typedef struct { float kp, ti, td, tf; } PidGains;     // as written by the PC, not checked
+typedef struct { float kp, ti, td, tf, sigmaA; } PidGains;   // as written by the PC, not checked
 Result Read_PidGains(PidGains *out);
 
 #endif

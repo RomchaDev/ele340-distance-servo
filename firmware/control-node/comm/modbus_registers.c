@@ -74,6 +74,7 @@ ModbusRegister registers[REG_COUNT] = {
     // Ti = Td = 0, Tf 0.05 s; IEEE 754 floats, high word first
     [REG_PID_KP]       = { .value = 0x40C0 },
     [REG_PID_TF]       = { .value = 0x3D4C }, [REG_PID_TF + 1] = { .value = 0xCCCD },
+    [REG_KALMAN_SIGMA_A] = { .value = 0x4396 },     // 300 mm/s^2 (KALMAN2_SIGMA_A_DEFAULT)
     [REG_TEST_SPEED]   = { .writable = true, .validate = validate_test_speed },
     [REG_REC_CONTROL]  = { .writable = true, .validate = validate_rec_control },
     [REG_REC_EVENT_MS] = { .value = REC_NO_EVENT },
@@ -87,7 +88,7 @@ Result Registers_Init(void)
     // Float halves: every bit pattern accepted; the curve is checked when stored, the gains when used.
     for (uint16_t r = REG_CURVE_OFFSET; r < REG_PID_KP; r++)
         registers[r].writable = true;
-    for (uint16_t r = REG_PID_KP; r < REG_RESERVED; r++)
+    for (uint16_t r = REG_PID_KP; r < REG_TEST_SPEED; r++)
         registers[r].writable = true;
     return RESULT(RES_OK);
 }

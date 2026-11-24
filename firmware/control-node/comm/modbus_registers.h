@@ -43,8 +43,8 @@ enum {                      // index = address
     REG_PID_TI = REG_PID_KP + 2,                // 54, 55 float: Ti [s], 0 = no integral action
     REG_PID_TD = REG_PID_TI + 2,                // 56, 57 float: Td [s], 0 = no derivative action
     REG_PID_TF = REG_PID_TD + 2,                // 58, 59 float: Tf [s], filter of the measurement for the D term
-    REG_RESERVED = REG_PID_TF + 2,              // 60, 61 unused, read 0
-    REG_TEST_SPEED = REG_RESERVED + 2,          // 62 read/write: open-loop test speed [mm/s], signed, -200..200
+    REG_KALMAN_SIGMA_A = REG_PID_TF + 2,        // 60, 61 float read/write: Kalman hand acceleration sigmaA [mm/s^2]
+    REG_TEST_SPEED = REG_KALMAN_SIGMA_A + 2,    // 62 read/write: open-loop test speed [mm/s], signed, -500..500
     REG_SPEED_COMMAND,                          // 63 read only:  speed commanded to the LinMot [mm/s], signed
     REG_REC_CONTROL,                            // 64 read/write: recorder: 1 = start (clears), 0 = stop; reads 0 when full
     REG_REC_COUNT,                              // 65 read only:  samples recorded
