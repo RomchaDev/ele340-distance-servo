@@ -71,3 +71,12 @@ Sources and change log in `docs/report-src/revamp-2026-11-18/README.md`. Follow-
 - **Titles in the other session's chapters:** `09-oppgave-6.4.tex` and `10-oppgave-6.6.tex` still say "Task 6.4:" / "Task 6.6:", and 6.6 says "(Task 6.2: Current Consumption Analysis)"; the chapter is now "Current Consumption and Supply Capacity" (`sec:task62`). The current details 6.6 refers to (`sec:rs422-interface`, `sec:digital-power-supply`) moved to Appendix A, labels unchanged.
 - **`\todo`s added:** intro photo of the assembled servo; AI chapter (other tools, LinMot setup, which chapters were AI-drafted, four team opinions, overall view); conclusion (calibration result, closed loop, below-20-cm behaviour, further limitations); 00c functional tests (calibration, LinMot output, closed loop references).
 - **PC application:** no chapter yet; the product documentation needs one (calibration app, bring-up tool, simulator).
+
+## Control system: Kalman predictor (2026-11-24)
+
+Details in `docs/control-tuning-procedure.md` §7 and the firmware README (controller). For the Control System chapter:
+
+- The controller is now Artem's two-state Kalman filter with the own motion as input (dead time 70 ms, K 1.08), projected to now; the target's speed is followed blindly only up to 30 mm/s (no overshoot when a target stops), deadbands and gain shaped to the sensor's output steps.
+- **P4 must be redefined:** following a 100 mm/s target within 8 mm and stopping without overshoot exclude each other with ~0.1 s blind time. Proposed: follow up to 30 mm/s within 3 mm; faster targets with a lag, never an overshoot. Re-measure P1-P6 at 450-550 mm with a fixed target.
+- **Sensor finding:** the GP2Y0A02's output holds a level until the distance changes by ~7 mm (450 mm), ~15 mm (700 mm), ~20 mm (850 mm), then jumps. This limits the accuracy far away (± half a step) and belongs in the sensor or limitations section.
+- **Firmware bug found by the control work:** the Modbus register lookup stalled the 1 ms loop on large reads, so the controller skipped distance frames; fixed (direct lookup).

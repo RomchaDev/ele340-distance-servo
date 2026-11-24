@@ -36,7 +36,7 @@ REG_PID_KP = 52             # floats, high word first: Kp [(mm/s)/mm]
 REG_PID_TI = 54             # Ti [s], 0 = no integral action
 REG_PID_TD = 56             # Td [s], 0 = no derivative action
 REG_PID_TF = 58             # Tf [s], filter of the measurement for the D term
-# 60, 61 reserved (read 0, not writable)
+REG_KALMAN_SIGMA_A = 60     # float, high word first: hand acceleration of the Kalman predictor [mm/s^2] (default 300)
 REG_TEST_SPEED = 62         # open-loop test speed [mm/s], signed, -200..200
 REG_SPEED_COMMAND = 63      # speed commanded to the LinMot [mm/s], signed, read only
 REG_REC_CONTROL = 64        # recorder: write 1 = start (clears, time 0 = now), 0 = stop; reads 1 while recording
@@ -319,6 +319,15 @@ class ServoLink:
 
     def read_controller(self):
         return self._read(REG_CONTROLLER, 1)[0]
+
+    def set_sigma_a(self, x):
+        """Kalman predictor (controller 1): sigmaA [mm/s^2]; 0 or negative = the firmware's default."""
+        with self._lock:
+            self._dev.write_registers(REG_KALMAN_SIGMA_A, float_to_regs(float(x)))
+
+    def read_sigma_a(self):
+        r = self._read(REG_KALMAN_SIGMA_A, 2)
+        return regs_to_float(r[0], r[1])
 
     def set_pid(self, kp, ti, td, tf):
         with self._lock:

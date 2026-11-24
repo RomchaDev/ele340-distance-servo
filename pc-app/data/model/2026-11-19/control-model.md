@@ -1,4 +1,4 @@
-# Controller design 2026-11-20
+# Controller design 2026-11-24
 
 Plant K e^(-tau s)/s: K = 1.017; dead time after the pulses 48.0 ± 13.6 ms (mean ± std). Design dead time = mean + 1 std + Ts/2 = **66.6 ms**. Simulation plant: dead time 48.0 ms (the hold of the controller output is in the simulation itself).
 
@@ -13,7 +13,7 @@ Plant K e^(-tau s)/s: K = 1.017; dead time after the pulses 48.0 ± 13.6 ms (mea
 | Calm | P only, Tc = 3 tau: calm at standstill, no overshoot, lags a moving target | 3.69 | 0.000 | 0.0 | 3.8 | 75.7° | 6.28 | 352 | 74.4° | 67.9° |
 | F | PID: A + Td = tau/2 (series), parallel form | 7.84 | 0.566 | 31.4 | 8.8 | 58.0° | 2.31 | 115 | 55.1° | 39.9° |
 | P | pole placement PID, triple Pade pole at -13.9 1/s | 13.97 | 0.250 | 25.4 | 14.2 | 40.2° | 1.89 | 49 | 35.4° | 10.8° |
-| Pred | PID with predictor, P only (Kp 12) | 12.00 | 0.000 | 0.0 | 12.2 | 84.8° | 17.16 | 121 | 70.8° | 70.8° |
+| Pred | PID with predictor, P only (Kp 6) | 6.00 | 0.000 | 0.0 | 6.1 | 87.4° | 34.33 | 250 | 80.4° | 80.4° |
 
 Simulated (firmware algorithm, speed ±500 mm/s, acceleration 5000 mm/s², plant dead time = mean):
 
@@ -28,4 +28,4 @@ Simulated (firmware algorithm, speed ±500 mm/s, acceleration 5000 mm/s², plant
 | Calm | 0 %, 470 ms, 549 ms | 0 %, 470 ms, 679 ms | 26.4 mm | 11 mm/s, 3.1 mm | -20.9, -5.4 |
 | F | 17 %, 120 ms, 909 ms | 20 %, 120 ms, 1229 ms | 10.4 mm | 37 mm/s, 3.3 mm | -30.0, -6.5, -2.9 |
 | P | 79 %, 40 ms, 299 ms | 59 %, 120 ms, 1109 ms | 8.7 mm | 118 mm/s, 4.2 mm | -13.9+0.0j, -13.9-0.0j, -13.9 |
-| Pred | 0 %, 160 ms, 239 ms | 0 %, 190 ms, 339 ms | 12.2 mm | 23 mm/s, 3.4 mm | -8.9+16.9j, -8.9-16.9j |
+| Pred | 0 %, 80 ms, 159 ms | 0 %, 150 ms, 269 ms | 38.2 mm | 0 mm/s, 3.0 mm | -12.0+6.3j, -12.0-6.3j |

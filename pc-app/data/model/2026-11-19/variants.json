@@ -80,12 +80,13 @@
    "controller": 0
   },
   "Pred": {
-   "name": "PID with predictor, P only (Kp 12)",
-   "Kp": 12.0,
+   "name": "PID with predictor, P only (Kp 6)",
+   "Kp": 6.0,
    "Ti": 0.0,
    "Td": 0.0,
    "Tf": 0.05,
-   "controller": 1
+   "controller": 1,
+   "sigma_a": 300.0
   }
  }
 }

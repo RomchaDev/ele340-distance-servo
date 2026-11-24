@@ -105,7 +105,8 @@ class Model:
     def simulate(self, g, r_of, r0, t0, t1):
         """Noise-free simulation of the loop (control_model.simulate) from t0 to t1 (t = 0 at the test start), the
         plant at the measured mean dead time. Returns t, the real distance (no sensor), u every 10 ms."""
-        v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED, "controller": g.get("controller", 0)}
+        v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED, "controller": g.get("controller", 0),
+             "sigma_a": g.get("sigma_a")}
         ts, ys, us = cm.simulate(self.K, self.tau_mean, v, r=lambda t: r_of(t + t0), y0=r0, t_end=t1 - t0,
                                  true_distance=True)
         k = slice(0, None, 10)
@@ -156,7 +157,7 @@ class PidRun:
     def gains_text(self):
         g = self.gains
         return f"Kp {g['Kp']:.2f}  Ti {g['Ti']:.3f}  Td {1000 * g['Td']:.0f} ms" + \
-            ("  · predictor" if g.get("controller") == 1 else "")
+            (f"  · Kalman σA {g.get('sigma_a') or 300:.0f}" if g.get("controller") == 1 else "")
 
     def title(self):
         p = self.params
@@ -372,7 +373,9 @@ class PidLink(LinkThread):
                 if st.distance_mm and not -8 <= travel <= p["stroke"] - 5 + 8:
                     raise RunAborted(f"setpoint {r:.0f} mm needs {travel:.0f} mm of LinMot travel (0-{p['stroke'] - 5})")
             link.set_pid(g["Kp"], g["Ti"], g["Td"], TF_FIXED)
-            link.set_controller(g.get("controller", 0))          # REG_CONTROLLER: 1 = with the predictor
+            link.set_controller(g.get("controller", 0))          # REG_CONTROLLER: 1 = Kalman predictor
+            if g.get("controller") == 1:
+                link.set_sigma_a(g.get("sigma_a") or 300.0)       # REG_KALMAN_SIGMA_A
             link.set_setpoint(p["r0"])
             link.set_command(COMMAND_RUN)
             t_c = time.perf_counter()
@@ -489,7 +492,7 @@ class PidLink(LinkThread):
                 raise RunAborted("emergency stop (SW1) active: release it first")
             try:
                 g = link.read_pid()
-                self.message.emit("op:gains", f"{g[0]},{g[1]},{g[2]},{link.read_controller()}")
+                self.message.emit("op:gains", f"{g[0]},{g[1]},{g[2]},{link.read_controller()},{link.read_sigma_a()}")
             except Exception:           # noqa: BLE001 - only shown
                 pass
             link.set_setpoint(p["setpoint"])
@@ -986,13 +989,25 @@ class MainWindow(QtWidgets.QMainWindow):
             grid.addWidget(lbl, 0, i)
             grid.addWidget(w, 1, i)
             w.valueChanged.connect(self._gains_edited)
-        self.cb_pred = QtWidgets.QCheckBox("Predictor")
+        self.cb_pred = QtWidgets.QCheckBox("Kalman")
         self.cb_pred.setToolTip("Controller 1: the PID works on a predicted distance (target estimate from the reading "
                                 "plus the own motion, extrapolated over the dead time) with the target's speed as "
                                 "feed-forward; the margins then use the residual delays")
         self.cb_pred.toggled.connect(self._gains_edited)
-        grid.addWidget(muted("controller"), 0, 3)
+        grid.addWidget(muted("predictor"), 0, 3)
         grid.addWidget(self.cb_pred, 1, 3)
+        self.sp_sigma = dspin(10, 5000, 300, 50, 0)
+        tip = ("Kalman: how suddenly the hand may move — larger = follows faster but jitters more; smaller = calmer "
+               "but lags")
+        self.sp_sigma.setToolTip(tip)
+        self.lbl_sigma = muted("σA [mm/s²]")
+        self.lbl_sigma.setToolTip(tip)
+        self.sp_sigma.valueChanged.connect(self._gains_edited)
+        grid.addWidget(self.lbl_sigma, 2, 0)
+        grid.addWidget(self.sp_sigma, 2, 1)
+        self.cb_pred.toggled.connect(lambda on: (self.lbl_sigma.setVisible(on), self.sp_sigma.setVisible(on)))
+        self.lbl_sigma.setVisible(False)
+        self.sp_sigma.setVisible(False)
         cl.addLayout(grid)
         mg = QtWidgets.QGridLayout()
         mg.setHorizontalSpacing(8)
@@ -1394,9 +1409,9 @@ class MainWindow(QtWidgets.QMainWindow):
         if level.startswith("op:"):             # Operate events from the link thread
             kind = level[3:]
             if kind == "gains":
-                kp, ti, td, ctrl = (float(x) for x in text.split(","))
+                kp, ti, td, ctrl, sig = (float(x) for x in (text.split(",") + ["300"])[:5])
                 self.op_ctrl.setText(f"Firmware: Kp {kp:.2f}  Ti {ti:.3f} s  Td {1000 * td:.0f} ms"
-                                     + (" · predictor" if ctrl == 1 else ""))
+                                     + (f" · Kalman predictor σA {sig:.0f}" if ctrl == 1 else ""))
                 m = self.model.margins({"Kp": kp, "Ti": ti, "Td": td, "controller": int(ctrl)})
                 if m:
                     ok = lambda v, lim: f"<span style='color:{OK if v and v >= lim else DANGER}'>{'✓' if v and v >= lim else '✗'}</span>"
@@ -1536,20 +1551,23 @@ class MainWindow(QtWidgets.QMainWindow):
     # ---------------------------------------------------------------- controller
     def gains(self):
         return {"Kp": float(self.sp_kp.value()), "Ti": float(self.sp_ti.value()), "Td": self.sp_td.value() / 1000.0,
-                "controller": 1 if self.cb_pred.isChecked() else 0}
+                "controller": 1 if self.cb_pred.isChecked() else 0, "sigma_a": float(self.sp_sigma.value())}
 
     def _preset_chosen(self, i):
         key = self.preset.itemData(i)
         if not key:
             return
         v = self.model.variants[key]
-        for w in (self.sp_kp, self.sp_ti, self.sp_td, self.cb_pred):
+        for w in (self.sp_kp, self.sp_ti, self.sp_td, self.cb_pred, self.sp_sigma):
             w.blockSignals(True)
         self.cb_pred.setChecked(v.get("controller", 0) == 1)
+        self.sp_sigma.setValue(v.get("sigma_a") or 300.0)
+        self.lbl_sigma.setVisible(self.cb_pred.isChecked())
+        self.sp_sigma.setVisible(self.cb_pred.isChecked())
         self.sp_kp.setValue(v["Kp"])
         self.sp_ti.setValue(v["Ti"])
         self.sp_td.setValue(1000 * v["Td"])
-        for w in (self.sp_kp, self.sp_ti, self.sp_td, self.cb_pred):
+        for w in (self.sp_kp, self.sp_ti, self.sp_td, self.cb_pred, self.sp_sigma):
             w.blockSignals(False)
         self.preset.setToolTip(v["name"])
         self._update_margins()
@@ -1559,7 +1577,8 @@ class MainWindow(QtWidgets.QMainWindow):
         if key:
             v, g = self.model.variants[key], self.gains()
             if not all(abs(g[k] - v[k]) < 1e-3 for k in ("Kp", "Ti", "Td")) or \
-                    g["controller"] != v.get("controller", 0):
+                    g["controller"] != v.get("controller", 0) or \
+                    (g["controller"] == 1 and abs(g["sigma_a"] - (v.get("sigma_a") or 300.0)) > 0.5):
                 self.preset.blockSignals(True)
                 self.preset.setCurrentIndex(0)
                 self.preset.setToolTip("")
@@ -1823,7 +1842,8 @@ class MainWindow(QtWidgets.QMainWindow):
         for r in sorted(self.runs.values(), key=lambda r: r.id):
             g, m = r.gains, r.margins or {}
             row = {"run": r.id, "test": r.title(), "preset": r.preset, "Kp": g["Kp"], "Ti_s": g["Ti"],
-                   "Td_ms": 1000 * g["Td"], "controller": g.get("controller", 0), "GM": m.get("gm"), "wc_rad_s": m.get("wc_rad_s"),
+                   "Td_ms": 1000 * g["Td"], "controller": g.get("controller", 0),
+                   "sigma_a": g.get("sigma_a") if g.get("controller") == 1 else None, "GM": m.get("gm"), "wc_rad_s": m.get("wc_rad_s"),
                    "DM_ms": None if m.get("dm_s") is None else 1000 * m["dm_s"], "ended": r.ended,
                    "duration_s": float(r.rec[-1, 0] - r.rec[0, 0]) if len(r.rec) else None,
                    "file": r.path.name if r.path else ""}
@@ -2124,7 +2144,7 @@ class MainWindow(QtWidgets.QMainWindow):
           lambda: g(self._api_presets))
         a("set_gains", "Set Kp [1/s], Ti [s], Td [s] (or preset: 'A', 'Fast', ...); returns the margins.",
           {"Kp": "optional", "Ti": "optional", "Td": "s, optional", "preset": "str, optional",
-           "predictor": "bool, optional (controller 1)"},
+           "predictor": "bool, optional (controller 1, Kalman)", "sigma_a": "mm/s^2, optional (Kalman)"},
           lambda **kw: g(lambda: self._api_set_gains(**kw)))
         a("margins", "Margins for these gains without changing the UI.", {"Kp": "1/s", "Ti": "s", "Td": "s"},
           lambda Kp, Ti=0.0, Td=0.0: g(lambda: self.model.margins({"Kp": Kp, "Ti": Ti, "Td": Td})))
@@ -2214,14 +2234,16 @@ class MainWindow(QtWidgets.QMainWindow):
                 "tau_design_s": self.model.tau_design, "tau_worst_s": self.model.tau_worst,
                 "presets": {k: dict(v, margins=self.model.margins(v)) for k, v in self.model.variants.items()}}
 
-    def _api_set_gains(self, Kp=None, Ti=None, Td=None, preset=None, predictor=None):
-        if predictor is not None:
-            self.cb_pred.setChecked(bool(predictor))
+    def _api_set_gains(self, Kp=None, Ti=None, Td=None, preset=None, predictor=None, sigma_a=None):
         if preset:
             i = self.preset.findData(preset)
             if i < 0:
                 raise ValueError(f"no preset {preset!r}")
             self.preset.setCurrentIndex(i)
+        if predictor is not None:                  # explicit values after the preset
+            self.cb_pred.setChecked(bool(predictor))
+        if sigma_a is not None:
+            self.sp_sigma.setValue(float(sigma_a))
         for w, v, sc in [(self.sp_kp, Kp, 1), (self.sp_ti, Ti, 1), (self.sp_td, Td, 1000)]:
             if v is not None:
                 w.setValue(float(v) * sc)

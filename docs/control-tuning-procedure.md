@@ -170,3 +170,48 @@ on). Changes (simulated with the rig's plant and sensor noise; `control_model.py
 
 The setpoint profile (400 mm/s, 3000 mm/s², fed forward) makes setpoint steps fast without a high Kp; with the lower
 Kp the feed-forward of the target's speed carries the following and P only corrects the rest.
+
+## 7. Kalman predictor (2026-11-24)
+
+The predictor's smoothing filters (60 ms on the target, 300 ms on its speed) are replaced by Artem's two-state Kalman
+filter (distance, target speed; `controllers/kalman2_filter.c`). Its input is the own travel × K, delayed by the dead
+time; the controller gets d + v·τ minus the own travel the sensor has not seen yet, and the target speed as
+feed-forward. Kp 6 and the setpoint profile stay. Rig sessions with the target moved by hand and fixed-target steps
+then showed four problems; each was traced in the recorded data (replaying the firmware's computation on it) and the
+simulator (`control_model.py`, sensor stepping added).
+
+1. **Skipped distance frames (firmware bug).** 10.6 % of the controller's sample intervals were 20 ms: the Modbus
+   slave looked up every register by a linear search over the whole map, so the recorder readout (120 registers) stalled
+   the 1 ms loop for milliseconds (~10 missed deadlines per second). The controller held its last speed for 20 ms and
+   the setpoint profile ran ahead: a 50 mm step moved the slider 5 mm too far. Fix: direct lookup by address; the
+   intervals are now exactly 10 ms.
+2. **The dead time is 70 ms, not 60.** With regular frames, 7 samples keep the filter's speed estimate closest to zero
+   during fixed-target steps (phantom speed 11-17 instead of 17-27 mm/s): 48 ms after the pulses plus the mean age of
+   the sensor's held reading (~19 ms).
+3. **Overshoot when the hand stops.** The node learns of the stop ~0.1 s late (dead time plus detection), and the
+   slider keeps following the old speed. The speed fed forward and projected is capped at 30 mm/s (3 mm in 0.1 s,
+   the noise); a faster target is caught up by P. In simulation at 500 mm: overshoot 19.7 → 1.4 mm mean, 31 → 5.5 mm max;
+   a 100 mm/s target lags 19 instead of 8 mm (P4 must be redefined: following fast targets and stopping without
+   overshoot exclude each other). The filter's σA is also raised ×15 while the innovations stay on one side, so the
+   speed estimate follows a start or stop within 0.2-0.3 s instead of 0.3-0.6 s (replay of the hand session).
+4. **The sensor's output steps.** With a fixed target it holds a level until the distance has changed by ~7 mm at
+   450 mm, ~15 mm at 700 mm, ~20 mm at 850 mm, then jumps (a constant voltage step on a curve whose slope falls with
+   d²). After a stop, a stale level makes the slider creep, and the filter reads "I move, the distance does not
+   change" as target motion. The deadbands grow with the distance: max(3 mm, half a step) and max(8 mm/s, one step per
+   second). P has half the gain for the first 10 mm beyond the deadband and double beyond 20 mm, and a correction
+   below 60 mm/s changes speed at most 1000 mm/s², so a step or a small move gives a gentle correction and a large
+   one starts at once.
+
+| Rig | Before (Kalman port, K 1.08, 60 ms) | Now |
+|---|---|---|
+| Step 500 → 450 mm, fixed target: overshoot (reading) | 5.9 / 4.3 mm | 1.5 / 0.0 / 1.3 / 3.0 mm |
+| ... slider travel past its final position | — | 2.6 / 0.2 / 2.0 / 3.6 mm |
+| ... settling | 0.72 / 0.59 s | 0.21-0.37 s |
+| Standstill at 500 mm (10 s): speed std, error std | 0.55 mm/s, 1.8 mm | 1.6 mm/s, 1.7 mm |
+| Hand session at 700 mm: starts at standstill, peak of short corrections | 2.6 /s, 17 mm/s (deadbands 3 mm / 8 mm/s) | 0.8 /s, 11 mm/s |
+
+Overshoot at a hand stop is now at most ~6 mm at 700 mm, inside the ±7 mm deadband there. At 700 mm and beyond the
+sensor's steps limit the accuracy to about ± half a step; at 450-550 mm the system holds ±3-4 mm. The rejected
+alternatives (simulated): a smaller measurement noise (R × 2: shook the speed estimate on the rig), ignoring
+innovations smaller than a step (slower, more error), cutting the feed-forward only when the target decelerates (the
+deceleration is seen too late) and a global speed limit (it would also slow setpoint steps, which need none).
