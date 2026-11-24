@@ -16,6 +16,7 @@
 Result LinMot_Init(void);                   // after MX_TIM3_Init: output off, pulse counter on, position 0
 Result LinMot_Start(void);                  // allow pulses again after LinMot_Stop
 Result LinMot_SetSpeed(float speedMmS);     // main context; signed, ramped to LINMOT_MAX_ACCEL_MM_S2, braked before the limits
+Result LinMot_Update(void);                 // main context, every pass: ramps and brakes towards the last speed set
 Result LinMot_Stop(void);                   // also from an interrupt: pulses off until LinMot_Start
 
 // Main context only.

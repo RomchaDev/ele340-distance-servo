@@ -54,6 +54,7 @@ Result Operations_Init(void)
     r = Result_First(r, MakeTaskOperation      (OP(OP_ID_PID_CONTROLLER), PID_PERIOD_MS, HandlePidController));
     r = Result_First(r, MakeTaskOperation      (OP(OP_ID_CALIBRATION),    CALIBRATION_PERIOD_MS, HandleCalibration));
     r = Result_First(r, MakeTaskOperation      (OP(OP_ID_OPEN_LOOP),      OPEN_LOOP_PERIOD_MS, HandleOpenLoop));
+    r = Result_First(r, MakeTaskOperation      (OP(OP_ID_LINMOT),         1, LinMot_Update));    // the limits brake between the commands too
 
     //                                                                    port   pin        trigger inverted
     r = Result_First(r, MakeGpioOperation(OP(OP_ID_START_STOP_BUTTON), 10, GPIOA, GPIO_PIN_0, true,  false, HandleStartStopButton));  // Discovery USER button, pressed = HIGH

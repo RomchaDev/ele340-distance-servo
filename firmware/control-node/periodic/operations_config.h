@@ -29,6 +29,7 @@ enum {
     OP_ID_PID_CONTROLLER,   // controllers: alternatives, only one enabled
     OP_ID_CALIBRATION,      // drives the LinMot in calibration mode instead of the controllers
     OP_ID_OPEN_LOOP,        // drives the LinMot in open-loop test mode instead of the controllers
+    OP_ID_LINMOT,           // after the operations that set its speed
     OP_ID_START_STOP_BUTTON,
     OP_ID_ESTOP_STATE,
     OP_ID_HEALTH_CHECK,     // last: sees the state after everything else in the pass

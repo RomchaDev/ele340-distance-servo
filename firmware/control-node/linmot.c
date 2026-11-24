@@ -13,6 +13,7 @@ static PwmOut pulses;
 static volatile bool stopped = true;        // set by LinMot_Stop, cleared by LinMot_Start
 static bool forward;
 static float speed;                         // current speed [mm/s]
+static float target;                        // last commanded speed [mm/s]
 static uint32_t lastTick;
 
 static int32_t position;                    // [pulses] from the zero
@@ -57,19 +58,19 @@ static void set_direction(bool fwd)
     forward = fwd;
 }
 
-// Caps the target speed towards a limit so that the ramp can still stop there:
+// Caps the speed towards a limit so that the ramp can still stop there:
 // v <= sqrt(2 a d), with d shortened by the travel until the next call (|v| dt).
-static float brake_for_limits(float target, float dt)
+static float brake_for_limits(float v, float dt)
 {
-    if (!limited || target == 0.0f) return target;
+    if (!limited || v == 0.0f) return v;
     float mm = position * (LINMOT_UM_PER_PULSE / 1000.0f);
-    float d = (target > 0.0f) ? maxMm - mm : mm - minMm;   // distance to the limit ahead
+    float d = (v > 0.0f) ? maxMm - mm : mm - minMm;   // distance to the limit ahead
     d -= fabsf(speed) * dt;
     if (d <= 0.0f) return 0.0f;
-    float v = sqrtf(2.0f * LINMOT_MAX_ACCEL_MM_S2 * d);
-    if (target >  v) return  v;
-    if (target < -v) return -v;
-    return target;
+    float vMax = sqrtf(2.0f * LINMOT_MAX_ACCEL_MM_S2 * d);
+    if (v >  vMax) return  vMax;
+    if (v < -vMax) return -vMax;
+    return v;
 }
 
 Result LinMot_Init(void)
@@ -84,6 +85,7 @@ Result LinMot_Init(void)
 Result LinMot_Start(void)
 {
     speed = 0.0f;
+    target = 0.0f;
     lastTick = HAL_GetTick();
     stopped = false;
     return RESULT(RES_OK);
@@ -95,7 +97,15 @@ Result LinMot_Stop(void)
     return PwmOut_Stop(&pulses);
 }
 
-Result LinMot_SetSpeed(float target)
+Result LinMot_SetSpeed(float speedMmS)
+{
+    target = speedMmS;
+    return LinMot_Update();
+}
+
+// Every pass, not only on a new command: the pulses run on between the controller's commands
+// (up to the distance timeout), and the limits must still brake them.
+Result LinMot_Update(void)
 {
     uint32_t now = HAL_GetTick();
     float dt = (now - lastTick) / 1000.0f;
@@ -103,11 +113,12 @@ Result LinMot_SetSpeed(float target)
     if (dt > 0.1f) dt = 0.1f;               // first call or long pause: no jump
 
     update_position();
-    if (target >  LINMOT_MAX_SPEED_MM_S) target =  LINMOT_MAX_SPEED_MM_S;
-    if (target < -LINMOT_MAX_SPEED_MM_S) target = -LINMOT_MAX_SPEED_MM_S;
-    target = brake_for_limits(target, dt);
+    float v = target;
+    if (v >  LINMOT_MAX_SPEED_MM_S) v =  LINMOT_MAX_SPEED_MM_S;
+    if (v < -LINMOT_MAX_SPEED_MM_S) v = -LINMOT_MAX_SPEED_MM_S;
+    v = brake_for_limits(v, dt);
     float step = LINMOT_MAX_ACCEL_MM_S2 * dt;
-    float delta = target - speed;
+    float delta = v - speed;
     speed += (delta > step) ? step : (delta < -step) ? -step : delta;
 
     float hz = fabsf(speed) * 1000.0f / LINMOT_UM_PER_PULSE;
