@@ -22,8 +22,11 @@ static bool length_ok(const uint8_t *req, uint16_t len)
     return true;                            // other functions: answered with an exception
 }
 
+// A linear search over the whole map for every register of a 120-register read stalled the 1 ms loop for
+// milliseconds (the controller then skipped a distance). Maps indexed by address are found directly.
 static ModbusRegister *find(ModbusSlave *m, uint16_t address)
 {
+    if (address < m->count && m->registers[address].address == address) return &m->registers[address];
     for (uint16_t i = 0; i < m->count; i++)
         if (m->registers[i].address == address) return &m->registers[i];
     return NULL;
