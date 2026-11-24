@@ -45,8 +45,8 @@ enum {                      // index = address
     REG_PID_B = REG_PID_TF + 2,                 // 60, 61 float: setpoint weight b 0..1; 1 = no setpoint filter
     REG_TEST_SPEED = REG_PID_B + 2,             // 62 read/write: open-loop test speed [mm/s], signed (plan 3.3, mode not implemented yet)
     REG_SPEED_COMMAND,      // 63 read only:  speed commanded to the LinMot [mm/s], signed
-    REG_KALMAN_Q,           // 64, 65 float:  Kalman process noise Q [mm^2] per sample
-    REG_KALMAN_DISTANCE = REG_KALMAN_Q + 2,     // 66 read only: Kalman estimate of the distance [mm], signed
+    REG_KALMAN_SIGMA_A,           // 64, 65 float:  Kalman hand acceleration sigmaA [mm/s^2]; 0 = default 1000
+    REG_KALMAN_DISTANCE = REG_KALMAN_SIGMA_A + 2,     // 66 read only: Kalman estimate of the distance [mm], signed
     REG_KALMAN_GAIN,        // 67 read only:  Kalman gain x 1000 (0 = model only, 1000 = sensor only)
     REG_MISSED_DEADLINES,   // 68 + OP_ID counter: missed deadlines of each operation
     REG_COUNT = REG_MISSED_DEADLINES + OPERATION_COUNT
