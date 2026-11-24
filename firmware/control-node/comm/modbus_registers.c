@@ -60,12 +60,12 @@ ModbusRegister registers[REG_COUNT] = {
     [REG_STROKE]       = { .writable = true, .validate = validate_stroke },
     [REG_CURVE_COUNT]  = { .writable = true, .validate = validate_curve_count },
     [REG_CURVE_INPUT]  = { .writable = true, .validate = validate_curve_input },
-    // Floats, high word first: Kp = 1.0, Ti = 0, Td = 0, Tf = 0.05, b = 1.0, Q = 0.25 (KALMAN_Q_DEFAULT)
+    // Floats, high word first: Kp = 1.0, Ti = 0, Td = 0, Tf = 0.05, b = 1.0, Kalman sigmaA = 1000 mm/s^2 (KALMAN2_SIGMA_A_DEFAULT)
     [REG_PID_KP]       = { .value = 0x3F80 },
     [REG_PID_TF]       = { .value = 0x3D4C }, [REG_PID_TF + 1] = { .value = 0xCCCD },
     [REG_PID_B]        = { .value = 0x3F80 },
     [REG_TEST_SPEED]   = { .writable = true, .validate = validate_test_speed },
-    [REG_KALMAN_Q]     = { .value = 0x3E80 },
+    [REG_KALMAN_SIGMA_A]     = { .value = 0x447A },
 };
 
 Result Registers_Init(void)
@@ -76,7 +76,7 @@ Result Registers_Init(void)
     // parameters are sanitised when used.
     for (uint16_t r = REG_CURVE_OFFSET; r < REG_TEST_SPEED; r++)
         registers[r].writable = true;
-    registers[REG_KALMAN_Q].writable = true;
-    registers[REG_KALMAN_Q + 1].writable = true;
+    registers[REG_KALMAN_SIGMA_A].writable = true;
+    registers[REG_KALMAN_SIGMA_A + 1].writable = true;
     return RESULT(RES_OK);
 }
