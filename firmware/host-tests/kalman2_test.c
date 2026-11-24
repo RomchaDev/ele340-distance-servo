@@ -1,10 +1,11 @@
 // Host test of the two-state Kalman filter (kalman2_filter.c). Not part of the STM32 project.
 // 1. Checks one step against the hand calculation.
-// 2. Simulates a target moved by hand and compares the one-state and the two-state filter.
+// 2. Simulates a target moved by hand and compares the two-state filter with a filter that only
+//    knows the distance (one state, written out below only for this comparison).
 //
 // Build and run (from this folder):
 //   cc -std=c11 -Wall -Wextra -I../control-node/controllers kalman2_test.c
-//      ../control-node/controllers/kalman_filter.c ../control-node/controllers/kalman2_filter.c -lm
+//      ../control-node/controllers/kalman2_filter.c -lm
 //   ./a.out
 //   ./a.out --csv   prints the time series instead (for plots)
 
@@ -12,7 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "kalman_filter.h"
 #include "kalman2_filter.h"
 
 static int failures;
@@ -66,15 +66,35 @@ static void test_own_travel(void)
     float trueD[600];
     for (int k = 0; k < 600; k++) {
         trueD[k] = 800.0f - 0.5f * (float)k;                              // we move 0.5 mm per sample towards it
-        int seen = k - (int)KALMAN_DELAY_SAMPLES;                          // the sensor is late
+        int seen = k - (int)KALMAN2_DELAY_SAMPLES;                          // the sensor is late
         float z = trueD[seen < 0 ? 0 : seen];
         Kalman2_Update(&kf, z, k == 0 ? 0.0f : 0.5f, 1000.0f);
     }
     check(fabsf(kf.v) < 2.0f, "own travel is not mistaken for target speed");
-    check(fabsf(kf.d - trueD[599 - KALMAN_DELAY_SAMPLES]) < 0.5f, "follows our own travel with the delay");
+    check(fabsf(kf.d - trueD[599 - KALMAN2_DELAY_SAMPLES]) < 0.5f, "follows our own travel with the delay");
 }
 
 // ---------------------------------------------------------------- 2. target moved by hand
+
+// One-state filter for comparison: the model says the target stands still (d_k = d_(k-1)),
+// Q = 0.25 mm^2 per sample (50 mm/s * 10 ms, squared), same R(d) as the two-state filter.
+typedef struct { float d, P; bool started; } OneState;
+
+static float one_state_update(OneState *f, float z)
+{
+    const float q = 0.25f;
+    if (!f->started) {
+        f->d = z;
+        f->P = Kalman2_SensorR(z);
+        f->started = true;
+        return f->d;
+    }
+    float pPred = f->P + q;                              // predict: d stays, uncertainty grows
+    float K = pPred / (pPred + Kalman2_SensorR(f->d));   // gain
+    f->d = f->d + K * (z - f->d);                        // correct
+    f->P = (1.0f - K) * pPred;
+    return f->d;
+}
 
 // Target position [mm] over time: stands, moves away, stands, moves back fast, stands.
 static float target_mm(float t)
@@ -91,9 +111,8 @@ static void simulate(int csv)
     const int N = 700;                // 7 s
     const int HOLD = 4;               // the sensor gives a new value only every 4th sample (~40 ms)
     float history[1024];
-    KalmanFilter k1;
+    OneState k1 = { 0 };
     Kalman2Filter k2;
-    Kalman_Reset(&k1);
     Kalman2_Reset(&k2);
     srand(1);
 
@@ -104,11 +123,11 @@ static void simulate(int csv)
     for (int k = 0; k < N; k++) {
         float t = (float)k * KALMAN2_TS_S;
         history[k] = target_mm(t);                             // LinMot stands still at 0, so d = target
-        int seen = k - (int)KALMAN_DELAY_SAMPLES;
+        int seen = k - (int)KALMAN2_DELAY_SAMPLES;
         float shownTrue = history[seen < 0 ? 0 : seen];        // what a perfect but late sensor shows
-        if (k % HOLD == 0) z = shownTrue + sqrtf(Kalman_SensorR(shownTrue)) * gauss();
+        if (k % HOLD == 0) z = shownTrue + sqrtf(Kalman2_SensorR(shownTrue)) * gauss();
 
-        float x1 = Kalman_Update(&k1, z, 0.0f, KALMAN_Q_DEFAULT);
+        float x1 = one_state_update(&k1, z);
         float x2 = Kalman2_Update(&k2, z, 0.0f, KALMAN2_SIGMA_A_DEFAULT);
 
         if (csv) {
