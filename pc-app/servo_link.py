@@ -39,7 +39,7 @@ REG_PID_TF = 58
 REG_PID_B = 60
 REG_TEST_SPEED = 62         # [mm/s], signed (open-loop mode, not implemented yet)
 REG_SPEED_COMMAND = 63      # [mm/s], signed
-REG_KALMAN_Q = 64           # float [mm^2]
+REG_KALMAN_SIGMA_A = 64           # float [mm/s^2], hand acceleration of the two-state Kalman filter
 REG_KALMAN_DISTANCE = 66    # [mm], signed
 REG_KALMAN_GAIN = 67        # x 1000
 REG_MISSED_DEADLINES = 68   # + OP_ID
@@ -192,16 +192,16 @@ class ServoLink:
         r = self._read(REG_PID_KP, 10)
         return tuple(regs_to_float(r[i], r[i + 1]) for i in range(0, 10, 2))
 
-    def set_kalman_q(self, q):
+    def set_kalman_sigma_a(self, sigma_a):
         with self._lock:
-            self._dev.write_registers(REG_KALMAN_Q, float_to_regs(q))
+            self._dev.write_registers(REG_KALMAN_SIGMA_A, float_to_regs(sigma_a))
 
     def read_kalman(self):
-        """Raw and filtered distance in one read: {distance_mm, kalman_mm, kalman_gain, speed_cmd, kalman_q}."""
+        """Raw and filtered distance in one read: {distance_mm, kalman_mm, kalman_gain, speed_cmd, kalman_sigma_a}."""
         raw = self._read(REG_DISTANCE, 1)[0]
         r = self._read(REG_SPEED_COMMAND, REG_KALMAN_GAIN - REG_SPEED_COMMAND + 1)    # 63..67
         return {"distance_mm": signed16(raw), "speed_cmd": signed16(r[0]),
-                "kalman_q": regs_to_float(r[1], r[2]), "kalman_mm": signed16(r[3]), "kalman_gain": r[4] / 1000.0}
+                "kalman_sigma_a": regs_to_float(r[1], r[2]), "kalman_mm": signed16(r[3]), "kalman_gain": r[4] / 1000.0}
 
     def set_stroke(self, mm):
         self._write(REG_STROKE, int(round(mm)))
