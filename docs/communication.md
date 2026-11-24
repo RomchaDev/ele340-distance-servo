@@ -103,7 +103,7 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 60, 61 | PID setpoint weight b | read/write | float 0–1; 1 = no setpoint filter (default). NaN or negative PID values count as 0, read on every computation |
 | 62 | open-loop test speed [mm/s] | read/write | signed, −200 to +200 (open-loop mode of the control design plan 3.3, not implemented yet) |
 | 63 | speed command [mm/s] | read | signed; what the controller commands to the LinMot (0 when not running) |
-| 64, 65 | Kalman Q [mm²] | read/write | float; process noise per 10 ms sample, default 0.25; larger = follows a moving target faster, smaller = smoother |
+| 64, 65 | Kalman σa [mm/s²] | read/write | float; hand acceleration of the two-state Kalman filter (distance + target speed), default 1000 (0 → 100 mm/s in 0.1 s); 0, negative or NaN = default; larger = follows a moving target faster, smaller = smoother |
 | 66 | Kalman distance [mm] | read | signed; the Kalman estimate, updated with every distance in every mode, whichever controller runs |
 | 67 | Kalman gain × 1000 | read | 0 = the estimate follows the model only, 1000 = the measurement only |
 | 68 + `OP_ID` | missed deadlines, one per control-node operation | read | counter |
