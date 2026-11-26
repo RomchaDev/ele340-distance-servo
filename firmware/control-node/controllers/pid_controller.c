@@ -114,7 +114,8 @@ static float slew(float c)
 }
 
 // Returns the distance the controller uses and, through *ff, the speed that follows the target.
-static float predict(float y, float pos, bool init, float sigmaA, float *ff)
+// The Kalman filter's distance estimate, as old as the reading (the own travel as its input).
+static float estimate(float y, float pos, bool init, float sigmaA)
 {
     float travel = pos - lastPos;
     lastPos = pos;
@@ -122,7 +123,12 @@ static float predict(float y, float pos, bool init, float sigmaA, float *ff)
         Kalman2_Reset(&kf);
         travel = 0.0f;
     }
-    float d = Kalman2_Update(&kf, y, PRED_K * travel, sigmaA);   // input: distance change of the own motion
+    return Kalman2_Update(&kf, y, PRED_K * travel, sigmaA);   // input: distance change of the own motion
+}
+
+static float predict(float y, float pos, bool init, float sigmaA, float *ff)
+{
+    float d = estimate(y, pos, init, sigmaA);
     float v = kf.started ? limit(kf.v, PRED_VCAP) : 0.0f;
     *ff = deadband(v, fmaxf(PRED_VDEAD, sensor_step_mm(d))) / PRED_K;   // positive: the target moves away, follow it
     return d + v * PRED_TAU_S - Kalman2_Unseen(&kf);       // projected to now
@@ -152,6 +158,16 @@ Result HandlePidController(void)
     if (choice == 0u) {                                    // plain PID on the low-passed reading
         lastChoice = choice;
         return App_SetSpeedCommand(pid((float)y, (float)r, &g, 0.0f, 0.0f, false, false, true));
+    }
+    if (choice == 3u) {                                    // comparison chain, stage 2: as stage 1, with the
+        float pos;                                         // Kalman filter's estimate instead of the low-pass
+        bool init = reset || lastChoice != 3u;             // (no Smith, no target prediction, no profile)
+        if (init) corr = 0.0f;
+        lastChoice = choice;
+        LinMot_PositionMm(&pos);
+        float d = estimate((float)y, pos, init, g.sigmaA);
+        float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm((float)r));
+        return App_SetSpeedCommand(limit(slew(pid(d, (float)r, &g, 0.0f, dead, true, true, false)), U_MAX));
     }
     if (choice == 2u) {                                    // comparison chain, stage 1: the plain PID with the
         if (reset || lastChoice != 2u) corr = 0.0f;        // predictor's shaping (no speed estimate: half gain at

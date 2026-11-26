@@ -312,7 +312,7 @@ class PidLink(LinkThread):
                     raise RuntimeError("the servo must be stopped")
                 link.set_pid(g["Kp"], g["Ti"], g["Td"], g.get("Tf", TF_FIXED))
                 link.set_controller(g["controller"])
-                if g["controller"] == 1:
+                if g["controller"] in (1, 3):                    # the Kalman filter's sigmaA
                     link.set_sigma_a(g["sigma_a"])
                 self.message.emit("info", "Controller sent to the firmware")
             self.emit_gains(link)
@@ -702,7 +702,8 @@ class PidLink(LinkThread):
 
 # ====================================================================================== Operate: measuring the targets
 DIALOG_STYLE = "QDialog { background: #ffffff; }"   # light like the window, also under a dark Windows theme
-MEASURE_TARGET_MM = (520.0, 650.0)  # the target's distance with the slider at 0 mm: 450 and 500 mm within reach
+MEASURE_TARGET_MM = (520.0, 665.0)  # the target's distance with the slider at 0 mm: 450 and 500 mm within reach
+                                    # (450 mm needs <= 450 + K x (stroke - 8 mm) = 668 mm)
 MEASURE_PLAN = [(0.0, 500.0), (13.0, 450.0), (17.0, 500.0), (21.0, None)]   # (s from the start, setpoint; None: stop)
 MEASURE_SETTLE_S = 3.0              # P5 from here to the first step: the servo holds 500 mm, the target still
 MODEL_KEYS = ("lag30_mm", "lag100_mm", "pm_deg", "pm_worst_deg")   # P4 and P6: from the gains, not measured
@@ -761,6 +762,7 @@ class ControllerDialog(QtWidgets.QDialog):
         self.kind.addItem("Kalman predictor", 1)
         self.kind.addItem("PID", 0)
         self.kind.addItem("PID + shaping (comparison)", 2)
+        self.kind.addItem("PID + shaping + Kalman estimate (comparison)", 3)
         self.kind.setCurrentIndex(max(0, self.kind.findData(g0.get("controller", 1))))
         self.kind.setToolTip("Kalman predictor: the PID works on the distance predicted over the dead time, with the "
                              "target's speed fed forward. PID: on the reading alone.")

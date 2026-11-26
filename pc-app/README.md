@@ -107,7 +107,7 @@ the largest delay (`tau_worst` in variants.json: largest raw τ + Ts/2), also fo
 every run (✓/✗, or "–" when the test differs from the target's definition, e.g. not a 50 mm step); P4 and P6 come from
 the gains: P4 from a simulation of a target at a constant 30 and 100 mm/s at 500 mm (sensor noise and output steps,
 mean error over the last 1 s of a 3 s move), P6 from the margins. **Measure** (Operate) opens a dialog that shows the
-target's distance from the sensor with the slider at 0 mm; Measure is enabled at 520-650 mm (so that 450 and 500 mm are
+target's distance from the sensor with the slider at 0 mm; Measure is enabled at 520-665 mm (so that 450 and 500 mm are
 reachable). The servo then holds 500 mm for 10 s with the target still
 (P5 from 3 s on), steps to 450 mm and back to 500 mm, 4 s each, and stops (about 21 s, logged like any session). P1-P3
 are the worse of the two steps, from the own travel (exact for a fixed target, no sensor noise); P4 and P6 come from the
