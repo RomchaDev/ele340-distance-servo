@@ -360,3 +360,36 @@ absolute terms a sharper controller than stage 0 (a third of the filtering, a hi
 suppression the filter did. Hand test (session 16-10-17): stops from up to 365 mm/s overshoot at most 3.6 mm (mean
 1.0 mm, 6 stops); delay behind a moving target 210 ms (stage 0: 270 ms); standstill: no correction at all in Measure
 (jitter 0, against 6.1 mm/s for stage 0). It misses only P4: the deadband and the half gain add lag.
+
+### 8.3 Stage 2: Kalman filter instead of the low-pass (2026-11-26)
+
+Controller 3 in the firmware: stage 1's shaping on the Kalman filter's distance estimate (own travel as its input,
+as old as the reading), no Smith, no target prediction, no feed-forward. Its own parameter: σA.
+
+**Search** (simulation, Kp around SIMC with θ alone, 6.95 1/s, × 0.6-1.5; Ti 0 or 1-2 × 8θ; σA 100 / 300 /
+1000): every PI fails P2 by 12-15 mm on steps and ~20 mm on stops; the best P is 0.8 × SIMC (Kp 5.56), at σA 1000
+(stops ≤ 2 mm) or 300 (stops up to 9.5 mm), missing P4 (12.6-14.6 / 24.4-24.6 mm).
+
+**Rig tuning** (Measure at 500 mm; P4 and P6 from the model, P6 now without the low-pass for this controller):
+
+| σA | Kp (× SIMC) | P1 rise | P2 step | P3 | P4 30 / 100 | P5 sse / jitter | Misses |
+|---|---|---|---|---|---|---|---|
+| 1000 | 4.90 (0.7) | 0.16 s | 0.0 mm | 0.24 s | 15.5 / 26.3 mm | 0.2 mm / 0.4 mm/s | P4 |
+| **1000** | **5.56 (0.8), 2 runs** | **0.14 s** | **0.05 / 0.0 mm** | **0.20 s** | **14.7 / 24.5 mm** | **0.7-0.9 mm / 0.4-0.7 mm/s** | **P4 (+84 %)** |
+| 1000 | 6.25 (0.9) | 0.12 s | 4.2 mm | 0.52 s | 12.8 / 24.9 mm | 0.7 mm / 0.4 mm/s | P4 |
+| 1000 | 6.95 (1.0), 2 runs | 0.12 s | 4.3 / 8.3 mm | 0.46-0.62 s | 12.6 / 22.4 mm | 0.6-0.9 mm / 0.3-0.8 mm/s | P4, P2 (1 of 2) |
+| 300 | 4.90 (0.7) | 0.17 s | 0.0 mm | 0.30 s | 13.3 / 25.8 mm | 0.8 mm / 0.0 mm/s | P4 |
+| 300 | 5.56 (0.8) | 0.14 s | 0.0 mm | 0.24 s | 12.5 / 25.1 mm | 0.9 mm / 0.4 mm/s | P4 |
+
+**Stage 2 result: the Kalman estimate with shaping, Kp 5.56 1/s (0.8 × SIMC), σA 1000.** As in stage 1, a higher
+Kp overshoots a setpoint jump unreliably through the double gain. Hand test (session 16-26-47): still at standstill
+(0.44 corrections/s, 0.5 mm/s), delay behind a moving target 190 ms (stage 1: 210 ms), but stops from 300-470 mm/s
+overshoot 10 mm on average and up to 20 mm, followed by a slow creep back. A replay of the filter on the log shows
+the cause: its estimate follows the reading within ~17 mm at the fastest moments, but during a fast own move the
+sensor has not yet shown up to 39 mm of the slider's travel, and without the Smith part the controller keeps pushing
+~70 ms too long; the rest (~10 mm) lies in the half-gain, slew-limited zone and is corrected slowly. Stage 3 adds
+exactly that travel back.
+
+**Decision after stage 2:** the Kalman filter is not *clearly better* by the rule fixed before (P4 3 % / 15 % better,
+needed 20 %; jitter both ~0; stops worse, though from faster moves and for a reason stage 3 removes). So stage 3 runs
+Smith on both filters, which is also the fair comparison.
