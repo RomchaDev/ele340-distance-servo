@@ -233,6 +233,7 @@ the previous one.
 | 3 | + Smith | Adds back the own travel the sensor has not shown yet: K × the counted travel over the last θ. Counting, not a guess; it relies on K and θ. On the low-pass the added travel passes the same filter Tf | the remaining delay; Kp then limited by noise |
 | 4 | + target prediction (Kalman only: needs the speed estimate) | Projection v·τ, speed feed-forward capped at 30 mm/s, speed deadband max(8 mm/s, one sensor step per second), half gain only while the target stands still | as 3 |
 | 5 | + setpoint profile | A setpoint change follows a planned path (3000 mm/s², up to 400 mm/s) with its speed fed forward; changes only P1-P3. Stage 5 is the current controller | as 3 |
+| 6 | + optimised gain curve | P as a curve u(e), slider speed against error past the deadband, instead of the hand-set 0.5× / 1× / 2× steps: a monotone curve through 4-5 points (e.g. 0, 5, 10, 20, 40 mm), saturating at the maximum speed. The curve sets the lag at every target speed (u(e) = (v − v_ff)/K); the points are optimised in simulation for the smallest P4 with P1-P3 and P6 holding and the slopes within the stability limit of the remaining delay; the small-error slope is set on the rig by the jitter (P5) | — |
 
 - **Shaping before the filters:** without deadbands every variant hunts on the sensor's level flicker, and P5 fails
   for all of them; stage 0 stays as the one reference without them.
@@ -242,6 +243,8 @@ the previous one.
 - **Expected:** 0 → 1 a calm standstill (P5) with more lag; 1 → 2 a higher Kp at the same noise; 2 → 3 faster
   corrections and steps; 3 → 4 following a moving target (P4) and stops without overshoot (P2); 4 → 5 P1-P3 only.
   In stages 2-4 a setpoint jump meets a higher Kp and may overshoot; stage 5 removes that.
+  5 → 6: P4 at 100 mm/s (the medium-error slope is held back by a doubling set for the delay-bound controller);
+  P4 at 30 mm/s barely, as the deadband and the speed deadband set it.
 
 **Tuning procedure, at every stage:**
 
@@ -321,3 +324,39 @@ bare P cannot see the stop coming); at standstill 5.1 corrections per second (Tf
   the low-passed reading inside one sensor level (7 mm at 500 mm) until the level flips, so the slider wanders by up to
   a step; the simulator's sensor does not flicker between levels and does not show it. Delay behind a moving target:
   250 ms (predictor: 190 ms). Stage 1 adds the shaping against exactly this.
+
+### 8.2 Stage 1: + shaping (2026-11-26)
+
+Controller 2 in the firmware (`pid_controller.c`): the plain P on the low-passed reading with the predictor's shaping
+that needs no speed estimate: error deadband max(3 mm, half a sensor step at the setpoint), half gain for the first
+10 mm beyond it (always: no speed estimate tells a moving target from a still one), double gain beyond 20 mm, slew
+limit 1000 mm/s² on corrections below 60 mm/s. No setpoint profile, no predictor.
+
+**Search** (simulation, as stage 0, plus Tf 0-20 ms): with the deadband taking over the noise, a shorter filter
+pays; the best is SIMC P at Tf 20 ms (Kp 5.35): steps 0.4 mm, stops ≤ 5 mm, jitter 1.1 mm/s, missing only P4
+(13.2 / 25.2 mm: the deadband and the half gain add lag). Every PI still fails P2 by 16-17 mm.
+
+**Rig tuning** (Measure at 500 mm; P4 from the model):
+
+| Tf | Kp (× SIMC) | P1 rise | P2 step | P3 | P4 30 / 100 | P5 jitter | Misses |
+|---|---|---|---|---|---|---|---|
+| 10 ms | 6.04 (1.0) | 0.11 s | 9.7 mm | 0.61 s | 13.3 / 23.5 mm | 0.0 mm/s | P2, P4 |
+| 20 ms | 5.90 (1.1) | 0.12 s | 13.7 mm | 0.74 s | 12.8 / 24.8 mm | 0.0 mm/s | P2, P4 |
+| 20 ms | 5.35 (1.0) | 0.13 s | 12.8 mm | 0.95 s | 13.5 / 25.6 mm | 0.4 mm/s | P2, P4 |
+| 20 ms | 5.10 (0.95) | 0.13 s | 6.2 mm | 0.95 s | 14.0 / 25.6 mm | 0.0 mm/s | P2, P4 |
+| 20 ms | 4.80 (0.9), 3 runs | 0.15 s | 1.0 / 4.1 / 8.7 mm | 0.23-1.16 s | 14.5 / 26.4 mm | 0.4-0.7 mm/s | P2 (1 of 3), P4 |
+| **20 ms** | **4.30 (0.8), 2 runs** | **0.16 s** | **0.0 / 0.3 mm** | **0.20-0.23 s** | **15.2 / 28.9 mm** | **0.0 mm/s** | **P4 (+90 / +16 %)** |
+| 30 ms | 4.79 (1.0) | 0.14 s | 11.4 mm | 0.93 s | 15.7 / 26.9 mm | 0.5 mm/s | P2, P4 |
+
+The step overshoot is a threshold effect of the double gain: a 50 mm setpoint jump puts ~46 mm of error past the
+deadband, the effective gain there is 2 × Kp (10.7 1/s at Kp 5.35, about twice SIMC), the command saturates near
+400 mm/s and whether the slider stops in time depends on timing that varies from run to run (Kp 4.8: 1-9 mm). In the
+full controller a setpoint change goes through the profile (stage 5), so large errors come only from a fast target,
+which the double gain is for: the double gain and the profile belong together. Steady error at 500 mm: ~1.2 mm (the
+slider rests anywhere inside its 3.7 mm deadband).
+
+**Stage 1 result: P with shaping on the reading through a 20 ms low-pass, Kp 4.3 1/s (0.8 × SIMC), Ti 0.** In
+absolute terms a sharper controller than stage 0 (a third of the filtering, a higher Kp): the deadband does the noise
+suppression the filter did. Hand test (session 16-10-17): stops from up to 365 mm/s overshoot at most 3.6 mm (mean
+1.0 mm, 6 stops); delay behind a moving target 210 ms (stage 0: 270 ms); standstill: no correction at all in Measure
+(jitter 0, against 6.1 mm/s for stage 0). It misses only P4: the deadband and the half gain add lag.
