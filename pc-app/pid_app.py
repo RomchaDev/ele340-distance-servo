@@ -1,4 +1,4 @@
-"""Closed-loop PID tests of the servo: gains with live stability margins, setpoint step, moving target and free run,
+"""Closed-loop PID tests of the servo: gains with live stability margins, setpoint step, setpoint ramp and free run,
 recorded by the control node (streamed while the test runs), metrics against the simulation, comparison of runs.
 
     python pid_app.py [--sim] [--api-port 8773] [--data DIR] [--size 1280x720]
@@ -46,8 +46,9 @@ TRAVEL_MARGIN_MM = 3.0      # setpoints must leave this much travel to the soft 
 TF_FIXED = 0.05             # D filter [s], not in the UI
 PRE_S = 1.0                 # recorded before the step or ramp
 SETTLE_TOL_MM, SETTLE_HOLD_S, SETTLE_TIMEOUT_S = 3.0, 0.5, 5.0
-TYPES = {"step": "Setpoint step", "ramp": "Moving target", "free": "Free run"}
+TYPES = {"step": "Setpoint step", "ramp": "Setpoint ramp", "free": "Free run"}
 OP_DIR = HERE / "data" / "operate"     # Operate session logs
+NODE_USB_VID = 0x0403                   # FTDI: the USB-serial adapter of the control node's PC link
 TOO_CLOSE_MM, TOO_FAR_MM = 250, 1100    # Operate warnings on the distance reading
 HIGH_VOLTAGE_V = 1.0                    # out of range above this voltage = too close (sensor near end), below = too far
 REC_COLUMNS = ["t_s", "distance_mm", "voltage_v", "linmot_mm", "speed_cmd_mm_s"]
@@ -83,11 +84,30 @@ class Model:
             self.tau_worst = d.get("tau_worst")
         if not getattr(self, "tau_worst", None):
             self.tau_worst = self.tau_mean + 2 * self.tau_std + cm.TS / 2   # older variants.json
-        self.tau_res = (cm.TAU_RES_DESIGN, cm.TAU_RES_WORST)               # the predictor's residual delays
+        self._lags = {}
 
     def delays(self, g):
-        """Delays for the margins: the plant's, or the residual ones with the predictor (controller 1)."""
-        return self.tau_res if g.get("controller") == 1 else (self.tau_design, self.tau_worst)
+        """Delays for the margins (P6): the plant's full dead time, for every controller."""
+        return self.tau_design, self.tau_worst
+
+    def lags(self, g):
+        """P4: steady lag behind a target at a constant 30 and 100 mm/s, simulated at 500 mm with the sensor's
+        noise and output steps: mean real error over the last 1 s of a 3 s move, 3 seeds."""
+        key = (g["Kp"], g["Ti"], g["Td"], g.get("controller", 0), g.get("sigma_a"))
+        if key not in self._lags:
+            v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED, "controller": g.get("controller", 0),
+                 "sigma_a": g.get("sigma_a")}
+            out = []
+            for vt in (30.0, 100.0):
+                lag = []
+                for seed in range(3):
+                    t, y, _ = cm.simulate(self.K, self.tau_mean, v, r=lambda t: 500.0,
+                                          d=lambda t, vt=vt: vt * min(max(t - 0.5, 0.0), 3.0), y0=500.0, t_end=3.6,
+                                          noise=True, seed=seed, true_distance=True, steps=True)
+                    lag.append(float(np.mean(y[(t > 2.5) & (t < 3.5)] - 500.0)))
+                out.append(float(np.mean(lag)))
+            self._lags[key] = out
+        return self._lags[key]
 
     def margins(self, g):
         v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED}
@@ -96,11 +116,12 @@ class Model:
         td_, tw_ = self.delays(g)
         m = cm.margins(v, self.K, td_)
         pess = cm.margins(v, self.K, tw_)["pm"]
+        lag30, lag100 = self.lags(g)
         f = lambda x: None if x is None or not math.isfinite(x) else float(x)
         return {"pm_deg": f(m["pm"]), "gm": f(m["gm"]), "gm_db": f(20 * math.log10(m["gm"])) if m["gm"] > 0 and
                 math.isfinite(m["gm"]) else None, "wc_rad_s": f(m["wc"]), "fc_hz": f(m["wc"] / (2 * math.pi)),
-                "dm_s": f(m["dm"]), "pm_worst_deg": f(pess), "K": self.K, "tau_design_s": td_,
-                "tau_worst_s": tw_, "controller": g.get("controller", 0)}
+                "dm_s": f(m["dm"]), "pm_worst_deg": f(pess), "lag30_mm": f(lag30), "lag100_mm": f(lag100),
+                "K": self.K, "tau_design_s": td_, "tau_worst_s": tw_, "controller": g.get("controller", 0)}
 
     def simulate(self, g, r_of, r0, t0, t1):
         """Noise-free simulation of the loop (control_model.simulate) from t0 to t1 (t = 0 at the test start), the
@@ -164,7 +185,7 @@ class PidRun:
         if self.type == "step":
             return f"Step {p['r0']:.0f}→{p['r1']:.0f} mm"
         if self.type == "ramp":
-            return f"Moving target {p['r0']:.0f}↔{p['r1']:.0f} mm, {p['speed']:.0f} mm/s"
+            return f"Setpoint ramp {p['r0']:.0f}↔{p['r1']:.0f} mm, {p['speed']:.0f} mm/s"
         return f"Free run at {p['r0']:.0f} mm"
 
     def key_text(self, which="metrics"):
@@ -181,7 +202,7 @@ class PidRun:
         """'P1 ✓ P2 ✓ P3 ✗ P5 ✓' (per target ID: ✗ if any of its values fails, – if not rated)."""
         res = {}
         for t, v, ok in self.ratings():
-            if t["test"] == "margins":
+            if t["test"] == "model":
                 continue
             prev = res.get(t["id"], "✓")
             res[t["id"]] = "✗" if ok is False or prev == "✗" else ("–" if ok is None else prev)
@@ -275,8 +296,32 @@ class PidLink(LinkThread):
             self._run_operate(cmd[1])
         elif cmd[0] == "home":
             self._return_home()
+        elif cmd[0] in ("read_gains", "write_gains"):
+            self._gains(cmd[1] if cmd[0] == "write_gains" else None)
         else:
             super()._handle(cmd)
+
+    def _gains(self, g):
+        """Writes the gains (only while stopped), then reads back what the firmware has (op:gains)."""
+        link = self.link
+        if link is None:
+            return
+        try:
+            if g is not None:
+                if link.read_status().state != STATE_STOPPED:
+                    raise RuntimeError("the servo must be stopped")
+                link.set_pid(g["Kp"], g["Ti"], g["Td"], TF_FIXED)
+                link.set_controller(g["controller"])
+                if g["controller"] == 1:
+                    link.set_sigma_a(g["sigma_a"])
+                self.message.emit("info", "Controller sent to the firmware")
+            self.emit_gains(link)
+        except Exception as e:      # noqa: BLE001 - shown
+            self.message.emit("error", f"Controller: {type(e).__name__}: {e}")
+
+    def emit_gains(self, link):
+        k = link.read_pid()
+        self.message.emit("op:gains", f"{k[0]},{k[1]},{k[2]},{link.read_controller()},{link.read_sigma_a()}")
 
     def _run_pid_test(self, p):
         link = self.link
@@ -491,8 +536,7 @@ class PidLink(LinkThread):
             if st.state == STATE_ESTOP:
                 raise RunAborted("emergency stop (SW1) active: release it first")
             try:
-                g = link.read_pid()
-                self.message.emit("op:gains", f"{g[0]},{g[1]},{g[2]},{link.read_controller()},{link.read_sigma_a()}")
+                self.emit_gains(link)
             except Exception:           # noqa: BLE001 - only shown
                 pass
             link.set_setpoint(p["setpoint"])
@@ -656,6 +700,206 @@ class PidLink(LinkThread):
         expect[0] = COMMAND_STOP
 
 
+# ====================================================================================== Operate: measuring the targets
+DIALOG_STYLE = "QDialog { background: #ffffff; }"   # light like the window, also under a dark Windows theme
+MEASURE_TARGET_MM = (520.0, 650.0)  # the target's distance with the slider at 0 mm: 450 and 500 mm within reach
+MEASURE_PLAN = [(0.0, 500.0), (13.0, 450.0), (17.0, 500.0), (21.0, None)]   # (s from the start, setpoint; None: stop)
+MEASURE_SETTLE_S = 3.0              # P5 from here to the first step: the servo holds 500 mm, the target still
+MODEL_KEYS = ("lag30_mm", "lag100_mm", "pm_deg", "pm_worst_deg")   # P4 and P6: from the gains, not measured
+
+
+def step_from_travel(a, k, K):
+    """P1-P3 of the setpoint change at row k of a (t, r, y, LinMot, u) over its next 3 s: the distance is the reading
+    before the step minus K × the own travel since (exact for a fixed target, no sensor noise). Rated against where
+    the distance comes to rest (the last 0.5 s), not the setpoint: the slider stops anywhere inside its deadband
+    (3-3.7 mm at 450-500 mm), and that offset is P5's steady error, not an overshoot or a missing settling."""
+    t, ts = a[:, 0], a[k, 0]
+    r0, r1 = a[k - 1, 1], a[k, 1]
+    before = a[(t >= ts - 0.5) & (t < ts) & np.isfinite(a[:, 2]), 2]
+    w = (t >= ts - 0.2) & (t <= ts + 3.0)
+    y0 = float(np.median(before)) if len(before) else r0
+    y = y0 - K * (a[w, 3] - a[k, 3])
+    y_end = float(np.mean(y[t[w] >= ts + 2.5]))
+    band = max(0.05 * abs(r1 - r0), 3.0 * float(np.std(before))) if len(before) > 5 else None   # P3's band
+    return pm.step_metrics(t[w] - ts, y, y0, y_end, band=band)
+
+
+def measure_results(a, K):
+    """The measured targets of a Measure session: P5 over the hold before the first step, P1-P3 the worse of the two
+    steps."""
+    t = a[:, 0]
+    out = {}
+    ch = np.flatnonzero(np.diff(a[:, 1]) != 0) + 1
+    t_step = t[ch[0]] if len(ch) else t[-1]
+    w = (t >= t[0] + MEASURE_SETTLE_S) & (t < t_step - 0.2) & np.isfinite(a[:, 2])
+    if w.sum() > 100:
+        out["sse_mm"] = abs(float(np.mean(a[w, 2] - a[w, 1])))
+        out["std_u_mm_s"] = float(np.std(a[w, 4]))
+    steps = [step_from_travel(a, k, K) for k in ch if t[-1] - t[k] >= 3.0]
+    for key in ("rise_s", "overshoot_mm", "settle_s"):
+        vals = [m[key] for m in steps if m.get(key) is not None]
+        out[key] = max(vals) if vals else None
+    return out
+
+
+class ControllerDialog(QtWidgets.QDialog):
+    """The controller in the firmware: Kalman predictor or plain PID, Kp, Ti, Td, and σA for the predictor.
+    OK sends what was edited (only while stopped)."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.setWindowTitle("Controller")
+        self.setStyleSheet(DIALOG_STYLE)
+        self.setMinimumWidth(360)
+        g0 = win.fw_gains or {}
+        v = QtWidgets.QVBoxLayout(self)
+        v.setSpacing(10)
+        form = QtWidgets.QFormLayout()
+        form.setHorizontalSpacing(14)
+        self.kind = QtWidgets.QComboBox()
+        self.kind.addItem("Kalman predictor", 1)
+        self.kind.addItem("PID", 0)
+        self.kind.setCurrentIndex(0 if g0.get("controller", 1) == 1 else 1)
+        self.kind.setToolTip("Kalman predictor: the PID works on the distance predicted over the dead time, with the "
+                             "target's speed fed forward. PID: on the reading alone.")
+        form.addRow("Controller", self.kind)
+        self.kp = dspin(0.0, 50.0, g0.get("Kp", 6.0), 0.1, 3)
+        self.ti = dspin(0.0, 10.0, g0.get("Ti", 0.0), 0.01, 3)
+        self.td = dspin(0.0, 500.0, 1000.0 * g0.get("Td", 0.0), 1.0, 1)
+        self.sig = dspin(10.0, 5000.0, g0.get("sigma_a", 300.0), 50.0, 0)
+        for w, name, tip in ((self.kp, "Kp [1/s]", "proportional gain"), (self.ti, "Ti [s]", "integral time; 0 = no I"),
+                             (self.td, "Td [ms]", "derivative time; 0 = no D (filter Tf 50 ms)"),
+                             (self.sig, "σA [mm/s²]", "Kalman: how suddenly the hand may move; larger follows faster "
+                                                      "but jitters more")):
+            w.setToolTip(tip)
+            form.addRow(name, w)
+        self.sig_label = form.labelForField(self.sig)
+        v.addLayout(form)
+        self.note = muted("")
+        self.note.setWordWrap(True)
+        v.addWidget(self.note)
+        row = QtWidgets.QHBoxLayout()
+        row.addStretch(1)
+        cancel = QtWidgets.QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        self.ok = QtWidgets.QPushButton("OK")
+        self.ok.setObjectName("primary")
+        self.ok.clicked.connect(self._ok)
+        row.addWidget(cancel)
+        row.addWidget(self.ok)
+        v.addLayout(row)
+        self.kind.currentIndexChanged.connect(self._kind_changed)
+        self._kind_changed()
+        if not g0:
+            self.note.setText("The gains in the firmware have not been read yet: OK sends these values.")
+        if win.op_running or win.running or not win.connected_port:
+            self.ok.setEnabled(False)
+            self.note.setText("Stop the servo to change the controller." if win.connected_port else
+                              "The control node is not connected.")
+
+    def _kind_changed(self, *_):
+        kalman = self.kind.currentData() == 1
+        self.sig.setVisible(kalman)
+        self.sig_label.setVisible(kalman)
+        self.adjustSize()
+
+    def gains(self):
+        return {"Kp": float(self.kp.value()), "Ti": float(self.ti.value()), "Td": self.td.value() / 1000.0,
+                "controller": int(self.kind.currentData()), "sigma_a": float(self.sig.value())}
+
+    def _ok(self):
+        g, g0 = self.gains(), self.win.fw_gains or {}
+        same = g0 and all(abs(g[k] - g0.get(k, -1)) < 1e-6 for k in ("Kp", "Ti", "Td", "controller")) and \
+            (g["controller"] != 1 or abs(g["sigma_a"] - g0.get("sigma_a", -1)) < 1e-3)
+        if not same:
+            self.win.link.request("write_gains", g)
+        self.accept()
+
+
+class MeasureDialog(QtWidgets.QDialog):
+    """Measure: place the target (Measure only while it is within reach), then about 20 s with the target still."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        lo, hi = MEASURE_TARGET_MM
+        self.setWindowTitle("Measure the targets")
+        self.setStyleSheet(DIALOG_STYLE)
+        self.setMinimumWidth(400)
+        v = QtWidgets.QVBoxLayout(self)
+        v.setSpacing(10)
+        self.title = QtWidgets.QLabel(f"Place the target {lo:.0f}-{hi:.0f} mm from the sensor")
+        self.title.setObjectName("sectionTitle")
+        self.title.setToolTip("Measured with the slider at 0 mm, so that the servo can reach 450 and 500 mm. The servo "
+                              "then holds 500 mm for 10 s and steps to 450 mm and back.")
+        self.live = QtWidgets.QLabel()
+        self.live.setObjectName("bigValue")
+        self.live.setTextFormat(Qt.RichText)
+        v.addWidget(self.title)
+        v.addWidget(self.live)
+        row = QtWidgets.QHBoxLayout()
+        row.addStretch(1)
+        self.btn_cancel = QtWidgets.QPushButton("Cancel")
+        self.btn_cancel.clicked.connect(self.reject)
+        self.btn_go = QtWidgets.QPushButton("Measure")
+        self.btn_go.setObjectName("primary")
+        self.btn_go.clicked.connect(self._go)
+        row.addWidget(self.btn_cancel)
+        row.addWidget(self.btn_go)
+        v.addLayout(row)
+        self.measuring = False
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start(200)
+        self._tick()
+
+    def _tick(self):
+        lo, hi = MEASURE_TARGET_MM
+        if self.measuring:
+            p = self.win.measure_progress()
+            if p is not None:
+                self.live.setText(f"Measuring… {p[0]:.0f} of {p[1]:.0f} s")
+            return
+        rc = self.win.reach() if self.win.connected_port else None
+        if rc is None:
+            self.live.setText(f"<span style='color:{MUTED}'>Target: no distance</span>")
+            self.btn_go.setEnabled(False)
+            return
+        ok = lo <= rc["home_mm"] <= hi
+        self.live.setText(f"Target: <span style='color:{OK if ok else DANGER}'>{rc['home_mm']:.0f} mm</span>")
+        self.btn_go.setEnabled(ok)
+
+    def _go(self):
+        if self.measuring is None:                  # after an error: Close
+            self.accept()
+            return
+        if not self.win._measure_start():
+            self.title.setText("The servo did not start: see the banner in the Servo card.")
+            return
+        self.measuring = True
+        self.title.setText("Keep the target still")
+        self.btn_go.setEnabled(False)
+        self._tick()
+
+    def reject(self):
+        if self.measuring:                          # Cancel or the window's close button while measuring
+            self.win._measure_cancel()
+        super().reject()
+
+    def finished_run(self, err):
+        """Called by the window when the sequence has ended."""
+        if err is None:
+            self.accept()
+            return
+        self.measuring = None
+        self.title.setText(f"Not measured: {err}")
+        self.live.setText("")
+        self.btn_go.setText("Close")
+        self.btn_go.setEnabled(True)
+        self.btn_cancel.setVisible(False)
+
+
 # ====================================================================================== widgets
 def card(title):
     f = QtWidgets.QFrame()
@@ -708,12 +952,20 @@ class MainWindow(QtWidgets.QMainWindow):
         self.op_reach_since, self.op_reach_side = None, None
         self.op_warn_text = None
         self.op_last = None
+        self.op_session_file = None
+        self.op_results, self.op_results_when = None, None
+        self.fw_gains = None                    # the controller in the firmware, read on connect
+        self.fw_margins = None                  # margins and P4 lags of the gains in the firmware
+        self.measure, self.measure_dlg, self.measure_result = None, None, None
+        self.measure_timer = QtCore.QTimer(self)
+        self.measure_timer.timeout.connect(self._measure_tick)
+        self.connecting, self.connect_error = None, None
 
         self.link = PidLink()
         self.link.status.connect(self._on_status)
         self.link.connected.connect(self._on_connected)
         self.link.disconnected.connect(self._on_disconnected)
-        self.link.failed.connect(lambda m: (self._message("error", f"Connection failed: {m}"), self._reset_connect()))
+        self.link.failed.connect(self._on_connect_failed)
         self.link.progress.connect(self._on_progress)
         self.link.samples.connect(self._on_samples)
         self.link.run_done.connect(self._on_run_done)
@@ -724,7 +976,6 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self._build()
         self._load_today()
-        self._refresh_ports()
         i = self.preset.findData("A")
         if i >= 0:
             self.preset.setCurrentIndex(i)
@@ -742,8 +993,13 @@ class MainWindow(QtWidgets.QMainWindow):
             self.api_port = None
             self._message("warn", f"Tool API not started on port {api_port}: {e}")
         if auto_sim:
-            self.port_combo.setCurrentText(SIMULATOR)
-            self._connect_clicked()
+            self.connecting = SIMULATOR
+            self.link.request("connect", SIMULATOR)
+        else:                                   # the control node's USB-serial adapter: connect whenever it is there
+            self.port_timer = QtCore.QTimer(self)
+            self.port_timer.timeout.connect(self._auto_connect)
+            self.port_timer.start(1500)
+            self._auto_connect()
 
     # ---------------------------------------------------------------- layout
     def _build(self):
@@ -795,32 +1051,15 @@ class MainWindow(QtWidgets.QMainWindow):
             row.addWidget(b)
             self.mode_btns[key] = b
         row.addSpacing(8)
-        self.port_combo = QtWidgets.QComboBox()
-        self.port_combo.setMinimumWidth(110)
-        row.addWidget(self.port_combo)
-        rb = QtWidgets.QPushButton("↻")
-        rb.setToolTip("Refresh the serial ports")
-        rb.setFixedWidth(34)
-        rb.clicked.connect(self._refresh_ports)
-        row.addWidget(rb)
-        self.btn_connect = QtWidgets.QPushButton("Connect")
-        self.btn_connect.setObjectName("primary")
-        self.btn_connect.clicked.connect(self._connect_clicked)
-        row.addWidget(self.btn_connect)
-        row.addSpacing(6)
         self.badges = {}
-        for key, title in [("state", "State"), ("distance", "Distance"), ("linmot", "LinMot")]:
+        for key, title in [("link", "Control node"), ("state", "State"), ("distance", "Distance"),
+                           ("linmot", "LinMot")]:
             b = QtWidgets.QLabel(f"{title}  –")
             b.setObjectName("badge")
             b.setTextFormat(Qt.RichText)
             self.badges[key] = (b, title)
             row.addWidget(b)
         row.addStretch(1)
-        self.btn_stop = QtWidgets.QPushButton("■ STOP")
-        self.btn_stop.setObjectName("danger")
-        self.btn_stop.setToolTip("Command 0: the LinMot stops at once (SW1 on the control node does the same)")
-        self.btn_stop.clicked.connect(self._stop_clicked)
-        row.addWidget(self.btn_stop)
         v.addLayout(row)
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(8)
@@ -992,7 +1231,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cb_pred = QtWidgets.QCheckBox("Kalman")
         self.cb_pred.setToolTip("Controller 1: the PID works on a predicted distance (target estimate from the reading "
                                 "plus the own motion, extrapolated over the dead time) with the target's speed as "
-                                "feed-forward; the margins then use the residual delays")
+                                "feed-forward")
         self.cb_pred.toggled.connect(self._gains_edited)
         grid.addWidget(muted("predictor"), 0, 3)
         grid.addWidget(self.cb_pred, 1, 3)
@@ -1013,9 +1252,10 @@ class MainWindow(QtWidgets.QMainWindow):
         mg.setHorizontalSpacing(8)
         mg.setVerticalSpacing(2)
         self.m_labels = {}
-        p6 = [t for t in pm.TARGETS if t["test"] == "margins"]
+        p6 = [t for t in pm.TARGETS if t["test"] == "model"]
         for i, t in enumerate(p6):
-            name = QtWidgets.QLabel("")
+            name = QtWidgets.QLabel({"lag30_mm": "P4 lag at 30 mm/s (sim)", "lag100_mm": "P4 lag at 100 mm/s (sim)"}
+                                    .get(t["key"], ""))
             self.m_names = getattr(self, "m_names", {})
             self.m_names[t["key"]] = name
             name.setToolTip(t["tip"])
@@ -1042,8 +1282,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.test_type = QtWidgets.QComboBox()
         for k, v in TYPES.items():
             self.test_type.addItem(v, k)
-        self.test_type.setItemData(1, "Setpoint ramp r₀ → r₁, hold, back: the error to a moving setpoint equals the "
-                                      "error to a moving target", Qt.ToolTipRole)
+        self.test_type.setItemData(1, "Setpoint ramp r₀ → r₁, hold, back: setpoint tracking (the predictor feeds the "
+                                      "setpoint's speed forward, so this is not the lag behind a moving target, P4)",
+                                   Qt.ToolTipRole)
         self.test_type.setItemText(2, "Free run (Controller card gains)")
         self.test_type.setItemData(2, "With the gains of the Controller card; the person moves the target by hand "
                                       "(never closer than 30 cm)", Qt.ToolTipRole)
@@ -1067,7 +1308,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.rows[key] = (lbl, w)
             w.valueChanged.connect(self._test_edited)
         self.sp_free.setToolTip("0 = until Stop test")
-        self.sp_v.setToolTip("Speed of the moving setpoint, i.e. of the emulated moving target")
+        self.sp_v.setToolTip("Speed of the moving setpoint")
         tl.addLayout(self.form)
         self.test_check = QtWidgets.QLabel("")
         self.test_check.setWordWrap(True)
@@ -1113,9 +1354,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.op_btn.clicked.connect(self._op_start_stop)
         cl.addWidget(self.op_btn)
         row = QtWidgets.QHBoxLayout()
-        self.op_ctrl = muted("Controller: the gains in the firmware")
-        self.op_ctrl.setToolTip("Operate runs with the gains last sent from Tuning (or the firmware defaults)")
-        row.addWidget(self.op_ctrl, 1)
+        self.op_ctrl = QtWidgets.QPushButton("Controller")
+        self.op_ctrl.setToolTip("The controller in the firmware (also set by Tuning tests)")
+        self.op_ctrl.clicked.connect(lambda: ControllerDialog(self).exec())
+        row.addWidget(self.op_ctrl)
+        row.addStretch(1)
         self.op_home = QtWidgets.QPushButton("Return to start")
         self.op_home.setToolTip("Drive the LinMot back to 0 mm (open loop, -100 mm/s)")
         self.op_home.clicked.connect(self._op_home)
@@ -1127,59 +1370,51 @@ class MainWindow(QtWidgets.QMainWindow):
         self.op_banner.setVisible(False)
         cl.addWidget(self.op_banner)
         lv.addWidget(c)
-        c, cl = card("Now")
-        g = QtWidgets.QGridLayout()
-        g.setVerticalSpacing(2)
-        self.op_vals = {}
-        for i, (k, label) in enumerate([("r", "desired"), ("y", "actual"), ("e", "deviation")]):
-            g.addWidget(muted(label), i, 0)
-            v = QtWidgets.QLabel("–")
-            v.setObjectName("bigValue")
-            g.addWidget(v, i, 1, Qt.AlignRight)
-            self.op_vals[k] = v
-        self.op_state = muted("")
-        g.addWidget(self.op_state, 3, 0, 1, 2)
-        cl.addLayout(g)
-        lv.addWidget(c)
         c, cl = card("Targets")
         g = QtWidgets.QGridLayout()
         g.setHorizontalSpacing(8)
         g.setVerticalSpacing(3)
+        for j, head in enumerate(("target", "limit", "measured")):
+            g.addWidget(muted(head), 0, j, Qt.AlignRight if j else Qt.AlignLeft)
         self.op_t = {}
-        tips = {t["key"]: t["tip"] for t in pm.TARGETS}
-        lines = [("sse", "P5 |mean e|, 10 s", "≤ 3 mm", tips["sse_mm"] + "; live: sensor, last 10 s at a fixed "
-                  "setpoint (from 3 s after a change)"),
-                 ("jit", "P5 speed jitter, 10 s", "≤ 30 mm/s", tips["std_u_mm_s"] + "; live: last 10 s at a fixed "
-                  "setpoint (from 3 s after a change)"),
-                 ("max", "max |e|, 10 s", "", "largest deviation over the last 10 s (information)"),
-                 ("pm", "P6 PM (firmware gains)", "≥ 45° / 30°", "phase margins of the gains in the firmware at the "
-                  "design and the largest delay")]
-        for i, (k, name, lim, tip) in enumerate(lines):
+        tk = {t["key"]: t for t in pm.TARGETS}
+        lines = [("rise_s", "P1 rise time", "the slower of the two steps"),
+                 ("overshoot_mm", "P2 overshoot", "the larger of the two steps"),
+                 ("settle_s", "P3 settling", "the slower of the two steps"),
+                 ("lag30_mm", "P4 lag at 30 mm/s", "model: simulation of the gains in the firmware"),
+                 ("lag100_mm", "P4 lag at 100 mm/s", "model: simulation of the gains in the firmware"),
+                 ("sse_mm", "P5 steady error", "10 s at 500 mm, target still"),
+                 ("std_u_mm_s", "P5 speed jitter", "10 s at 500 mm, target still"),
+                 ("pm_deg", "P6 PM, design delay", "model: margins of the gains in the firmware"),
+                 ("pm_worst_deg", "P6 PM, largest delay", "model: margins of the gains in the firmware")]
+        for i, (k, name, how) in enumerate(lines, start=1):
+            tip = f"{tk[k]['tip']}. Here: {how}"
             a = QtWidgets.QLabel(name)
-            a.setToolTip(tip)
             v = QtWidgets.QLabel("–")
             v.setStyleSheet("font-weight: 600;")
             v.setTextFormat(Qt.RichText)
-            v.setToolTip(tip)
-            lm = muted(lim)
+            v.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            lm = muted(pm.limit_text(tk[k]))
+            lm.setWordWrap(False)
             for wdg in (a, v, lm):                      # never squeezed below one text line
+                wdg.setToolTip(tip)
                 wdg.setMinimumHeight(wdg.fontMetrics().height() + 4)
             g.addWidget(a, i, 0)
-            g.addWidget(v, i, 1, Qt.AlignRight)
-            g.addWidget(lm, i, 2)
+            g.addWidget(lm, i, 1, Qt.AlignRight)
+            g.addWidget(v, i, 2)
             self.op_t[k] = v
+        g.setColumnStretch(2, 1)
         cl.addLayout(g)
-        self.op_step = QtWidgets.QLabel("P1–P3: change the desired distance by 50 mm while running")
-        self.op_step.setWordWrap(True)
-        self.op_step.setTextFormat(Qt.RichText)
-        self.op_step.setToolTip("Rise time ≤ 0.3 s, overshoot ≤ 10 mm, settling ≤ 1 s, from the last setpoint change "
-                                "(sensor reading, smoothed); rated only for a step of 40-60 mm")
-        cl.addWidget(self.op_step)
-        p4 = muted("P4 moving target: measured in Tuning (moving-target test)")
-        p4.setToolTip(tips["max_abs_e_mm"])
-        cl.addWidget(p4)
-        hint = muted("P5 holds with the target standing still")
-        cl.addWidget(hint)
+        self.op_measured = muted("Not measured yet")
+        self.op_measured.setWordWrap(True)
+        cl.addWidget(self.op_measured)
+        self.op_measure_btn = QtWidgets.QPushButton("Measure")
+        self.op_measure_btn.setObjectName("primary")
+        self.op_measure_btn.setMinimumHeight(34)
+        self.op_measure_btn.setToolTip("Guided measurement of P1-P6: place the target, then the servo holds 500 mm "
+                                       "for 10 s and steps to 450 mm and back (about 20 s)")
+        self.op_measure_btn.clicked.connect(self._measure_clicked)
+        cl.addWidget(self.op_measure_btn)
         lv.addWidget(c)
         lv.addStretch(1)
         left_scroll = QtWidgets.QScrollArea()          # small screens: scroll instead of squeezing the text
@@ -1192,14 +1427,13 @@ class MainWindow(QtWidgets.QMainWindow):
         left_scroll.viewport().setAutoFillBackground(False)
         left.setAutoFillBackground(False)
         h.addWidget(left_scroll)
-        right = QtWidgets.QSplitter(Qt.Vertical)
         plots = QtWidgets.QFrame()
         plots.setObjectName("panel")
         pl = QtWidgets.QVBoxLayout(plots)
         pl.setContentsMargins(6, 6, 6, 6)
         self.op_plot = QtWidgets.QSplitter(Qt.Vertical)
-        self.op_pd, self.op_pe, self.op_pu = pg.PlotWidget(), pg.PlotWidget(), pg.PlotWidget()
-        for p, lab in [(self.op_pd, "distance [mm]"), (self.op_pe, "deviation [mm]"), (self.op_pu, "speed [mm/s]")]:
+        self.op_pd, self.op_pu = pg.PlotWidget(), pg.PlotWidget()
+        for p, lab in [(self.op_pd, "distance [mm]"), (self.op_pu, "speed command [mm/s]")]:
             p.showGrid(x=True, y=True, alpha=0.15)
             p.setLabel("left", lab)
             p.getAxis("left").setWidth(52)
@@ -1207,32 +1441,17 @@ class MainWindow(QtWidgets.QMainWindow):
         self.op_pu.setLabel("bottom", "t [s] (control node time)")
         self.op_pu.setYRange(-1.1 * MAX_SPEED_MM_S, 1.1 * MAX_SPEED_MM_S)   # the firmware's speed limit
         self.op_pu.getAxis("left").setTicks([[(v, str(v)) for v in (-int(MAX_SPEED_MM_S), 0, int(MAX_SPEED_MM_S))]])
-        self.op_pe.setXLink(self.op_pd)
         self.op_pu.setXLink(self.op_pd)
-        self.op_plot.setSizes([380, 190, 150])
+        self.op_plot.setSizes([500, 220])
         kw = dict(labelTextSize="8pt", brush=pg.mkBrush(255, 255, 255, 215), pen=pg.mkPen("#e3e7ee"))
         self.op_pd.addLegend(offset=(-8, 8), **kw)
         self.op_curves = {"r": self.op_pd.plot([], [], pen=pg.mkPen("#111827", width=1.4, style=Qt.DashLine),
                                                name="desired"),
                           "y": self.op_pd.plot([], [], pen=pg.mkPen(ACCENT, width=1.6), name="actual"),
-                          "e": self.op_pe.plot([], [], pen=pg.mkPen(DANGER, width=1.4)),
                           "u": self.op_pu.plot([], [], pen=pg.mkPen("#6b7280", width=1.2))}
-        self.op_pe.addItem(pg.InfiniteLine(pos=0, angle=0, pen=pg.mkPen("#9ca3af", width=1)))
+        self.op_pu.addItem(pg.InfiniteLine(pos=0, angle=0, pen=pg.mkPen("#9ca3af", width=1)))
         pl.addWidget(self.op_plot)
-        right.addWidget(plots)
-        logw = QtWidgets.QFrame()
-        logw.setObjectName("panel")
-        ll = QtWidgets.QVBoxLayout(logw)
-        ll.setContentsMargins(8, 6, 8, 6)
-        ll.setSpacing(4)
-        self.op_file = muted("Log file: written while running")
-        self.op_file.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        ll.addWidget(self.op_file)
-        self.op_events = QtWidgets.QListWidget()
-        ll.addWidget(self.op_events, 1)
-        right.addWidget(logw)
-        right.setSizes([520, 130])
-        h.addWidget(right, 1)
+        h.addWidget(plots, 1)
         return page
 
     def _set_screen(self, key):
@@ -1245,15 +1464,12 @@ class MainWindow(QtWidgets.QMainWindow):
             b.setChecked(k == key)
 
     def _op_event(self, text, level="info"):
-        colour = {"error": DANGER, "warn": WARN}.get(level, INK)
-        it = QtWidgets.QListWidgetItem(f"{datetime.datetime.now().strftime('%H:%M:%S')}  {text}")
-        it.setForeground(QtGui.QColor(colour))
-        self.op_events.insertItem(0, it)
+        self._message(level if level in ("warn", "error") else "info", text)
 
     def _op_reasons(self):
         r = []
         if not self.connected_port:
-            r.append("connect first")
+            r.append("the control node is not connected")
         elif self.stroke_written is None:
             r.append("tick 'Drive homed, target fixed' (writes the stroke)")
         if self.live_status.get("state") == STATE_ESTOP:
@@ -1280,7 +1496,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.op_reach_since = None
         self.op_btn.setText("■  Stop")
         self._restyle(self.op_btn, "danger")
-        self.op_file.setText(f"Log file: {path}")
         self.op_session_file = str(path)
         self.link.request("operate", {"setpoint": float(self.op_sp.value()), "csv": str(path)})
         return True
@@ -1291,7 +1506,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _op_home(self):
         if self.op_running or self.running or not self.connected_port or self.link.busy:
-            self._message("warn", "Return to start: connect, and stop first")
+            self._message("warn", "Return to start: stop first")
             return False
         self.link.request("home")
         self._op_event("Returning to 0 mm")
@@ -1307,25 +1522,22 @@ class MainWindow(QtWidgets.QMainWindow):
         if res["warnings"]:
             self._op_banner_set("; ".join(res["warnings"]), "error")
         self.op_last = res
+        if self.measure is not None:
+            self._measure_done(res)
 
     def _op_samples(self, rows):
         self.op_buf.extend(rows)
         a = np.array(self.op_buf, dtype=float)
         t = a[:, 0]
         m = t >= t[-1] - 30.0
-        e = a[:, 2] - a[:, 1]
         self.op_curves["r"].setData(t[m], a[m, 1])
         self.op_curves["y"].setData(t[m], a[m, 2], connect="finite")
-        self.op_curves["e"].setData(t[m], e[m], connect="finite")
         self.op_curves["u"].setData(t[m], a[m, 4])
         self.op_pd.setXRange(max(t[-1] - 30.0, t[0]), t[-1] + 0.5, padding=0)
         last = a[-1]
-        self.op_vals["r"].setText(f"{last[1]:.0f} mm")
-        self.op_vals["y"].setText("–" if not np.isfinite(last[2]) else f"{last[2]:.0f} mm")
-        self.op_vals["e"].setText("–" if not np.isfinite(e[-1]) else f"{e[-1]:+.1f} mm")
-        self._op_targets(a, t, e)
+        e = last[2] - last[1]
         lin, stroke = last[3], self.sp_stroke.value()      # out of reach: the LinMot at a limit, |e| large
-        ee = e[-1] if np.isfinite(e[-1]) else 0.0
+        ee = e if np.isfinite(e) else 0.0
         side = "farther" if lin <= 0.5 and ee < -20 else "closer" if lin >= stroke - 5.5 and ee > 20 else None
         now = time.monotonic()
         if side is None:
@@ -1334,39 +1546,83 @@ class MainWindow(QtWidgets.QMainWindow):
             self.op_reach_since, self.op_reach_side = now, side
         self._op_warn()
 
-    def _op_targets(self, a, t, e):
-        """Targets panel: P5 over the last 10 s, P1-P3 of the last setpoint change, P6 of the firmware gains."""
-        mark = lambda ok: f" <span style='color:{OK if ok else DANGER}'>{'✓' if ok else '✗'}</span>"
-        ch = np.flatnonzero(np.diff(a[:, 1]) != 0)       # the last setpoint change in the buffer
-        # P5 is defined at a fixed setpoint: the window starts 3 s after the start or the last setpoint change
-        calm_from = max(t[-1] - 10.0, (t[ch[-1] + 1] if len(ch) else t[0]) + 3.0)
-        w = (t >= calm_from) & np.isfinite(e)
-        if w.sum() > 20:
-            sse, jit = abs(float(np.mean(e[w]))), float(np.std(a[w, 4]))
-            self.op_t["sse"].setText(f"{sse:.1f} mm" + mark(sse <= 3.0))
-            self.op_t["jit"].setText(f"{jit:.0f} mm/s" + mark(jit <= 30.0))
-            self.op_t["max"].setText(f"{float(np.max(np.abs(e[w]))):.1f} mm")
-        else:
-            for k in ("sse", "jit", "max"):
-                self.op_t[k].setText("settling…")
-        if len(ch):
-            k = ch[-1] + 1
-            r0, r1, ts = a[k - 1, 1], a[k, 1], t[k]
-            since = t[-1] - ts
-            head = f"Last step {r0:.0f}→{r1:.0f}"
-            if since < 3.0:
-                self.op_step.setText(f"{head}: measuring… ({since:.1f} s)")
+    # Measure: the target fixed, the servo holds 500 mm (P5), then steps to 450 mm and back (P1-P3); P4 and P6
+    # from the model with the gains in the firmware.
+    def _measure_clicked(self):
+        reasons = self._op_reasons() + (["stop the servo first"] if self.op_running else [])
+        if reasons:
+            self._op_banner_set("Cannot measure: " + "; ".join(reasons), "error")
+            return False
+        self.measure_dlg = MeasureDialog(self)
+        self.measure_dlg.exec()
+        self.measure_dlg = None
+        return True
+
+    def _measure_start(self):
+        """Starts the sequence; False if the servo cannot start."""
+        self.op_sp.setValue(MEASURE_PLAN[0][1])
+        if not self._op_start_stop():
+            return False
+        self.measure = {"t0": time.monotonic(), "next": 1, "error": None}
+        self.measure_result = None
+        self.measure_timer.start(100)
+        return True
+
+    def _measure_tick(self):
+        if self.measure is None or not self.op_running:
+            self.measure_timer.stop()
+            return
+        t = time.monotonic() - self.measure["t0"]
+        i = self.measure["next"]
+        if i < len(MEASURE_PLAN) and t >= MEASURE_PLAN[i][0]:
+            self.measure["next"] += 1
+            sp = MEASURE_PLAN[i][1]
+            if sp is None:
+                self.measure_timer.stop()
+                self._op_start_stop()                   # stop: _op_done evaluates
             else:
-                m = pm.step_metrics(t[k - 1:] - ts, a[k - 1:, 2], r0, r1)
-                rated = 40 <= abs(r1 - r0) <= 60
-                parts = []
-                for key, label, lim, f_ in [("rise_s", "rise", 0.3, "{:.2f} s"), ("overshoot_mm", "overshoot", 10.0,
-                                            "{:.0f} mm"), ("settle_s", "settled", 1.0, "{:.2f} s")]:
-                    v = m.get(key)
-                    parts.append(f"{label} " + ("–" if v is None else f_.format(v)) +
-                                 (mark(v is not None and v <= lim) if rated and v is not None else ""))
-                self.op_step.setText(f"{head}: " + ", ".join(parts) + ("" if rated else
-                                     " <span style='color:#6b7280'>(rated at a 40-60 mm step)</span>"))
+                self.op_sp.setValue(sp)
+
+    def _measure_cancel(self):
+        if self.measure is not None:
+            self.measure["error"] = "cancelled"
+            self.measure_timer.stop()
+            if self.op_running:
+                self._op_start_stop()
+
+    def measure_progress(self):
+        """(seconds done, seconds in all) of a running measurement, else None."""
+        if self.measure is None:
+            return None
+        return min(time.monotonic() - self.measure["t0"], MEASURE_PLAN[-1][0]), MEASURE_PLAN[-1][0]
+
+    def _measure_done(self, res):
+        ms, self.measure = self.measure, None
+        self.measure_timer.stop()
+        err = ms["error"] or ("; ".join(res["warnings"]) if res["warnings"] else None)
+        if err is None and ms["next"] < len(MEASURE_PLAN):
+            err = "the servo stopped before the end"
+        if err is None:
+            r = measure_results(np.array(self.op_buf, dtype=float), self.model.K)
+            r.update({k: v for k, v in (self.fw_margins or {}).items() if k in MODEL_KEYS})
+            self.op_results = r
+            self.op_results_when = datetime.datetime.now().strftime("%H:%M")
+            self._show_results()
+        self.measure_result = err or "ok"
+        if self.measure_dlg is not None:
+            self.measure_dlg.finished_run(err)
+
+    def _show_results(self):
+        r = self.op_results or {}
+        for t in pm.TARGETS:
+            v = pm.target_value(t, r)
+            ok = pm.passes(t, v)
+            self.op_t[t["key"]].setText(pm.fmt_target_value(t, v) + ("" if ok is None else
+                                        f" <span style='color:{OK if ok else DANGER}'>{'✓' if ok else '✗'}</span>"))
+        if self.op_results is not None:
+            n = sum(1 for t in pm.TARGETS if pm.passes(t, pm.target_value(t, r)) is False)
+            self.op_measured.setText(f"Measured {self.op_results_when} at 500 mm · " +
+                                     ("all targets met" if n == 0 else f"{n} not met"))
 
     def _op_banner_set(self, text, kind):
         if not text:
@@ -1399,10 +1655,6 @@ class MainWindow(QtWidgets.QMainWindow):
             if text:
                 self._op_event(text, "error" if kind == "error" else "warn")
             self._op_banner_set(text, kind)
-        if self.op_running:
-            self.op_state.setText(f"running · LinMot {(st.get('linmot_mm') or 0):.1f} mm")
-        else:
-            self.op_state.setText(st.get("state_name", ""))
 
     # ---------------------------------------------------------------- helpers
     def _message(self, level, text):
@@ -1410,15 +1662,12 @@ class MainWindow(QtWidgets.QMainWindow):
             kind = level[3:]
             if kind == "gains":
                 kp, ti, td, ctrl, sig = (float(x) for x in (text.split(",") + ["300"])[:5])
-                self.op_ctrl.setText(f"Firmware: Kp {kp:.2f}  Ti {ti:.3f} s  Td {1000 * td:.0f} ms"
-                                     + (f" · Kalman predictor σA {sig:.0f}" if ctrl == 1 else ""))
-                m = self.model.margins({"Kp": kp, "Ti": ti, "Td": td, "controller": int(ctrl)})
-                if m:
-                    ok = lambda v, lim: f"<span style='color:{OK if v and v >= lim else DANGER}'>{'✓' if v and v >= lim else '✗'}</span>"
-                    self.op_t["pm"].setText(f"{fmt(m['pm_deg'], 1, 0, '°')} {ok(m['pm_deg'], 45)} / "
-                                            f"{fmt(m['pm_worst_deg'], 1, 0, '°')} {ok(m['pm_worst_deg'], 30)}")
+                self.fw_gains = {"Kp": kp, "Ti": ti, "Td": td, "controller": int(ctrl), "sigma_a": sig}
+                self.op_ctrl.setToolTip(("Kalman predictor" if ctrl == 1 else "PID") + f": Kp {kp:.2f} 1/s, "
+                                        f"Ti {ti:.3f} s, Td {1000 * td:.0f} ms" +
+                                        (f", σA {sig:.0f} mm/s²" if ctrl == 1 else "") + " (in the firmware)")
+                self.fw_margins = self.model.margins(self.fw_gains)
                 return
-            self._op_event(text, kind)
             level = "info" if kind == "info" else "warn"
         self.log.append({"i": len(self.log), "t": datetime.datetime.now().strftime("%H:%M:%S"), "level": level,
                          "text": text})
@@ -1435,37 +1684,37 @@ class MainWindow(QtWidgets.QMainWindow):
         w.style().polish(w)
 
     # ---------------------------------------------------------------- connection and setup
-    def _refresh_ports(self):
-        cur = self.port_combo.currentText()
-        self.port_combo.clear()
-        ports = [p.device for p in serial.tools.list_ports.comports()]
-        self.port_combo.addItems(ports + [SIMULATOR])
-        if cur:
-            self.port_combo.setCurrentText(cur)
-        return ports + [SIMULATOR]
+    @staticmethod
+    def node_ports():
+        """Serial ports of the control node's link: its FTDI USB-serial adapter (VID 0403)."""
+        return [p.device for p in serial.tools.list_ports.comports() if p.vid == NODE_USB_VID]
 
-    def _connect_clicked(self):
+    def _auto_connect(self):
+        if self.connecting or self.connected_port == SIMULATOR:
+            return
+        ports = self.node_ports()
         if self.connected_port:
-            if self.running:
-                self._message("warn", "Stop the test before disconnecting.")
-                return
-            self.link.request("disconnect")
+            if self.connected_port not in ports:    # unplugged
+                self.link.request("disconnect")
+        elif ports:
+            self.connecting = ports[0]
+            self.link.request("connect", ports[0])
         else:
-            self.btn_connect.setEnabled(False)
-            self.btn_connect.setText("…")
-            self.link.request("connect", self.port_combo.currentText())
+            self._badge("link", "not found", DANGER)
 
-    def _reset_connect(self):
-        self.btn_connect.setEnabled(True)
-        self.btn_connect.setText("Connect")
+    def _on_connect_failed(self, m):
+        port, self.connecting = self.connecting, None
+        if m != self.connect_error:                 # once, not on every retry
+            self._message("error", f"Connection failed: {m}")
+        self.connect_error = m
+        self._badge("link", f"{port or ''} no answer", DANGER)
 
     def _on_connected(self, port, st):
         self.connected_port = port
+        self.connecting, self.connect_error = None, None
+        self._badge("link", port, OK)
+        self.link.request("read_gains")
         self.stroke_written = None
-        self.btn_connect.setEnabled(True)
-        self.btn_connect.setText("Disconnect")
-        self._restyle(self.btn_connect, "")
-        self.port_combo.setEnabled(False)
         self.cb_homed.setChecked(False)
         self.dist_hist.clear()
         self._message("info", f"Connected to {port}.")
@@ -1474,9 +1723,6 @@ class MainWindow(QtWidgets.QMainWindow):
     def _on_disconnected(self, port):
         self.connected_port = None
         self.stroke_written = None
-        self._reset_connect()
-        self._restyle(self.btn_connect, "primary")
-        self.port_combo.setEnabled(True)
         for b, title in self.badges.values():
             b.setText(f"{title}  –")
         self.dist_hist.clear()
@@ -1592,15 +1838,11 @@ class MainWindow(QtWidgets.QMainWindow):
         g = self.gains()
         m = self.model.margins(g)
         self.cur_margins = m
-        (d1, d2), pred = self.model.delays(g), g["controller"] == 1
-        self.m_names["pm_deg"].setText(f"P6 PM, {'residual ' if pred else 'τ '}{1000 * d1:.1f} ms")
-        self.m_names["pm_worst_deg"].setText(f"P6 PM, {'residual ' if pred else 'τ '}{1000 * d2:.1f} ms")
-        for k in self.m_names:
-            self.m_names[k].setToolTip("residual delays with the predictor: Ts/2 + drive lag 2.5 ms, + 20 ms (largest "
-                                       "deviation of the dead time)" if pred else
-                                       next(t["tip"] for t in pm.TARGETS if t["key"] == k))
+        d1, d2 = self.model.delays(g)
+        self.m_names["pm_deg"].setText(f"P6 PM, τ {1000 * d1:.1f} ms")
+        self.m_names["pm_worst_deg"].setText(f"P6 PM, τ {1000 * d2:.1f} ms")
         for t in pm.TARGETS:
-            if t["test"] != "margins":
+            if t["test"] != "model":
                 continue
             val, mark = self.m_labels[t["key"]]
             v = pm.target_value(t, m)
@@ -1749,6 +1991,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if res.get("operate"):
             self._op_done(res)
             return
+        self.link.request("read_gains")                 # a test sends its gains to the firmware
         self.running = False
         self.live = None
         self.btn_run.setText("▶  Run test")
@@ -1851,7 +2094,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 k = f"{t['id']}_{t['key']}"
                 row[k] = v
                 row[k + "_pass"] = ok
-                if t["test"] != "margins":
+                if t["test"] != "model":
                     row[k + "_sim"] = pm.target_value(t, r.sim_metrics)
             for k, *_ in pm.FIELDS[r.type]:
                 row.setdefault(k, r.metrics.get(k))
@@ -1861,7 +2104,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _update_table(self):
         runs = sorted(self.runs.values(), key=lambda r: r.id)
         types = {r.type for r in runs}
-        tcols = [t for t in pm.TARGETS if t["test"] == "margins" or t["test"] in types]
+        tcols = [t for t in pm.TARGETS if t["test"] == "model" or t["test"] in types]
         heads = ["#", "Test", "Kp", "Ti [s]", "Td [ms]"] + [f"{t['id']} {t['quantity']}\n{pm.limit_text(t)}"
                                                              for t in tcols]
         self.table.setColumnCount(len(heads))
@@ -1967,7 +2210,7 @@ class MainWindow(QtWidgets.QMainWindow):
                                f" · {r.gains_text()}")
         rows = []
         for t, v, ok in r.ratings():
-            sim = "" if t["test"] == "margins" or r.type == "free" else \
+            sim = "" if t["test"] == "model" or r.type == "free" else \
                 pm.fmt_target_value(t, pm.target_value(t, r.sim_metrics))
             status = "✓" if ok else "✗" if ok is False else f"– ({pm.why_not(t)})"
             rows.append((f"{t['id']}  {t['quantity']}", pm.fmt_target_value(t, v), pm.limit_text(t), status, sim,
@@ -2131,7 +2374,8 @@ class MainWindow(QtWidgets.QMainWindow):
         a, g = self.api.add, self._on_gui
         a("status", "Connection, live status, gains with margins, test parameters, reachable setpoints, runs.", {},
           lambda: g(self._api_status))
-        a("ports", "Serial ports, plus 'Simulator'.", {}, lambda: g(self._refresh_ports))
+        a("ports", "Serial ports; the control node's (FTDI) are connected to automatically.", {},
+          lambda: {"all": [p.device for p in serial.tools.list_ports.comports()], "node": self.node_ports()})
         a("connect", "Connect to the control node or the simulator (waits up to 5 s).", {"port": "str"}, self._api_connect)
         a("disconnect", "Close the port (sends stop first).", {}, lambda: g(self._api_disconnect))
         a("stop", "STOP: command 0 at once (aborts a test; what was recorded is kept).", {},
@@ -2181,8 +2425,10 @@ class MainWindow(QtWidgets.QMainWindow):
         a("op_setpoint", "Operate: new desired distance (sent at once while running).", {"mm": "300-1000"},
           lambda mm: g(lambda: (self.op_sp.setValue(float(mm)), self.op_sp.value())[1]))
         a("op_home", "Operate: drive the LinMot back to 0 mm.", {}, lambda: g(self._op_home))
-        a("op_state", "Operate: running, last values, 10 s metrics, banner, events, log file.", {},
+        a("op_state", "Operate: running, targets (measured), measurement progress, banner, log file, messages.", {},
           lambda: g(self._api_op_state))
+        a("op_measure", "Operate: run the Measure sequence (target placed and still; the rig moves!), ~21 s; "
+                        "results in op_state.", {}, lambda: g(self._api_op_measure))
         a("sim_target", "Simulator only: put the target at this distance from the sensor [mm].", {"mm": "float"},
           lambda mm: g(lambda: self._api_sim_target(mm)))
         a("sim_target_motion", "Simulator only: a person moving the target (sine, amplitude mm, period s) or off.",
@@ -2204,11 +2450,9 @@ class MainWindow(QtWidgets.QMainWindow):
             port = SIMULATOR
 
         def go():
-            if self.port_combo.findText(port) < 0:
-                self.port_combo.addItem(port)
-            self.port_combo.setCurrentText(port)
-            if not self.connected_port:
-                self._connect_clicked()
+            if not self.connected_port and not self.connecting:
+                self.connecting = port
+                self.link.request("connect", port)
         self._on_gui(go)
         t_end = time.time() + 5
         while time.time() < t_end:
@@ -2219,8 +2463,21 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _api_disconnect(self):
         if self.connected_port:
-            self._connect_clicked()
+            self.link.request("disconnect")
         return True
+
+    def _api_op_measure(self):
+        """The Measure sequence without the dialog: the target must already be placed."""
+        reasons = self._op_reasons() + (["stop the servo first"] if self.op_running else [])
+        rc = self.reach()
+        if rc is None or not MEASURE_TARGET_MM[0] <= rc["home_mm"] <= MEASURE_TARGET_MM[1]:
+            reasons.append(f"place the target {MEASURE_TARGET_MM[0]:.0f}-{MEASURE_TARGET_MM[1]:.0f} mm from the "
+                           f"sensor (now {rc['home_mm']:.0f} mm)" if rc else "no distance")
+        if reasons:
+            raise RuntimeError("cannot measure: " + "; ".join(reasons))
+        if not self._measure_start():
+            raise RuntimeError("the servo did not start")
+        return {"started": True, "takes_s": MEASURE_PLAN[-1][0]}
 
     def _api_setup(self, homed, stroke):
         if stroke is not None:
@@ -2361,11 +2618,11 @@ class MainWindow(QtWidgets.QMainWindow):
     def _api_op_state(self):
         a = np.array(self.op_buf, dtype=float) if self.op_buf else None
         return {"running": self.op_running, "banner": self.op_warn_text or "",
-                "values": {k: v.text() for k, v in self.op_vals.items()},
-                "targets": {k: v.text() for k, v in self.op_t.items()}, "last_step": self.op_step.text(),
-                "samples": 0 if a is None else len(a), "file": self.op_file.text(),
-                "events": [self.op_events.item(i).text() for i in range(min(10, self.op_events.count()))],
-                "last": self.op_last, "linmot_mm": self.live_status.get("linmot_mm")}
+                "targets": {k: v.text() for k, v in self.op_t.items()}, "measured": self.op_measured.text(),
+                "results": self.op_results, "firmware_gains": self.fw_gains, "measuring": self.measure_progress(),
+                "measure_result": self.measure_result, "samples": 0 if a is None else len(a),
+                "file": self.op_session_file, "last": self.op_last, "linmot_mm": self.live_status.get("linmot_mm"),
+                "log": self.log[-10:]}
 
     def _sim(self):
         s = self.link.link
@@ -2402,6 +2659,7 @@ def main():
     OP_DIR = DATA_DIR.parent / "operate"
     QtWidgets.QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QtWidgets.QApplication(sys.argv)
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)   # light title bars and dialogs under a dark Windows theme
     app.setStyle("Fusion")
     app.setFont(QtGui.QFont("Segoe UI", 9))
     tmp = Path(tempfile.gettempdir())

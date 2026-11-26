@@ -77,34 +77,43 @@ constant T) are fitted again when they are loaded.
 The PC application of the servo, with two screens. Needs the control-node firmware with running mode (command 1),
 the gain registers 52-59 (Kp, Ti, Td, Tf), open-loop mode (the way back) and the ring recorder.
 
-    python pid_app.py             # opens maximised; choose the COM port, Connect
+    python pid_app.py             # opens maximised; connects to the control node by itself
     python pid_app.py --sim       # simulator with the rig's plant (K 1.017, dead time 48 ms, sensor noise and drift)
     python pid_app.py --size 1280x720
 
-- **Top bar** (both screens): Operate / Tuning, connection, state, STOP (command 0 at once), and the setup: stroke,
+- **Top bar** (both screens): Operate / Tuning, the control node's port (the app connects to the control node's FTDI
+  USB-serial adapter, VID 0403, whenever it is plugged in, and retries every 1.5 s), state, distance, LinMot position,
+  and the setup: stroke,
   "Drive homed, target fixed" (press Home and fix the target first; ticking writes the stroke, which makes the
   LinMot's position the zero) and the reachable setpoints (mean distance of the last second with the LinMot at 0 mm).
 
 **Operate** runs the servo with the gains in the firmware (the last ones sent from Tuning, or the defaults after a reset)
 until Stop. Inputs: desired distance (300-1000 mm; a change while running is sent at once) and Start/Stop; Start needs
-only the written stroke and no e-stop. It shows desired distance, actual distance and deviation, the state, rolling
-charts of the last 30 s (distance and setpoint, deviation, speed command) and mean |e|, max |e| and std of e over the last
-10 s. Banners: target too close (distance below 250 mm, or out of range at a high sensor voltage: red), target too far
+only the written stroke and no e-stop. It shows rolling charts of the last 30 s (distance and setpoint; speed command)
+and the targets P1-P6 with limit and the last measured value (Measure, below). Banners: target too close (distance below 250 mm, or out of range at a high sensor voltage: red), target too far
 (above 1100 mm, or out of range at a low voltage) and out of reach (the LinMot at a soft limit while |e| > 20 mm for
-0.5 s: move the target closer or farther), e-stop and sensor link lost (red). The event list logs start, stop,
-setpoint changes, warnings and faults. Every Start-Stop session is logged to
+0.5 s: move the target closer or farther), e-stop and sensor link lost (red); messages go to the status bar. Every
+Start-Stop session is logged to
 `data/operate/<date>/session-<HH-MM-SS>.csv` (t_s, setpoint_mm, distance_mm, deviation_mm, linmot_mm, speed_cmd_mm_s,
 state, sensor_state) from the recorder stream, so the times are the control node's. Stop leaves the slider where it is;
 "Return to start" drives it back to 0 mm.
 
 **Quantitative targets P1-P6** (report; one table, `TARGETS` in `pid_metrics.py`, used by both screens, the comparison
-table and the files): P1 rise time ≤ 0.3 s, P2 overshoot ≤ 10 mm, P3 settling ≤ 1 s (50 mm step); P4 max |e| ≤ 15 mm and
-mean |e| ≤ 8 mm (target at 0.1 m/s: moving-target test at 100 mm/s); P5 steady-state error ≤ 3 mm (step test) and speed
-jitter ≤ 30 mm/s (free run, target still); P6 phase margin ≥ 45° at the design delay and ≥ 30° at the largest delay
-(`tau_worst` in variants.json: largest raw τ + Ts/2). Tuning rates every run (✓/✗, or "–" when the test differs from the
-target's definition, e.g. not a 50 mm step or not 100 mm/s); Operate shows P5 live over 10 s, P1-P3 of the last setpoint
-change (rated for 40-60 mm) and P6 of the gains in the firmware; P4 is measured in Tuning only. Each target's
-definition is its tooltip.
+table and the files), all at a desired distance of 450-550 mm: P1 rise time ≤ 0.3 s, P3 settling ≤ 1 s (50 mm step);
+P2 overshoot ≤ 5 mm (after a 50 mm step or after a moving target stops); P4 steady lag ≤ 8 mm behind a target at a
+constant 30 mm/s and ≤ 25 mm at 100 mm/s; P5 steady-state error ≤ 3 mm (step test) and speed jitter ≤ 10 mm/s (free
+run, target still); P6 phase margin of the plain PID loop at the full dead time, ≥ 45° at the design delay and ≥ 30° at
+the largest delay (`tau_worst` in variants.json: largest raw τ + Ts/2), also for the predictor's gains. Tuning rates
+every run (✓/✗, or "–" when the test differs from the target's definition, e.g. not a 50 mm step); P4 and P6 come from
+the gains: P4 from a simulation of a target at a constant 30 and 100 mm/s at 500 mm (sensor noise and output steps,
+mean error over the last 1 s of a 3 s move), P6 from the margins. **Measure** (Operate) opens a dialog that shows the
+target's distance from the sensor with the slider at 0 mm; Measure is enabled at 520-650 mm (so that 450 and 500 mm are
+reachable). The servo then holds 500 mm for 10 s with the target still
+(P5 from 3 s on), steps to 450 mm and back to 500 mm, 4 s each, and stops (about 21 s, logged like any session). P1-P3
+are the worse of the two steps, from the own travel (exact for a fixed target, no sensor noise); P4 and P6 come from the
+model with the gains in the firmware. A target moved by hand is not measured: the hand's speed and stops cannot be
+repeated. The setpoint ramp test checks setpoint tracking and rates no target. Each target's definition is its
+tooltip.
 
 **Tuning** sends gains to the firmware and measures them:
 
@@ -117,8 +126,8 @@ definition is its tooltip.
   gains). The reach check uses the mean distance with 2 mm hysteresis. Running starts at r₀ and waits until the mean
   distance over 0.5 s is within 3 mm and the LinMot stands still; the control node records every frame into its ring
   and the app reads it while the test runs (live plot of the recorded data, no length limit). "Stop test" ends the test
-  normally and saves it; afterwards the LinMot returns to 0 mm (open loop at −100 mm/s). STOP, an e-stop, a lost mode or
-  a link error abort with command 0 (what was recorded is kept).
+  normally and saves it; afterwards the LinMot returns to 0 mm (open loop at −100 mm/s). An e-stop, a lost mode or a
+  link error abort with command 0 (what was recorded is kept).
 - **Centre**: Plots (distance, setpoint, simulation; speed command and LinMot rate; error), Metrics of the selected run
   (measured / simulated with `control_model.simulate`, the run's gains, no noise: step: rise time 10-90 %, overshoot,
   settling time, steady-state error, IAE; moving target: max and mean |e| on the ramps, e 1 s after the first ramp;

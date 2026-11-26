@@ -1,12 +1,13 @@
 """Metrics of the closed-loop tests of pid_app.py (no GUI). Distances in mm, times in s, e = y - r.
 
-The app passes the real distance (from the LinMot position, target fixed) for steps and moving-target runs,
+The app passes the real distance (from the LinMot position, target fixed) for steps and setpoint ramps,
 and the sensor reading for free runs.
 Setpoint step (t = 0 at the step): rise time 10-90 %, overshoot [% of the step], settling time into the
 band for good, steady-state error (mean e over the last 1 s), IAE = integral of |e| over t >= 0. The band is
 +-max(5 % of the step, 3 x the noise), the noise being the std of the smoothed distance over the last 2 s; the
 simulated response is judged with the measured run's band, so both use the same criterion.
-Moving target (setpoint ramp): max and mean |e| while the setpoint moves, and e 1 s after the first ramp has stopped.
+Setpoint ramp: max and mean |e| while the setpoint moves, and e 1 s after the first ramp has stopped (a check of
+setpoint tracking; P4, the lag behind a moving target, comes from the model).
 Free run: standard deviation of e and of the speed command.
 The step metrics use a centred 5-frame moving average (50 ms, no delay) against the sensor noise.
 """
@@ -99,28 +100,34 @@ FIELDS = {"step": [("rise_s", "rise time 10-90 %", "ms", 1000.0), ("overshoot_pc
 
 
 # ---------------------------------------------------------------- quantitative targets (report: P1-P6)
-# The single source for both screens of pid_app.py, its comparison table and its files. test: the run type whose
-# metric is rated ("margins": computed from the gains); tip: the one-line definition shown as tooltip.
+# The single source for both screens of pid_app.py, its comparison table and its files, at a desired distance of
+# 450-550 mm. test: the run type whose metric is rated ("model": computed from the gains by the plant model);
+# tip: the one-line definition shown as tooltip.
+RATED_MM = (450.0, 550.0)
 TARGETS = [
     {"id": "P1", "quantity": "rise time 10-90 %", "key": "rise_s", "cmp": "<=", "limit": 0.3, "unit": "s",
      "test": "step", "tip": "50 mm step: first-order response with Tc = τ after the dead time, 10-90 % in about 2.2·Tc ≈ 0.15 s, + ramp margin"},
-    {"id": "P2", "quantity": "overshoot", "key": "overshoot_mm", "cmp": "<=", "limit": 10.0, "unit": "mm",
-     "test": "step", "tip": "50 mm step: largest distance past the new setpoint (real distance), ≤ 20 % of the step"},
+    {"id": "P2", "quantity": "overshoot", "key": "overshoot_mm", "cmp": "<=", "limit": 5.0, "unit": "mm",
+     "test": "step", "tip": "largest distance past the final value after a 50 mm setpoint step or after a moving "
+                            "target stops: blind speed 30 mm/s × blind time 0.13 s (largest delay) ≈ 4 mm"},
     {"id": "P3", "quantity": "settling time", "key": "settle_s", "cmp": "<=", "limit": 1.0, "unit": "s",
      "test": "step", "tip": "50 mm step: until the distance stays within ±max(5 % of the step, 3 × standstill wander)"},
-    {"id": "P4", "quantity": "max |e|, target 0.1 m/s", "key": "max_abs_e_mm", "cmp": "<=", "limit": 15.0,
-     "unit": "mm", "test": "ramp", "tip": "target moving at 0.1 m/s (moving-target test at 100 mm/s): largest |e| on "
-                                         "the ramps, real distance"},
-    {"id": "P4", "quantity": "mean |e|, target 0.1 m/s", "key": "mean_abs_e_mm", "cmp": "<=", "limit": 8.0,
-     "unit": "mm", "test": "ramp", "tip": "target moving at 0.1 m/s: mean |e| on the ramps, real distance"},
+    {"id": "P4", "quantity": "steady lag, target 30 mm/s", "key": "lag30_mm", "cmp": "<=", "limit": 8.0, "unit": "mm",
+     "test": "model", "tip": "target moving at a constant 30 mm/s: mean error over the last 1 s of a 3 s move "
+                             "(simulation of these gains at 500 mm). deadband + (v − v_ff)/(K·Kp) = 4 mm, × 2"},
+    {"id": "P4", "quantity": "steady lag, target 100 mm/s", "key": "lag100_mm", "cmp": "<=", "limit": 25.0,
+     "unit": "mm", "test": "model", "tip": "target moving at a constant 100 mm/s: mean error over the last 1 s of a "
+                                           "3 s move (simulation at 500 mm). Same formula = 13 mm, × 2"},
     {"id": "P5", "quantity": "steady-state error", "key": "sse_mm", "cmp": "<=", "limit": 3.0, "unit": "mm",
      "abs": True, "test": "step", "tip": "fixed target: |mean e| over the last 1 s of the step test, real distance"},
-    {"id": "P5", "quantity": "speed jitter", "key": "std_u_mm_s", "cmp": "<=", "limit": 30.0, "unit": "mm/s",
+    {"id": "P5", "quantity": "speed jitter", "key": "std_u_mm_s", "cmp": "<=", "limit": 10.0, "unit": "mm/s",
      "test": "free", "tip": "fixed target: standard deviation of the speed command (free run, target still)"},
     {"id": "P6", "quantity": "PM, design delay", "key": "pm_deg", "cmp": ">=", "limit": 45.0, "unit": "°",
-     "test": "margins", "tip": "phase margin at the design delay (mean + 1σ + Ts/2, 66.6 ms)"},
+     "test": "model", "tip": "phase margin of the plain PID loop at the design dead time (mean + 1σ + Ts/2, 66.6 ms), "
+                             "also for the predictor's gains"},
     {"id": "P6", "quantity": "PM, largest delay", "key": "pm_worst_deg", "cmp": ">=", "limit": 30.0, "unit": "°",
-     "test": "margins", "tip": "phase margin at the largest delay (largest raw τ measured + Ts/2, 103 ms)"},
+     "test": "model", "tip": "phase margin of the plain PID loop at the largest dead time (largest raw τ measured + "
+                             "Ts/2, 103 ms)"},
 ]
 
 
@@ -148,13 +155,11 @@ def applies(t, run_type, params):
         return False
     if t["id"] in ("P1", "P2", "P3") and not 40 <= abs(params.get("r1", 0) - params.get("r0", 0)) <= 60:
         return None
-    if t["id"] == "P4" and not 90 <= params.get("speed", 0) <= 110:
-        return None
     return True
 
 
 def why_not(t):
-    return {"P4": "target defined at 100 mm/s"}.get(t["id"], "target defined at a 50 mm step")
+    return "target defined at a 50 mm step"
 
 
 def passes(t, v):
@@ -167,7 +172,7 @@ def rate_run(run_type, params, metrics, margins):
     """[(target, value, verdict)] for the targets that concern this run; verdict True/False, or None if not rated."""
     out = []
     for t in TARGETS:
-        if t["test"] == "margins":
+        if t["test"] == "model":
             v = target_value(t, margins)
             out.append((t, v, passes(t, v)))
             continue
