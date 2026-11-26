@@ -217,3 +217,107 @@ sensor's steps limit the accuracy to about ± half a step; at 450-550 mm the sys
 alternatives (simulated): a smaller measurement noise (R × 2: shook the speed estimate on the rig), ignoring
 innovations smaller than a step (slower, more error), cutting the feed-forward only when the target decelerates (the
 deceleration is seen too late) and a global speed limit (it would also slow setpoint steps, which need none).
+
+## 8. Comparison chain (planned 2026-11-26)
+
+What each part of the controller is worth, measured by adding one part at a time to a textbook baseline. The
+difference between neighbouring stages is that part's contribution; the order decides how the credit is split, so the
+report states it. Every stage is tuned to its best (procedure below), so a stage is never judged with gains made for
+the previous one.
+
+| Stage | Controller | Added | Kp starts from (SIMC, τc = θ_eff) |
+|---|---|---|---|
+| 0 | P(I) on the reading through a first-order low-pass Tf (controller 0) | The textbook baseline; SIMC PI as a side variant, to show why I is left out | θ + Tf (117 ms at Tf 50 ms) → 3.97 1/s |
+| 1 | + shaping | Error deadband max(3 mm, half a sensor step); half gain for small errors, double beyond 20 mm (no speed estimate yet: half gain at every small error); slew limit on corrections below 60 mm/s | as 0 |
+| 2 | Kalman filter instead of the low-pass | The distance estimate only (own travel as input, no projection, no feed-forward); still as old as the reading | θ (67 ms) → about 6.9 1/s |
+| 3 | + Smith | Adds back the own travel the sensor has not shown yet: K × the counted travel over the last θ. Counting, not a guess; it relies on K and θ. On the low-pass the added travel passes the same filter Tf | the remaining delay; Kp then limited by noise |
+| 4 | + target prediction (Kalman only: needs the speed estimate) | Projection v·τ, speed feed-forward capped at 30 mm/s, speed deadband max(8 mm/s, one sensor step per second), half gain only while the target stands still | as 3 |
+| 5 | + setpoint profile | A setpoint change follows a planned path (3000 mm/s², up to 400 mm/s) with its speed fed forward; changes only P1-P3. Stage 5 is the current controller | as 3 |
+
+- **Shaping before the filters:** without deadbands every variant hunts on the sensor's level flicker, and P5 fails
+  for all of them; stage 0 stays as the one reference without them.
+- **Decision after stage 2:** the Kalman filter is *clearly better* than the low-pass if, both at their best tuning, it
+  is at least 20 % better on the P4 lag or on the P5 jitter and no more than 10 % worse on any other target. Then
+  stages 3-5 build on the Kalman filter only; otherwise stage 3 runs on both filters, stage 5 on the better one.
+- **Expected:** 0 → 1 a calm standstill (P5) with more lag; 1 → 2 a higher Kp at the same noise; 2 → 3 faster
+  corrections and steps; 3 → 4 following a moving target (P4) and stops without overshoot (P2); 4 → 5 P1-P3 only.
+  In stages 2-4 a setpoint jump meets a higher Kp and may overshoot; stage 5 removes that.
+
+**Tuning procedure, at every stage:**
+
+1. **Start from SIMC** with the stage's effective delay θ_eff: Kp = 1/(2·K·θ_eff), Ti = 8·θ_eff (K = 1.08).
+2. **Simulation search** (`control_model.simulate` with the sensor's noise and output steps, at 500 mm): a grid over
+   Kp and Ti, with Ti = 0 (pure P) among the options, and the stage's own new parameter if it has one (Tf at stage 0,
+   σA at stage 2, the speed cap at stage 4). The shaping keeps its designed values.
+3. **Choice by a fixed rule:** first the hard targets must hold (P2 ≤ 5 mm after steps and stops, P5 jitter
+   ≤ 10 mm/s, P6 ≥ 45° / 30°); among the gains that pass, the smallest P4 lag; if none passes everything, the one with
+   the fewest misses, named.
+4. **Rig tuning:** Measure (P1-P3, P5) for the simulation's choice and its neighbours (Kp 0.6-1.25 × the choice and
+   the stage's own parameter one step either side; automated through the app's API, ~25 s each), choice by the same
+   rule on the rig's values, then a hand test of the best (P2 on stops, standstill). The simulator's sensor does not
+   flicker between levels, so P2 and P5 can come out worse on the rig; the rig's values decide.
+5. **Record** per stage: the SIMC gains, the tuned gains and their distance from SIMC, P1-P6 simulated and measured.
+
+On the rig: at least stages 0, 1 and 5, plus whichever of 2-4 changes the most in simulation (each needs its
+controller choice in the firmware). Expected at stage 0: Ti goes to 0 (SIMC PI overshoots ~14 mm on steps and
+~18 mm on stops in simulation at every Tf) and Kp lands near the SIMC value unless the rig's jitter forces it lower.
+
+### 8.1 Stage 0: SIMC P(I) on the low-passed reading (2026-11-26)
+
+**Search** (simulation, 500 mm, 4 seeds): Tf 30/50/70/100 ms × Kp 0.6-2.0 × SIMC × Ti 0 or 1-4 × 8θ_eff, 96 sets.
+No set meets every target. Every PI fails P2: SIMC PI overshoots 13-14 mm on steps and 17-19 mm on stops at every Tf
+(the integral pays back the lag it removes); a longer Ti overshoots less but keeps the lag. Pure P sets miss 2
+targets at best. Among those, the rule's tie-break (smallest P4) would take Tf 30 ms, Kp 6.0 (1.25 × SIMC), which
+misses P2 by 2.6 mm and P5 by 9 mm/s; the misses are weighed by how far they exceed the limit instead, which takes
+SIMC P exactly: Tf 50 ms, Kp 3.97 1/s, Ti 0 (misses P2 on stops by 0.9 mm and P5 at the limit); the rig tuning below moves it to Tf 60 ms.
+
+| SIMC, Tf 50 ms | P1 rise | P2 step | P2 stop (mean / max) | P3 | P4 30 / 100 | P5 sse / jitter | P6 |
+|---|---|---|---|---|---|---|---|
+| P, simulated | 0.26 s | 2.9 mm | 3.5 / 5.9 mm | 0.32 s | 7.1 / 23.6 mm | – / 10.0 mm/s | 62° / 53° |
+| P, rig (Measure, session 14-46-24) | 0.22 s | 6.8 mm | – | 0.23 s | (model) 7.1 / 23.5 mm | 0.1 mm / 8.5 mm/s | 62° / 53° |
+| P, rig hand test (14-48-12) | | | 3.7 / 8.8 mm | | | | |
+| PI (Ti 0.93 s), simulated | 0.26 s | 13.8 mm | 17.8 / 22.1 mm | 1.23 s | 0.8 / 2.8 mm | – / 8.3 mm/s | 50° / 42° |
+| PI, rig (Measure, 14-46-54) | 0.20 s | 15.1 mm | – | 0.90 s | (model) 1.1 / 2.2 mm | 0.0 mm / 9.6 mm/s | 47° / 38° |
+| Textbook SIMC PI, no low-pass (Kp 6.95, Ti 0.533 s), simulated | 0.13 s | 13.3 mm | 16.9 / 22.5 mm | 1.38 s | 1.1 / 1.4 mm | – / 29.9 mm/s | 47° / 31° |
+| Textbook SIMC PI, rig (Measure, 14-52-47) | 0.11 s | 26.3 mm | – | 0.56 s | (model) 0.9 / 2.2 mm | 0.1 mm / 22.0 mm/s | 47° / 31° |
+
+**Rig tuning** (Measure at 500 mm, target fixed, one run each; P4 and P6 from the model with those gains):
+
+| Tf | Kp (× SIMC) | P1 rise | P2 step | P3 | P4 30 / 100 | P5 jitter | Misses |
+|---|---|---|---|---|---|---|---|
+| 50 ms | 2.38 (0.6) | 0.55 s | 1.8 mm | 0.54 s | 12.4 / 39.9 mm | 5.0 mm/s | P1, P4 |
+| 50 ms | 3.18 (0.8) | 0.35 s | 2.2 mm | 0.35 s | 10.1 / 31.1 mm | 6.2 mm/s | P1, P4 |
+| 50 ms | 3.60 (0.91) | 0.32 s | 3.5 mm | 0.45 s | 8.4 / 26.5 mm | 7.9 mm/s | P1, P4 |
+| 50 ms | 3.97 (1.0) | 0.25 s | 6.1 mm | 0.25 s | 7.1 / 23.5 mm | 7.8 mm/s | P2 (+21 %) |
+| 50 ms | 4.96 (1.25) | 0.17 s | 9.1 mm | 2.36 s | 4.4 / 19.5 mm | 10.5 mm/s | P2, P3, P5 |
+| 60 ms | 3.30 (0.9) | 0.29 s | 4.1 mm | 0.28 s | 10.4 / 29.4 mm | 6.4 mm/s | P4 (+30 / +18 %) |
+| **60 ms** | **3.66 (1.0)** | **0.25 s** | **3.7 mm** | **0.27 s** | **8.5 / 26.1 mm** | **6.1 mm/s** | **P4 (+6 / +4 %)** |
+| 60 ms | 4.00 (1.09) | 0.23 s | 5.7 mm | 2.29 s | 7.7 / 23.1 mm | 8.6 mm/s | P2 (+13 %), P3 |
+| 70 ms | 2.03 (0.6) | 0.65 s | 2.0 mm | 2.02 s | 14.6 / 46.7 mm | 3.6 mm/s | P1, P3, P4 |
+| 70 ms | 2.71 (0.8) | 0.43 s | 1.6 mm | 0.59 s | 11.4 / 34.1 mm | 4.8 mm/s | P1, P4 |
+| 70 ms | 3.39 (1.0) | 0.29 s | 2.9 mm | 0.33 s | 10.0 / 28.2 mm | 6.1 mm/s | P4 |
+| 70 ms | 4.24 (1.25) | 0.21 s | 8.7 mm | 0.23 s | 7.4 / 22.2 mm | 9.0 mm/s | P2 (+74 %) |
+
+**Stage 0 result: SIMC P on the reading through a 60 ms low-pass, Kp 3.66 1/s** (= 1/(2·K·(θ + Tf)), Ti 0). At each filter (50, 60, 70 ms) the SIMC Kp was the best of the Kp values tried around it. Every
+row with the fewest misses has one; weighed by how far it exceeds the limit, the 60 ms row (P4 by 4-6 %) beats the
+50 ms SIMC row (P2 by 21 % on steps, 76 % on stops). Hand test (session 15-27-37): stops from ≤ 250 mm/s without
+overshoot, a stop from 533 mm/s 11.7 mm (both SIMC P settings overshoot fast stops by about 2 mm per 100 mm/s: a
+bare P cannot see the stop coming); at standstill 5.1 corrections per second (Tf 50: 10.7), delay 270 ms. The figures
+`ctrl-stage0-*.png` show this controller as stage 0.
+
+- **The textbook SIMC PI** (θ only, no filter: Kp = 1/(2Kθ) = 6.95 1/s, Ti = 8θ = 0.533 s) overshoots 25-26 mm on
+  both steps of the rig (13 mm simulated) and never stands still: during the 10 s hold the slider travels 150 mm over
+  an 11 mm range, the command scattering 22 mm/s. Figures (script `docs/report-src/control/stage0_figs.py`):
+  `ctrl-stage0-steps.png` (the 500 → 450 mm step of the three variants, distance from the slider's travel, ±5 mm band
+  = P2), `ctrl-stage0-hold.png` (the slider during the hold, target still) and `ctrl-stage0-hand.png` (hand tests at
+  500 mm, SIMC P at Tf 60 ms (15-27-37) and textbook SIMC PI (14-55-46): the target's position from the reading and the
+  slider's, r + K·p). In its hand test the textbook PI overshoots the stops by up to ~30 mm (one clean stop at
+  305 mm/s: 29.7 mm) and swings at every reversal; the SIMC P stays within 9 mm.
+- **The I term is left out**, as at the design stage: the plant integrates, so P reaches every fixed setpoint; I only
+  removes the lag behind a moving target and pays it back as overshoot, on the rig as in simulation.
+- **The P on the rig** steps faster than simulated (0.22 s) but overshoots 6.8 mm instead of 2.9 mm, and in the hand
+  test stops from 410-430 mm/s overshoot 8-9 mm. At standstill it is never quite still: 10.7 corrections per second,
+  the slider creeping 5.7 mm/s (the predictor controller at 350 mm: 1.2/s, 0.2 mm/s). Without a deadband, P follows
+  the low-passed reading inside one sensor level (7 mm at 500 mm) until the level flips, so the slider wanders by up to
+  a step; the simulator's sensor does not flicker between levels and does not show it. Delay behind a moving target:
+  250 ms (predictor: 190 ms). Stage 1 adds the shaping against exactly this.
