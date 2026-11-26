@@ -41,7 +41,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # and that + 20 ms (the largest measured deviation of the dead time from its mean) as the largest.
 EST = dict(K=1.08, tau=0.070, ff=True, dead=3.0, vdead=8.0, r_rate=400.0, r_acc=3000.0,
            kalman=dict(n=7, sigma_a=300.0, r_scale=4.0, gate=3.0, adapt=(1.0, 15.0), vcap=30.0),
-           dead_q=0.5, vdead_q=1.0, kp_small=0.5, e_big=10.0, e_fast=20.0, kp_fast=2.0, c_acc=1000.0, c_acc_v=60.0)  # = pid_controller.c + kalman2_filter.c
+           dead_q=0.5, vdead_q=1.0, kp_small=0.5, soft_still=True, e_big=10.0, e_fast=20.0, kp_fast=2.0, c_acc=1000.0,
+           c_acc_v=60.0)  # = pid_controller.c + kalman2_filter.c
 TAU_RES_DESIGN = TS / 2 + 0.0025
 TAU_RES_WORST = TAU_RES_DESIGN + 0.020
 COLORS = dict(Fast="#17becf", Calm="#bcbd22", A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f", Pred="#000000")
@@ -333,6 +334,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 e = np.sign(e) * max(abs(e) - sdb * dz, 0.0)
             if est and est.get("kp_small"):                   # kp_small x Kp for small errors, Kp beyond e_big,
                 ks, eb = est["kp_small"] * kp, est["e_big"]   # kp_fast x Kp beyond e_fast
+                if est.get("soft_still") and abs(vd) > max(est["vdead"], est.get("vdead_q", 0.0) * sensor_step_mm(ym_c)):
+                    ks = kp                                    # the target moves: full gain (no extra lag)
                 up = ks * e if abs(e) <= eb else np.sign(e) * (ks * eb + kp * (abs(e) - eb))
                 if est.get("e_fast") and abs(e) > est["e_fast"]:
                     up += np.sign(e) * (est["kp_fast"] - 1.0) * kp * (abs(e) - est["e_fast"])

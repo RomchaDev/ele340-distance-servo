@@ -25,7 +25,8 @@ static float ui1, e1, yf1;                  // integral, error and filtered dist
                                             // 30 mm/s moves the slider 3 mm, the noise. Faster targets: P closes the gap
 #define PRED_R_RATE   400.0f                // setpoint profile: a new setpoint is approached at up to this speed [mm/s]
 #define PRED_R_ACC    3000.0f               // ... accelerating and braking at this rate [mm/s^2] (below the LinMot's)
-#define PRED_SOFT_MM  10.0f                 // the first 10 mm of error beyond the deadband get half the gain, ...
+#define PRED_SOFT_MM  10.0f                 // at a still target, the first 10 mm of error beyond the deadband get half
+                                            // the gain (a moving target the full gain: no extra lag), ...
 #define PRED_FAST_MM  20.0f                 // ... errors beyond 20 mm double gain (a fast target is caught up),
 #define PRED_C_ACC    1000.0f               // and a small correction changes speed at most this fast [mm/s^2] ...
 #define PRED_C_SLOW   60.0f                 // ... below this speed [mm/s]: a sensor step or small target move gives a
@@ -53,8 +54,9 @@ static float deadband(float x, float d)    { return (x > d) ? x - d : (x < -d) ?
 static float sensor_step_mm(float d)       { return 6.0f * (d / 450.0f) * (d / 450.0f); }
 
 // dead: errors within +-dead give no reaction (continuous: outside, the error counts minus dead);
-// soft: half the gain for the first PRED_SOFT_MM beyond it, double gain beyond PRED_FAST_MM (continuous)
-static float pid(float y, float r, const PidGains *g, float ff, float dead, bool soft)
+// shaped: double gain beyond PRED_FAST_MM and, if `still` (the target stands still), half the gain for the first
+// PRED_SOFT_MM beyond the deadband (continuous)
+static float pid(float y, float r, const PidGains *g, float ff, float dead, bool shaped, bool still)
 {
     float kp = nonnegative(g->kp), ti = nonnegative(g->ti), td = nonnegative(g->td);
     float tf = nonnegative(g->tf);
@@ -66,8 +68,8 @@ static float pid(float y, float r, const PidGains *g, float ff, float dead, bool
     }
     float e  = deadband(y - r, dead);
     float up = kp * e;
-    if (soft) {
-        up = (fabsf(e) <= PRED_SOFT_MM) ? 0.5f * kp * e : kp * (e - copysignf(0.5f * PRED_SOFT_MM, e));
+    if (shaped) {
+        if (still) up = (fabsf(e) <= PRED_SOFT_MM) ? 0.5f * kp * e : kp * (e - copysignf(0.5f * PRED_SOFT_MM, e));
         if (fabsf(e) > PRED_FAST_MM) up += kp * (e - copysignf(PRED_FAST_MM, e));
     }
     float a  = tf / (tf + ts);
@@ -139,7 +141,7 @@ Result HandlePidController(void)
     App_ControllerChoice(&choice);
     if (choice != 1u) {                                    // plain PID
         lastChoice = choice;
-        return App_SetSpeedCommand(pid((float)y, (float)r, &g, 0.0f, 0.0f, false));
+        return App_SetSpeedCommand(pid((float)y, (float)r, &g, 0.0f, 0.0f, false, false));
     }
     float pos, ff, ffr;
     bool init = reset || lastChoice != 1u;
@@ -149,7 +151,8 @@ Result HandlePidController(void)
     float rp = profile((float)r, m, init, &ffr);             // the profile starts where the distance is
     float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm(m));
     if (init) corr = 0.0f;
-    float c = pid(m, rp, &g, ff, dead, true);             // correction: P and the target's speed
+    float c = pid(m, rp, &g, ff, dead, true, ff == 0.0f); // correction: P and the target's speed (still: no speed
+                                                          // beyond the speed deadband)
     float step = PRED_C_ACC * PID_TS_S;
     if (fabsf(c) >= PRED_C_SLOW) corr = c;                // large: the LinMot ramps it
     else corr = (c > corr + step) ? corr + step : (c < corr - step) ? corr - step : c;

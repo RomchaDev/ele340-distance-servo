@@ -198,7 +198,9 @@ simulator (`control_model.py`, sensor stepping added).
    450 mm, ~15 mm at 700 mm, ~20 mm at 850 mm, then jumps (a constant voltage step on a curve whose slope falls with
    d²). After a stop, a stale level makes the slider creep, and the filter reads "I move, the distance does not
    change" as target motion. The deadbands grow with the distance: max(3 mm, half a step) and max(8 mm/s, one step per
-   second). P has half the gain for the first 10 mm beyond the deadband and double beyond 20 mm, and a correction
+   second). P has half the gain for the first 10 mm beyond the deadband (only while the target stands still, since
+   2026-11-26: a moving target gets the full gain, so P adds no lag; P4 5.6 / 21.1 mm instead of 8.8 / 25.8 mm in
+   simulation) and double beyond 20 mm, and a correction
    below 60 mm/s changes speed at most 1000 mm/s², so a step or a small move gives a gentle correction and a large
    one starts at once.
 
