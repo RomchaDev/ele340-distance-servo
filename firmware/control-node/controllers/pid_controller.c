@@ -55,8 +55,9 @@ static float sensor_step_mm(float d)       { return 6.0f * (d / 450.0f) * (d / 4
 
 // dead: errors within +-dead give no reaction (continuous: outside, the error counts minus dead);
 // shaped: double gain beyond PRED_FAST_MM and, if `still` (the target stands still), half the gain for the first
-// PRED_SOFT_MM beyond the deadband (continuous)
-static float pid(float y, float r, const PidGains *g, float ff, float dead, bool shaped, bool still)
+// PRED_SOFT_MM beyond the deadband (continuous); lowpass: on the reading through the low-pass Tf (the predictor's
+// distance is already smoothed)
+static float pid(float y, float r, const PidGains *g, float ff, float dead, bool shaped, bool still, bool lowpass)
 {
     float kp = nonnegative(g->kp), ti = nonnegative(g->ti), td = nonnegative(g->td);
     float tf = nonnegative(g->tf);
@@ -68,8 +69,8 @@ static float pid(float y, float r, const PidGains *g, float ff, float dead, bool
     }
     float a  = tf / (tf + ts);
     float yf = a * yf1 + (1.0f - a) * y;                    // the reading through the low-pass Tf
-    float e  = deadband((shaped ? y : yf) - r, dead);      // plain PID: on the low-passed reading; the
-    float up = kp * e;                                      // predictor's distance is already smoothed
+    float e  = deadband((lowpass ? yf : y) - r, dead);
+    float up = kp * e;
     if (shaped) {
         if (still) up = (fabsf(e) <= PRED_SOFT_MM) ? 0.5f * kp * e : kp * (e - copysignf(0.5f * PRED_SOFT_MM, e));
         if (fabsf(e) > PRED_FAST_MM) up += kp * (e - copysignf(PRED_FAST_MM, e));
@@ -101,6 +102,15 @@ static float profile(float r, float from, bool init, float *ff)
     profPos += profSpeed * ts;
     *ff = -profSpeed / PRED_K;                             // a smaller setpoint: move towards the target
     return profPos;
+}
+
+// A correction below PRED_C_SLOW changes speed at most PRED_C_ACC; a large one goes through (the LinMot ramps it).
+static float slew(float c)
+{
+    float step = PRED_C_ACC * PID_TS_S;
+    if (fabsf(c) >= PRED_C_SLOW) corr = c;
+    else corr = (c > corr + step) ? corr + step : (c < corr - step) ? corr - step : c;
+    return corr;
 }
 
 // Returns the distance the controller uses and, through *ff, the speed that follows the target.
@@ -139,9 +149,15 @@ Result HandlePidController(void)
     Read_PidGains(&g);
     uint8_t choice;
     App_ControllerChoice(&choice);
-    if (choice != 1u) {                                    // plain PID
+    if (choice == 0u) {                                    // plain PID on the low-passed reading
         lastChoice = choice;
-        return App_SetSpeedCommand(pid((float)y, (float)r, &g, 0.0f, 0.0f, false, false));
+        return App_SetSpeedCommand(pid((float)y, (float)r, &g, 0.0f, 0.0f, false, false, true));
+    }
+    if (choice == 2u) {                                    // comparison chain, stage 1: the plain PID with the
+        if (reset || lastChoice != 2u) corr = 0.0f;        // predictor's shaping (no speed estimate: half gain at
+        lastChoice = choice;                               // every small error), no predictor, no profile
+        float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm((float)r));
+        return App_SetSpeedCommand(limit(slew(pid((float)y, (float)r, &g, 0.0f, dead, true, true, true)), U_MAX));
     }
     float pos, ff, ffr;
     bool init = reset || lastChoice != 1u;
@@ -151,10 +167,7 @@ Result HandlePidController(void)
     float rp = profile((float)r, m, init, &ffr);             // the profile starts where the distance is
     float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm(m));
     if (init) corr = 0.0f;
-    float c = pid(m, rp, &g, ff, dead, true, ff == 0.0f); // correction: P and the target's speed (still: no speed
-                                                          // beyond the speed deadband)
-    float step = PRED_C_ACC * PID_TS_S;
-    if (fabsf(c) >= PRED_C_SLOW) corr = c;                // large: the LinMot ramps it
-    else corr = (c > corr + step) ? corr + step : (c < corr - step) ? corr - step : c;
-    return App_SetSpeedCommand(limit(corr + ffr, U_MAX)); // plus the setpoint profile, shaped by itself
+    float c = pid(m, rp, &g, ff, dead, true, ff == 0.0f, false);   // correction: P and the target's speed
+                                                          // (still: no speed beyond the speed deadband)
+    return App_SetSpeedCommand(limit(slew(c) + ffr, U_MAX));   // plus the setpoint profile, shaped by itself
 }

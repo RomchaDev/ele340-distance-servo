@@ -760,7 +760,8 @@ class ControllerDialog(QtWidgets.QDialog):
         self.kind = QtWidgets.QComboBox()
         self.kind.addItem("Kalman predictor", 1)
         self.kind.addItem("PID", 0)
-        self.kind.setCurrentIndex(0 if g0.get("controller", 1) == 1 else 1)
+        self.kind.addItem("PID + shaping (comparison)", 2)
+        self.kind.setCurrentIndex(max(0, self.kind.findData(g0.get("controller", 1))))
         self.kind.setToolTip("Kalman predictor: the PID works on the distance predicted over the dead time, with the "
                              "target's speed fed forward. PID: on the reading alone.")
         form.addRow("Controller", self.kind)

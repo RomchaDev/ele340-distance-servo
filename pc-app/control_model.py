@@ -43,6 +43,10 @@ EST = dict(K=1.08, tau=0.070, ff=True, dead=3.0, vdead=8.0, r_rate=400.0, r_acc=
            kalman=dict(n=7, sigma_a=300.0, r_scale=4.0, gate=3.0, adapt=(1.0, 15.0), vcap=30.0),
            dead_q=0.5, vdead_q=1.0, kp_small=0.5, soft_still=True, e_big=10.0, e_fast=20.0, kp_fast=2.0, c_acc=1000.0,
            c_acc_v=60.0)  # = pid_controller.c + kalman2_filter.c
+# Controller 2 (comparison chain, stage 1): the plain PID on the low-passed reading with the predictor's shaping
+# (no speed estimate: half gain at every small error), no predictor, no setpoint profile.
+SHAPE = dict(plain=True, dead=3.0, dead_q=0.5, kp_small=0.5, e_big=10.0, e_fast=20.0, kp_fast=2.0, c_acc=1000.0,
+             c_acc_v=60.0)
 TAU_RES_DESIGN = TS / 2 + 0.0025
 TAU_RES_WORST = TAU_RES_DESIGN + 0.020
 COLORS = dict(Fast="#17becf", Calm="#bcbd22", A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f", Pred="#000000")
@@ -220,11 +224,13 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
     Returns t, measured y (frames, held between them), speed command u; with true_distance the real
     distance y0 + d - K p instead of the measured one."""
     kp, ti, td, tf = v["Kp"], v["Ti"], v["Td"], v.get("Tf", TF) or 1e-9
-    lp = est is None and v.get("controller", 0) != 1     # plain PID: on the reading through the low-pass Tf
+    lp = (est is None and v.get("controller", 0) != 1) or bool(est and est.get("plain"))   # on the low-passed reading
     if lp and meas_tc <= 0:
         meas_tc = tf
     if est is not None:
         est = dict(est)                                  # per-run state (study options keep some)
+    if est is None and v.get("controller") == 2:
+        est = dict(SHAPE)
     if est is None and v.get("controller") == 1:     # the predictor of controller 1, with the run's sigmaA
         est = dict(EST, kalman=dict(EST["kalman"], sigma_a=v.get("sigma_a") or EST["kalman"]["sigma_a"]))
     rng = np.random.default_rng(seed)
@@ -298,6 +304,9 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 if kal.get("vcap"):                            # the target's speed is followed blindly up to vcap
                     vd = max(-kal["vcap"], min(kal["vcap"], vd))
                 ym_c = kf["d"] + vd * est["tau"] - est["K"] * unseen
+            elif est and est.get("plain"):                     # controller 2: the low-passed reading, shaped below
+                yl = ym if i == 0 else yl + (ym - yl) * ts / (meas_tc + ts)
+                ym_c = yl
             elif est:                                          # predictor: target estimate from the reading plus
                 pn = p[i - 1] if i else 0.0                    # the own (known) motion, smoothed; distance = target - K p now
                 kd = int(round(est["tau"] / dt))
@@ -336,7 +345,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 lo, hi = est["adapt"]
                 sdb = min(max((hi - abs(vd)) / (hi - lo), 0.0), 1.0)
             if est and est.get("dead"):                        # no reaction to errors inside the noise
-                dz = max(est["dead"], est.get("dead_q", 0.0) * sensor_step_mm(ym_c))   # half a sensor step far away
+                dz = max(est["dead"], est.get("dead_q", 0.0) *
+                         sensor_step_mm(rr if est.get("plain") else ym_c))     # half a sensor step far away
                 e = np.sign(e) * max(abs(e) - sdb * dz, 0.0)
             if est and est.get("kp_small"):                   # kp_small x Kp for small errors, Kp beyond e_big,
                 ks, eb = est["kp_small"] * kp, est["e_big"]   # kp_fast x Kp beyond e_fast

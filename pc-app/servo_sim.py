@@ -161,7 +161,7 @@ class SimServo:
         self.setpoint = 500
         self.pid = list(PID_DEFAULT)
         self.sigma_a = SIGMA_A_DEFAULT
-        self.controller = 0                 # REG_CONTROLLER: 0 PID, 1 PID with the predictor
+        self.controller = 0                 # REG_CONTROLLER: 0 PID, 1 PID with the predictor, 2 PID with its shaping
         self._pred = None                   # predictor state (pid_controller.c): None = start afresh
         self._pid_state = None              # None = reset (bumpless start)
         self._limits = None
@@ -319,14 +319,15 @@ class SimServo:
             rr, ffr = self._profile(rr, ym, first)
         else:
             self._pred = None
-        dead = max(3.0, 0.5 * sensor_step_mm(ym)) if self.controller == 1 else 0.0   # pid_controller.c
+        dead = (max(3.0, 0.5 * sensor_step_mm(ym)) if self.controller == 1 else
+                max(3.0, 0.5 * sensor_step_mm(rr)) if self.controller == 2 else 0.0)   # pid_controller.c
         if self._pid_state is None:
             self._pid_state = [0.0, ym, math.copysign(max(abs(ym - rr) - dead, 0.0), ym - rr)]   # ui1, ymf1, e1
         ui1, ymf1, e1 = self._pid_state
         a = tf / (tf + ts)
         ymf = a * ymf1 + (1 - a) * ym                       # the reading through the low-pass Tf
         e = (ym if self.controller == 1 else ymf) - rr      # plain PID: on the low-passed reading
-        if self.controller == 1:            # pid_controller.c: deadband, half gain to 10 mm at a still target (no
+        if self.controller in (1, 2):       # pid_controller.c: deadband, half gain to 10 mm at a still target (no
             e = math.copysign(max(abs(e) - dead, 0.0), e)          # target speed fed forward), double beyond 20 mm
             up = kp * e if ff != 0.0 else 0.5 * kp * e if abs(e) <= 10.0 else kp * (e - math.copysign(5.0, e))
             if abs(e) > 20.0:
@@ -341,7 +342,7 @@ class SimServo:
             if (u_try > MAX_SPEED_MM_S and e > 0) or (u_try < -MAX_SPEED_MM_S and e < 0):
                 ui = ui1
             ui = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, ui))
-        if self.controller == 1:            # correction (P + target speed) slew-limited below 60 mm/s
+        if self.controller in (1, 2):       # correction (P + target speed) slew-limited below 60 mm/s
             c = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ff))
             cl = 0.0 if first else getattr(self, "_corr", 0.0)
             step = 1000.0 * ts
