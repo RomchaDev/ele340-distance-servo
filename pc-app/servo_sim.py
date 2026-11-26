@@ -323,7 +323,9 @@ class SimServo:
         if self._pid_state is None:
             self._pid_state = [0.0, ym, math.copysign(max(abs(ym - rr) - dead, 0.0), ym - rr)]   # ui1, ymf1, e1
         ui1, ymf1, e1 = self._pid_state
-        e = ym - rr
+        a = tf / (tf + ts)
+        ymf = a * ymf1 + (1 - a) * ym                       # the reading through the low-pass Tf
+        e = (ym if self.controller == 1 else ymf) - rr      # plain PID: on the low-passed reading
         if self.controller == 1:            # pid_controller.c: deadband, half gain to 10 mm at a still target (no
             e = math.copysign(max(abs(e) - dead, 0.0), e)          # target speed fed forward), double beyond 20 mm
             up = kp * e if ff != 0.0 else 0.5 * kp * e if abs(e) <= 10.0 else kp * (e - math.copysign(5.0, e))
@@ -331,8 +333,6 @@ class SimServo:
                 up += kp * (e - math.copysign(20.0, e))
         else:
             up = kp * e
-        a = tf / (tf + ts)
-        ymf = a * ymf1 + (1 - a) * ym
         ud = kp * td / ts * (ymf - ymf1) if td > 0 else 0.0
         ui = 0.0
         if ti > 0:

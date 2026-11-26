@@ -76,12 +76,15 @@ def newest_run_folder():
 # ---------------------------------------------------------------- controller and loop
 
 def C_of(s, v):
-    """Parallel PID as in the firmware: Kp (1 + 1/(Ti s) + Td s/(Tf s + 1)); D on the measurement acts
-    like D on the error inside the loop."""
+    """Parallel PID as in the firmware; D on the measurement acts like D on the error inside the loop. Plain PID
+    (controller 0): on the reading through the low-pass Tf, Kp (1 + 1/(Ti s) + Td s)/(Tf s + 1). Predictor
+    (controller 1): Kp (1 + 1/(Ti s) + Td s/(Tf s + 1)), its distance being smoothed by the filter."""
     c = 1.0 + (1.0 / (v["Ti"] * s) if v["Ti"] > 0 else 0.0)
-    if v["Td"] > 0:
-        c = c + v["Td"] * s / (v.get("Tf", TF) * s + 1.0)
-    return v["Kp"] * c
+    if v.get("controller", 0) == 1:
+        if v["Td"] > 0:
+            c = c + v["Td"] * s / (v.get("Tf", TF) * s + 1.0)
+        return v["Kp"] * c
+    return v["Kp"] * (c + v["Td"] * s) / (v.get("Tf", TF) * s + 1.0)
 
 
 def L_of(w, v, K, tau):
@@ -217,6 +220,9 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
     Returns t, measured y (frames, held between them), speed command u; with true_distance the real
     distance y0 + d - K p instead of the measured one."""
     kp, ti, td, tf = v["Kp"], v["Ti"], v["Td"], v.get("Tf", TF) or 1e-9
+    lp = est is None and v.get("controller", 0) != 1     # plain PID: on the reading through the low-pass Tf
+    if lp and meas_tc <= 0:
+        meas_tc = tf
     if est is not None:
         est = dict(est)                                  # per-run state (study options keep some)
     if est is None and v.get("controller") == 1:     # the predictor of controller 1, with the run's sigmaA
@@ -342,7 +348,7 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
             else:
                 up = kp * e
             a = tf / (tf + ts)
-            ymf = a * ymf1 + (1 - a) * ym_c
+            ymf = ym_c if lp else a * ymf1 + (1 - a) * ym_c    # plain PID: ym_c is already low-passed
             ud = kp * td / ts * (ymf - ymf1) if td > 0 else 0.0
             ui = 0.0
             if ti > 0:
@@ -484,9 +490,9 @@ def selftest():
     assert abs(Kp - 1.0) < 1e-12 and abs(Ti - 4.0) < 1e-12, (Kp, Ti)          # lecture example, k1 = 4
     assert abs(simc(1.0, 0.5, 1.0, 1.44)[1] - 1.44) < 1e-12                   # ... and k1 = 1.44
     Kp, Ti = simc(1.0, 0.06)
-    m = margins(dict(Kp=Kp, Ti=Ti, Td=0.0), 1.0, 0.06)
+    m = margins(dict(Kp=Kp, Ti=Ti, Td=0.0, Tf=1e-9), 1.0, 0.06)                  # the textbook loop: no low-pass
     assert abs(m["pm"] - 46.9) < 0.2 and abs(m["gm"] - 2.96) < 0.03, m       # SIMC standard: 47 deg, 2.96
-    m = margins(dict(Kp=Kp, Ti=0.0, Td=0.0), 1.0, 0.06)
+    m = margins(dict(Kp=Kp, Ti=0.0, Td=0.0, Tf=1e-9), 1.0, 0.06)
     assert abs(m["pm"] - 61.4) < 0.2, m                                       # P only
     t, y, _ = simulate(1.0, 0.06, dict(Kp=Kp, Ti=0.0, Td=0.0), r=lambda t: 700.0,
                        d=lambda t: 100.0 * t, t_end=3.0)

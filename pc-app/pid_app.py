@@ -93,10 +93,10 @@ class Model:
     def lags(self, g):
         """P4: steady lag behind a target at a constant 30 and 100 mm/s, simulated at 500 mm with the sensor's
         noise and output steps: mean real error over the last 1 s of a 3 s move, 3 seeds."""
-        key = (g["Kp"], g["Ti"], g["Td"], g.get("controller", 0), g.get("sigma_a"))
+        key = (g["Kp"], g["Ti"], g["Td"], g.get("controller", 0), g.get("sigma_a"), g.get("Tf", TF_FIXED))
         if key not in self._lags:
-            v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED, "controller": g.get("controller", 0),
-                 "sigma_a": g.get("sigma_a")}
+            v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": g.get("Tf", TF_FIXED),
+                 "controller": g.get("controller", 0), "sigma_a": g.get("sigma_a")}
             out = []
             for vt in (30.0, 100.0):
                 lag = []
@@ -110,7 +110,7 @@ class Model:
         return self._lags[key]
 
     def margins(self, g):
-        v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": TF_FIXED}
+        v = {"Kp": g["Kp"], "Ti": g["Ti"], "Td": g["Td"], "Tf": g.get("Tf", TF_FIXED), "controller": g.get("controller", 0)}
         if g["Kp"] <= 0:
             return None
         td_, tw_ = self.delays(g)
@@ -310,7 +310,7 @@ class PidLink(LinkThread):
             if g is not None:
                 if link.read_status().state != STATE_STOPPED:
                     raise RuntimeError("the servo must be stopped")
-                link.set_pid(g["Kp"], g["Ti"], g["Td"], TF_FIXED)
+                link.set_pid(g["Kp"], g["Ti"], g["Td"], g.get("Tf", TF_FIXED))
                 link.set_controller(g["controller"])
                 if g["controller"] == 1:
                     link.set_sigma_a(g["sigma_a"])
@@ -321,7 +321,7 @@ class PidLink(LinkThread):
 
     def emit_gains(self, link):
         k = link.read_pid()
-        self.message.emit("op:gains", f"{k[0]},{k[1]},{k[2]},{link.read_controller()},{link.read_sigma_a()}")
+        self.message.emit("op:gains", f"{k[0]},{k[1]},{k[2]},{link.read_controller()},{link.read_sigma_a()},{k[3]}")
 
     def _run_pid_test(self, p):
         link = self.link
@@ -1661,8 +1661,9 @@ class MainWindow(QtWidgets.QMainWindow):
         if level.startswith("op:"):             # Operate events from the link thread
             kind = level[3:]
             if kind == "gains":
-                kp, ti, td, ctrl, sig = (float(x) for x in (text.split(",") + ["300"])[:5])
-                self.fw_gains = {"Kp": kp, "Ti": ti, "Td": td, "controller": int(ctrl), "sigma_a": sig}
+                kp, ti, td, ctrl, sig, tf = (float(x) for x in (text.split(",") + ["300", str(TF_FIXED)][len(
+                    text.split(",")) - 4:])[:6])
+                self.fw_gains = {"Kp": kp, "Ti": ti, "Td": td, "controller": int(ctrl), "sigma_a": sig, "Tf": tf}
                 self.op_ctrl.setToolTip(("Kalman predictor" if ctrl == 1 else "PID") + f": Kp {kp:.2f} 1/s, "
                                         f"Ti {ti:.3f} s, Td {1000 * td:.0f} ms" +
                                         (f", σA {sig:.0f} mm/s²" if ctrl == 1 else "") + " (in the firmware)")
@@ -2427,6 +2428,12 @@ class MainWindow(QtWidgets.QMainWindow):
         a("op_home", "Operate: drive the LinMot back to 0 mm.", {}, lambda: g(self._op_home))
         a("op_state", "Operate: running, targets (measured), measurement progress, banner, log file, messages.", {},
           lambda: g(self._api_op_state))
+        a("fw_gains", "Write the controller in the firmware (as the Controller dialog's OK; only while stopped), "
+                      "then read it back.", {"Kp": "1/s", "Ti": "s", "Td": "s", "controller": "0 PID, 1 Kalman",
+                                             "sigma_a": "mm/s^2, Kalman only", "Tf": "s, low-pass (PID), default 0.05"},
+          lambda Kp, Ti=0.0, Td=0.0, controller=0, sigma_a=300.0, Tf=TF_FIXED: g(lambda: self.link.request(
+              "write_gains", {"Kp": float(Kp), "Ti": float(Ti), "Td": float(Td), "controller": int(controller),
+                              "sigma_a": float(sigma_a), "Tf": float(Tf)}) or True))
         a("op_measure", "Operate: run the Measure sequence (target placed and still; the rig moves!), ~21 s; "
                         "results in op_state.", {}, lambda: g(self._api_op_measure))
         a("sim_target", "Simulator only: put the target at this distance from the sensor [mm].", {"mm": "float"},

@@ -66,14 +66,14 @@ static float pid(float y, float r, const PidGains *g, float ff, float dead, bool
         ui1 = 0.0f; yf1 = y; e1 = deadband(y - r, dead);
         reset = false;
     }
-    float e  = deadband(y - r, dead);
-    float up = kp * e;
+    float a  = tf / (tf + ts);
+    float yf = a * yf1 + (1.0f - a) * y;                    // the reading through the low-pass Tf
+    float e  = deadband((shaped ? y : yf) - r, dead);      // plain PID: on the low-passed reading; the
+    float up = kp * e;                                      // predictor's distance is already smoothed
     if (shaped) {
         if (still) up = (fabsf(e) <= PRED_SOFT_MM) ? 0.5f * kp * e : kp * (e - copysignf(0.5f * PRED_SOFT_MM, e));
         if (fabsf(e) > PRED_FAST_MM) up += kp * (e - copysignf(PRED_FAST_MM, e));
     }
-    float a  = tf / (tf + ts);
-    float yf = a * yf1 + (1.0f - a) * y;
     float ud = (td > 0.0f) ? kp * td / ts * (yf - yf1) : 0.0f;   // + because e = y - r
     float ui = 0.0f;
     if (ti > 0.0f) {
