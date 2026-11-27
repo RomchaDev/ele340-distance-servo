@@ -393,3 +393,47 @@ exactly that travel back.
 **Decision after stage 2:** the Kalman filter is not *clearly better* by the rule fixed before (P4 3 % / 15 % better,
 needed 20 %; jitter both ~0; stops worse, though from faster moves and for a reason stage 3 removes). So stage 3 runs
 Smith on both filters, which is also the fair comparison.
+
+### 8.4 Stage 3: + Smith, on both filters (2026-11-26/27)
+
+Controllers 4 (Kalman estimate − K × the own travel the reading does not show yet, `Kalman2_Unseen`) and 5 (the
+low-passed reading − K × (position now − the position one dead time ago through the same low-pass)), each with stage
+1's shaping. With the own motion's delay out of the loop, SIMC no longer limits Kp (residual delay ~10 ms); the noise,
+the margins and the response to target motion do.
+
+**Two criteria came out of this stage** (targets, §P6 in `docs/report-notes.md`): the phase margin of a Smith
+controller is rated at the residual delay (the delay model's error, 7.5 / 27.5 ms), since the full-delay margin no
+longer says whether the loop settles by itself; and **P6c**, the worst amplification of target motion ≤ 1.4, since the
+target's own motion still reaches the controller θ late. At Kp 16-20 the rig showed why: a target ringing at ~4 Hz
+made the distance swing more than the target (the slider moves almost in antiphase), and normal hand moves produced
+bang-bang swings (Kp 20: 17 episodes in 221 s) that died out once the target stood still. The model's peak:
+1.22 (Kp 4.3) … 1.39 (Kp 10) … 1.52 (Kp 16) … 1.60 (Kp 20) for Kalman + Smith; the low-pass's lag makes it reach 1.4
+already at Kp 7 (Tf 20 ms). The double gain makes the effective gain 2 × Kp on large errors (1.63 at Kp 11 × 2), a
+known exceedance left to the gain curve (stage 6). Rated with P6c, the earlier picks miss it slightly: stage 0 1.48,
+stage 1 1.42, stage 2 1.44.
+
+**Rig tuning** (Measure at 500 mm; P4, P6 and P6c from the model):
+
+| Controller | σA / Tf | Kp | P1 rise | P2 step | P3 | P4 30 / 100 | P5 jitter | P6c | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| 4 Kalman + Smith | 300 | 9 | 0.32-0.33 s | 0.0 mm | 0.61 s | 13.2 / 25.8 mm | 0.0 | 1.37 | end creep on both steps |
+| 4 | 300 | 16 | 0.11 / 0.36 s | 0.2 mm | 0.17 s | 9.3 / 22.0 mm | 0.0 | 1.52 | |
+| 4 | 1000 | 16 | 0.11 s | 0.0 mm | 0.18 s | 10.5 / 23.1 mm | 0.0 | 1.52 | hand test: dribbling, stops ≤ 18.5 mm |
+| 4 | 300 | 20, 2 runs | 0.11 s | 0.0 / 2.3 mm | 0.17-0.18 s | 8.7 / 20.7 mm | 0.0-0.7 | 1.60 | hand test: bang-bang swings |
+| 4 | 300 | 25 | 0.11 s | 4.2 mm | 0.25 s | 9.1 / 18.8 mm | 0.0 | — | |
+| **4** | **300** | **10, 2 runs** | **0.29 / 0.58 s** | **0.0 mm** | **0.45-0.76 s** | **12.0 / 25.1 mm** | **0.0** | **1.39** | **stage 3 result** |
+| 4 | 1000 | 10 | 0.51 s | 0.0 mm | 0.75 s | 13.1 / 26.2 mm | 0.3 | 1.39 | |
+| 5 low-pass + Smith | 50 ms | 9 / 12 / 16 | 0.46 / 0.34 / 0.12 s | 0.0 mm | 0.64 / 0.73 / 0.17 s | 13.6-11.7 / 30.5-26.6 mm | 0.1-0.3 | 1.6+ | |
+| 5 | 20 ms | 16 / 20 | 0.14 / 0.11 s | 0.0 / 3.1 mm | 0.31 / 0.17 s | 10.9-10.6 / 24.8-22.9 mm | 0.4-0.9 | 1.6+ | |
+| 5 | 20 ms | 7 | 0.60 s | 0.0 mm | 0.92 s | 14.4 / 31.7 mm | 0.5 | 1.40 | low-pass + Smith at P6c |
+
+**Stage 3 result: Kalman + Smith with shaping, Kp 10 1/s, σA 300** (the highest gain within P6c). Hand test
+(session 2026-11-27 17-11-26, with ringing flicks): 3 bang-bang episodes per minute, mostly 3 reversals (Kp 16: 15,
+Kp 20: 4.6 with up to 9), still at standstill (0.8 corrections/s, creep 0.3 mm/s), stops 3.6 mm on average, up to
+19.9 mm, delay 230 ms; a target ringing at 2.5-3 Hz is followed at 0.06-0.76 of its swing without running away.
+It misses P1 (the step ends in a slow creep: the slider stops a few mm short and the half gain with the slew limit
+covers the rest; the setpoint profile of stage 5 removes it) and P4 (12.0 / 25.1 mm).
+
+**Kalman against the low-pass, at equal target-motion amplification (P6c = 1.4):** Kalman + Smith Kp 10 lags
+12.0 / 25.1 mm, low-pass + Smith Kp 7 14.4 / 31.7 mm: 17 % / 21 % better, and it rises faster. That meets the
+"clearly better" rule (≥ 20 % on P4): stages 4-5 build on the Kalman filter only.
