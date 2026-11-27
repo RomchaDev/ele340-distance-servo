@@ -49,6 +49,7 @@ SETTLE_TOL_MM, SETTLE_HOLD_S, SETTLE_TIMEOUT_S = 3.0, 0.5, 5.0
 TYPES = {"step": "Setpoint step", "ramp": "Setpoint ramp", "free": "Free run"}
 OP_DIR = HERE / "data" / "operate"     # Operate session logs
 NODE_USB_VID = 0x0403                   # FTDI: the USB-serial adapter of the control node's PC link
+SMITH_CONTROLLERS = (1, 4, 5)           # controllers with the Smith part: P6 at the residual delay
 TOO_CLOSE_MM, TOO_FAR_MM = 250, 1100    # Operate warnings on the distance reading
 HIGH_VOLTAGE_V = 1.0                    # out of range above this voltage = too close (sensor near end), below = too far
 REC_COLUMNS = ["t_s", "distance_mm", "voltage_v", "linmot_mm", "speed_cmd_mm_s"]
@@ -84,11 +85,13 @@ class Model:
             self.tau_worst = d.get("tau_worst")
         if not getattr(self, "tau_worst", None):
             self.tau_worst = self.tau_mean + 2 * self.tau_std + cm.TS / 2   # older variants.json
+        self.tau_res = (cm.TAU_RES_DESIGN, cm.TAU_RES_WORST)    # Smith: the residual delays (model error)
         self._lags = {}
 
     def delays(self, g):
-        """Delays for the margins (P6): the plant's full dead time, for every controller."""
-        return self.tau_design, self.tau_worst
+        """Delays for the margins (P6): the plant's full dead time; with the Smith part (controllers 1, 4, 5) the
+        delay is taken out of the loop, so the residual delay, the error of the delay model."""
+        return self.tau_res if g.get("controller", 0) in SMITH_CONTROLLERS else (self.tau_design, self.tau_worst)
 
     def lags(self, g):
         """P4: steady lag behind a target at a constant 30 and 100 mm/s, simulated at 500 mm with the sensor's
@@ -117,10 +120,12 @@ class Model:
         m = cm.margins(v, self.K, td_)
         pess = cm.margins(v, self.K, tw_)["pm"]
         lag30, lag100 = self.lags(g)
+        amp = cm.target_peak(v, self.K, self.tau_design)          # the target's motion: always the full dead time
         f = lambda x: None if x is None or not math.isfinite(x) else float(x)
         return {"pm_deg": f(m["pm"]), "gm": f(m["gm"]), "gm_db": f(20 * math.log10(m["gm"])) if m["gm"] > 0 and
                 math.isfinite(m["gm"]) else None, "wc_rad_s": f(m["wc"]), "fc_hz": f(m["wc"] / (2 * math.pi)),
-                "dm_s": f(m["dm"]), "pm_worst_deg": f(pess), "lag30_mm": f(lag30), "lag100_mm": f(lag100),
+                "dm_s": f(m["dm"]), "pm_worst_deg": f(pess), "amp_peak": f(amp), "lag30_mm": f(lag30),
+                "lag100_mm": f(lag100),
                 "K": self.K, "tau_design_s": td_, "tau_worst_s": tw_, "controller": g.get("controller", 0)}
 
     def simulate(self, g, r_of, r0, t0, t1):
@@ -312,7 +317,7 @@ class PidLink(LinkThread):
                     raise RuntimeError("the servo must be stopped")
                 link.set_pid(g["Kp"], g["Ti"], g["Td"], g.get("Tf", TF_FIXED))
                 link.set_controller(g["controller"])
-                if g["controller"] in (1, 3):                    # the Kalman filter's sigmaA
+                if g["controller"] in (1, 3, 4):                 # the Kalman filter's sigmaA
                     link.set_sigma_a(g["sigma_a"])
                 self.message.emit("info", "Controller sent to the firmware")
             self.emit_gains(link)
@@ -706,7 +711,7 @@ MEASURE_TARGET_MM = (520.0, 665.0)  # the target's distance with the slider at 0
                                     # (450 mm needs <= 450 + K x (stroke - 8 mm) = 668 mm)
 MEASURE_PLAN = [(0.0, 500.0), (13.0, 450.0), (17.0, 500.0), (21.0, None)]   # (s from the start, setpoint; None: stop)
 MEASURE_SETTLE_S = 3.0              # P5 from here to the first step: the servo holds 500 mm, the target still
-MODEL_KEYS = ("lag30_mm", "lag100_mm", "pm_deg", "pm_worst_deg")   # P4 and P6: from the gains, not measured
+MODEL_KEYS = ("lag30_mm", "lag100_mm", "pm_deg", "pm_worst_deg", "amp_peak")   # P4, P6: from the gains
 
 
 def step_from_travel(a, k, K):
@@ -763,6 +768,8 @@ class ControllerDialog(QtWidgets.QDialog):
         self.kind.addItem("PID", 0)
         self.kind.addItem("PID + shaping (comparison)", 2)
         self.kind.addItem("PID + shaping + Kalman estimate (comparison)", 3)
+        self.kind.addItem("PID + shaping + Kalman + Smith (comparison)", 4)
+        self.kind.addItem("PID + shaping + low-pass + Smith (comparison)", 5)
         self.kind.setCurrentIndex(max(0, self.kind.findData(g0.get("controller", 1))))
         self.kind.setToolTip("Kalman predictor: the PID works on the distance predicted over the dead time, with the "
                              "target's speed fed forward. PID: on the reading alone.")
@@ -1389,7 +1396,8 @@ class MainWindow(QtWidgets.QMainWindow):
                  ("sse_mm", "P5 steady error", "10 s at 500 mm, target still"),
                  ("std_u_mm_s", "P5 speed jitter", "10 s at 500 mm, target still"),
                  ("pm_deg", "P6 PM, design delay", "model: margins of the gains in the firmware"),
-                 ("pm_worst_deg", "P6 PM, largest delay", "model: margins of the gains in the firmware")]
+                 ("pm_worst_deg", "P6 PM, largest delay", "model: margins of the gains in the firmware"),
+                 ("amp_peak", "P6 target amplification", "model: the gains in the firmware")]
         for i, (k, name, how) in enumerate(lines, start=1):
             tip = f"{tk[k]['tip']}. Here: {how}"
             a = QtWidgets.QLabel(name)

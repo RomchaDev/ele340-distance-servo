@@ -27,8 +27,9 @@ static uint8_t validate_test_speed(uint16_t value)
 
 static uint8_t validate_controller(uint16_t value)
 {
-    return (value <= 3) ? 0 : MODBUS_EX_ILLEGAL_VALUE;   // 0 PID, 1 PID with the predictor; comparison
-                                                         // chain: 2 PID with its shaping, 3 + Kalman estimate
+    return (value <= 5) ? 0 : MODBUS_EX_ILLEGAL_VALUE;   // 0 PID, 1 PID with the predictor; comparison chain:
+                                                         // 2 PID with its shaping, 3 on the Kalman estimate,
+                                                         // 4 Kalman + Smith, 5 low-pass + Smith
 }
 
 // Writing the stroke sets the LinMot's zero (HandleStroke): only while stopped.

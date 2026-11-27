@@ -102,8 +102,9 @@ state, sensor_state) from the recorder stream, so the times are the control node
 table and the files), all at a desired distance of 450-550 mm: P1 rise time ≤ 0.3 s, P3 settling ≤ 1 s (50 mm step);
 P2 overshoot ≤ 5 mm (after a 50 mm step or after a moving target stops); P4 steady lag ≤ 8 mm behind a target at a
 constant 30 mm/s and ≤ 25 mm at 100 mm/s; P5 steady-state error ≤ 3 mm (step test) and speed jitter ≤ 10 mm/s (free
-run, target still); P6 phase margin of the plain PID loop at the full dead time, ≥ 45° at the design delay and ≥ 30° at
-the largest delay (`tau_worst` in variants.json: largest raw τ + Ts/2), also for the predictor's gains. Tuning rates
+run, target still); P6 phase margin ≥ 45° at the design delay and ≥ 30° at the largest delay (`tau_worst` in
+variants.json: largest raw τ + Ts/2), for controllers with the Smith part (1, 4, 5) at the residual delay (7.5 / 27.5 ms),
+and the worst amplification of target motion ≤ 1.4 (`control_model.target_peak`). Tuning rates
 every run (✓/✗, or "–" when the test differs from the target's definition, e.g. not a 50 mm step); P4 and P6 come from
 the gains: P4 from a simulation of a target at a constant 30 and 100 mm/s at 500 mm (sensor noise and output steps,
 mean error over the last 1 s of a 3 s move), P6 from the margins. **Measure** (Operate) opens a dialog that shows the

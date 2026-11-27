@@ -123,18 +123,25 @@ TARGETS = [
     {"id": "P5", "quantity": "speed jitter", "key": "std_u_mm_s", "cmp": "<=", "limit": 10.0, "unit": "mm/s",
      "test": "free", "tip": "fixed target: standard deviation of the speed command (free run, target still)"},
     {"id": "P6", "quantity": "PM, design delay", "key": "pm_deg", "cmp": ">=", "limit": 45.0, "unit": "°",
-     "test": "model", "tip": "phase margin of the plain PID loop at the design dead time (mean + 1σ + Ts/2, 66.6 ms), "
-                             "also for the predictor's gains"},
+     "test": "model", "tip": "phase margin at the design dead time (mean + 1σ + Ts/2, 66.6 ms); with the Smith part "
+                             "the dead time is out of the loop, so at the residual delay instead (Ts/2 + drive lag, "
+                             "7.5 ms)"},
+    {"id": "P6", "quantity": "target-motion amplification", "key": "amp_peak", "cmp": "<=", "limit": 1.4,
+     "unit": "×", "test": "model", "tip": "the worst amplification of target motion over frequency (distance swing ÷ "
+                                          "target swing, at the nominal gain): 1/|1 + L| with the full dead time; "
+                                          "with the Smith part |1 − T0 e^(−θs)|, the target being seen θ late. "
+                                          "1.4 = 3 dB"},
     {"id": "P6", "quantity": "PM, largest delay", "key": "pm_worst_deg", "cmp": ">=", "limit": 30.0, "unit": "°",
-     "test": "model", "tip": "phase margin of the plain PID loop at the largest dead time (largest raw τ measured + "
-                             "Ts/2, 103 ms)"},
+     "test": "model", "tip": "phase margin at the largest dead time (largest raw τ measured + Ts/2, 103 ms); with "
+                             "the Smith part at the largest residual delay (+ 20 ms model error, 27.5 ms)"},
 ]
 
 
 def fmt_target_value(t, v):
     if v is None:
         return "–"
-    return {"s": f"{v:.2f} s", "mm": f"{v:.1f} mm", "mm/s": f"{v:.0f} mm/s", "°": f"{v:.1f}°"}[t["unit"]]
+    return {"s": f"{v:.2f} s", "mm": f"{v:.1f} mm", "mm/s": f"{v:.0f} mm/s", "°": f"{v:.1f}°",
+            "×": f"{v:.2f}×"}[t["unit"]]
 
 
 def limit_text(t):

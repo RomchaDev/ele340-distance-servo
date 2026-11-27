@@ -36,6 +36,9 @@ static Kalman2Filter kf;
 static float lastPos;                       // own position at the last sample [mm]
 static float corr;                          // the last correction (P + target speed) [mm/s], for its slew limit
 static uint8_t lastChoice = 0xFFu;          // the predictor starts afresh when it is switched on
+static float posHist[KALMAN2_DELAY_SAMPLES];        // controller 5: own position of the last dead time
+static uint8_t posHead;
+static float smYf, smPf;                    // controller 5: the reading and the delayed position through the low-pass
 static float profPos, profSpeed;            // setpoint profile: where the profiled setpoint is and how fast it moves
 
 static float nonnegative(float x)          { return (x > 0.0f) ? x : 0.0f; }   // NaN -> 0
@@ -158,6 +161,30 @@ Result HandlePidController(void)
     if (choice == 0u) {                                    // plain PID on the low-passed reading
         lastChoice = choice;
         return App_SetSpeedCommand(pid((float)y, (float)r, &g, 0.0f, 0.0f, false, false, true));
+    }
+    if (choice == 4u || choice == 5u) {                    // comparison chain, stage 3: + Smith, adding back the
+        float pos, m;                                      // own travel the reading does not show yet
+        bool init = reset || lastChoice != choice;
+        if (init) corr = 0.0f;
+        lastChoice = choice;
+        LinMot_PositionMm(&pos);
+        if (choice == 4u) {                                // on the Kalman estimate (stage 2)
+            m = estimate((float)y, pos, init, g.sigmaA) - Kalman2_Unseen(&kf);
+        } else {                                           // on the low-passed reading (stage 1): the delayed
+            if (init) {                                    // position through the same low-pass
+                for (uint8_t i = 0; i < KALMAN2_DELAY_SAMPLES; i++) posHist[i] = pos;
+                posHead = 0; smYf = (float)y; smPf = pos;
+            }
+            float tf = nonnegative(g.tf), a = tf / (tf + PID_TS_S);
+            float delayed = posHist[posHead];              // the position one dead time ago
+            posHist[posHead] = pos;
+            posHead = (uint8_t)((posHead + 1u) % KALMAN2_DELAY_SAMPLES);
+            smYf = a * smYf + (1.0f - a) * (float)y;
+            smPf = a * smPf + (1.0f - a) * delayed;
+            m = smYf - PRED_K * (pos - smPf);
+        }
+        float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm((float)r));
+        return App_SetSpeedCommand(limit(slew(pid(m, (float)r, &g, 0.0f, dead, true, true, false)), U_MAX));
     }
     if (choice == 3u) {                                    // comparison chain, stage 2: as stage 1, with the
         float pos;                                         // Kalman filter's estimate instead of the low-pass

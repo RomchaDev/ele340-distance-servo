@@ -51,6 +51,10 @@ SHAPE = dict(plain=True, dead=3.0, dead_q=0.5, kp_small=0.5, e_big=10.0, e_fast=
 # no feed-forward).
 KAL_ONLY = dict({k: v for k, v in SHAPE.items() if k != "plain"}, dead_r=True, K=1.08, tau=0.070, smith=False,
                 proj=False)
+# Stage 3: + Smith (the own travel the reading does not show yet): controller 4 on the Kalman estimate, 5 on the
+# low-passed reading (the delayed own position through the same low-pass).
+KAL_SMITH = dict(KAL_ONLY, smith=True)
+LP_SMITH = dict(SHAPE, smith=True, K=1.08, n_delay=7)
 TAU_RES_DESIGN = TS / 2 + 0.0025
 TAU_RES_WORST = TAU_RES_DESIGN + 0.020
 COLORS = dict(Fast="#17becf", Calm="#bcbd22", A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f", Pred="#000000")
@@ -88,7 +92,7 @@ def C_of(s, v):
     (controller 0): on the reading through the low-pass Tf, Kp (1 + 1/(Ti s) + Td s)/(Tf s + 1). Predictor
     (controller 1): Kp (1 + 1/(Ti s) + Td s/(Tf s + 1)), its distance being smoothed by the filter."""
     c = 1.0 + (1.0 / (v["Ti"] * s) if v["Ti"] > 0 else 0.0)
-    if v.get("controller", 0) in (1, 3):                # on the Kalman estimate: no low-pass
+    if v.get("controller", 0) in (1, 3, 4):             # on the Kalman estimate: no low-pass
         if v["Td"] > 0:
             c = c + v["Td"] * s / (v.get("Tf", TF) * s + 1.0)
         return v["Kp"] * c
@@ -116,6 +120,21 @@ def margins(v, K, tau):
     j = np.where((ph[:-1] > -math.pi) & (ph[1:] <= -math.pi))[0]
     gm = 1.0 / m[j[0]] if len(j) else float("inf")
     return dict(wc=wc, pm=pm, gm=gm, dm=math.radians(pm) / wc if pm > 0 else 0.0)
+
+
+SMITH = (1, 4, 5)                                   # controllers with the Smith part
+
+
+def target_peak(v, K, tau):
+    """P6c: the worst amplification of target motion, max over frequency of |distance error / target motion|, at the
+    nominal gain. Plain loop: the sensitivity 1/|1 + L| with the full dead time. With the Smith part the own motion's
+    delay is out of the loop but the target's is not: |1 - T0 e^(-tau s)|, T0 = C P0 / (1 + C P0), P0 = K/s."""
+    s = 1j * W
+    c = C_of(s, v)
+    if v.get("controller", 0) in SMITH:
+        t0 = c * K / s / (1 + c * K / s)
+        return float(np.max(np.abs(1 - t0 * np.exp(-tau * s))))
+    return float(np.max(1 / np.abs(1 + L_of(W, v, K, tau))))
 
 
 def pade_poles(v, K, tau):
@@ -235,6 +254,10 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
         est = dict(est)                                  # per-run state (study options keep some)
     if est is None and v.get("controller") == 2:
         est = dict(SHAPE)
+    if est is None and v.get("controller") == 4:
+        est = dict(KAL_SMITH, kalman=dict(EST["kalman"], sigma_a=v.get("sigma_a") or EST["kalman"]["sigma_a"]))
+    if est is None and v.get("controller") == 5:
+        est = dict(LP_SMITH)
     if est is None and v.get("controller") == 3:
         est = dict(KAL_ONLY, kalman=dict(EST["kalman"], sigma_a=v.get("sigma_a") or EST["kalman"]["sigma_a"]))
     if est is None and v.get("controller") == 1:     # the predictor of controller 1, with the run's sigmaA
@@ -249,6 +272,7 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
     yl = y0
     dh = None
     vd = 0.0
+    hist, pl = [], None                                  # controller 5: own positions per frame, delayed and filtered
     kf = dict(d=None, p_prev=0.0)
     rf = None
     rv = 0.0
@@ -314,6 +338,12 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
             elif est and est.get("plain"):                     # controller 2: the low-passed reading, shaped below
                 yl = ym if i == 0 else yl + (ym - yl) * ts / (meas_tc + ts)
                 ym_c = yl
+                if est.get("smith"):                           # controller 5: + the own travel not yet seen, the
+                    pn = p[i - 1] if i else 0.0                # delayed position through the same low-pass
+                    hist.append(pn)
+                    pdl = hist[-1 - est["n_delay"]] if len(hist) > est["n_delay"] else hist[0]
+                    pl = pdl if pl is None else pl + (pdl - pl) * ts / (meas_tc + ts)
+                    ym_c = yl - est["K"] * (pn - pl)
             elif est:                                          # predictor: target estimate from the reading plus
                 pn = p[i - 1] if i else 0.0                    # the own (known) motion, smoothed; distance = target - K p now
                 kd = int(round(est["tau"] / dt))
