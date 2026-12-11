@@ -32,6 +32,8 @@ static float ui1, e1, yf1;                  // integral, error and filtered dist
 #define PRED_C_SLOW   60.0f                 // ... below this speed [mm/s]: a sensor step or small target move gives a
                                             // gentle move, a large one starts at the LinMot's full ramp
 #define PRED_MAX_TRAVEL_MM 8.0f             // more travel in one sample: a new zero was taken, start the filter again
+#define PRED_STOP_THETA_S  0.103f           // controller 9: the largest dead time (a target's stop is seen this late) ...
+#define PRED_STOP_EPS_MM   5.0f             // ... and the overshoot allowed after it (P2)
 static Kalman2Filter kf;
 static float lastPos;                       // own position at the last sample [mm]
 static float corr;                          // the last correction (P + target speed) [mm/s], for its slew limit
@@ -39,6 +41,7 @@ static uint8_t lastChoice = 0xFFu;          // the predictor starts afresh when 
 static float posHist[KALMAN2_DELAY_SAMPLES];        // controller 5: own position of the last dead time
 static uint8_t posHead;
 static float smYf, smPf;                    // controller 5: the reading and the delayed position through the low-pass
+static bool brakeCap;                       // controller 9: no double gain; the braking curve caps the correction
 static float profPos, profSpeed;            // setpoint profile: where the profiled setpoint is and how fast it moves
 
 static float nonnegative(float x)          { return (x > 0.0f) ? x : 0.0f; }   // NaN -> 0
@@ -76,7 +79,7 @@ static float pid(float y, float r, const PidGains *g, float ff, float dead, bool
     float up = kp * e;
     if (shaped) {
         if (still) up = (fabsf(e) <= PRED_SOFT_MM) ? 0.5f * kp * e : kp * (e - copysignf(0.5f * PRED_SOFT_MM, e));
-        if (fabsf(e) > PRED_FAST_MM) up += kp * (e - copysignf(PRED_FAST_MM, e));
+        if (fabsf(e) > PRED_FAST_MM && !brakeCap) up += kp * (e - copysignf(PRED_FAST_MM, e));
     }
     float ud = (td > 0.0f) ? kp * td / ts * (yf - yf1) : 0.0f;   // + because e = y - r
     float ui = 0.0f;
@@ -105,6 +108,15 @@ static float profile(float r, float from, bool init, float *ff)
     profPos += profSpeed * ts;
     *ff = -profSpeed / PRED_K;                             // a smaller setpoint: move towards the target
     return profPos;
+}
+
+// Controller 9: the correction is capped at the speed from which the slider still stops within PRED_STOP_EPS_MM of
+// the target if the target stops now: it runs on for the dead time, then brakes at the LinMot's ramp.
+static float stopSafe(float c, float e)
+{
+    const float a = LINMOT_MAX_ACCEL_MM_S2, th = PRED_STOP_THETA_S;
+    float v = a * (sqrtf(th * th + 2.0f * (fabsf(e) + PRED_STOP_EPS_MM) / (PRED_K * a)) - th);
+    return limit(c, v);
 }
 
 // A correction below PRED_C_SLOW changes speed at most PRED_C_ACC; a large one goes through (the LinMot ramps it).
@@ -158,17 +170,18 @@ Result HandlePidController(void)
     Read_PidGains(&g);
     uint8_t choice;
     App_ControllerChoice(&choice);
+    brakeCap = (choice == 9u);
     if (choice == 0u) {                                    // plain PID on the low-passed reading
         lastChoice = choice;
         return App_SetSpeedCommand(pid((float)y, (float)r, &g, 0.0f, 0.0f, false, false, true));
     }
-    if (choice == 4u || choice == 5u) {                    // comparison chain, stage 3: + Smith, adding back the
+    if (choice == 4u || choice == 5u || choice == 7u) {    // comparison chain, stage 3: + Smith, adding back the
         float pos, m;                                      // own travel the reading does not show yet
         bool init = reset || lastChoice != choice;
         if (init) corr = 0.0f;
         lastChoice = choice;
         LinMot_PositionMm(&pos);
-        if (choice == 4u) {                                // on the Kalman estimate (stage 2)
+        if (choice != 5u) {                                // on the Kalman estimate (stage 2)
             m = estimate((float)y, pos, init, g.sigmaA) - Kalman2_Unseen(&kf);
         } else {                                           // on the low-passed reading (stage 1): the delayed
             if (init) {                                    // position through the same low-pass
@@ -184,7 +197,9 @@ Result HandlePidController(void)
             m = smYf - PRED_K * (pos - smPf);
         }
         float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm((float)r));
-        return App_SetSpeedCommand(limit(slew(pid(m, (float)r, &g, 0.0f, dead, true, true, false)), U_MAX));
+        float ffr = 0.0f, rp = (choice == 7u) ? profile((float)r, m, init, &ffr) : (float)r;   // 7: the flagship
+        return App_SetSpeedCommand(limit(slew(pid(m, rp, &g, 0.0f, dead, true, true, false)) + ffr, U_MAX));
+                                                           // without the target prediction (+ setpoint profile)
     }
     if (choice == 3u) {                                    // comparison chain, stage 2: as stage 1, with the
         float pos;                                         // Kalman filter's estimate instead of the low-pass
@@ -202,15 +217,18 @@ Result HandlePidController(void)
         float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm((float)r));
         return App_SetSpeedCommand(limit(slew(pid((float)y, (float)r, &g, 0.0f, dead, true, true, true)), U_MAX));
     }
-    float pos, ff, ffr;
-    bool init = reset || lastChoice != 1u;
-    lastChoice = choice;
+    float pos, ff, ffr = 0.0f;                             // 1: the predictor; 6 (comparison chain, stage 4):
+    bool init = reset || lastChoice != choice;             // the same without the setpoint profile; 8: the same
+    lastChoice = choice;                                   // without the Smith part; 9: the braking curve
     LinMot_PositionMm(&pos);
     float m = predict((float)y, pos, init, g.sigmaA, &ff);   // before pid(), which clears `reset`
-    float rp = profile((float)r, m, init, &ffr);             // the profile starts where the distance is
+    if (choice == 8u) m += Kalman2_Unseen(&kf);            // 8: the own travel not yet seen stays unseen
+    float rp = (choice != 6u) ? profile((float)r, m, init, &ffr) : (float)r;   // the profile starts where the
+                                                                                // distance is
     float dead = fmaxf(PRED_DEAD_MM, 0.5f * sensor_step_mm(m));
     if (init) corr = 0.0f;
     float c = pid(m, rp, &g, ff, dead, true, ff == 0.0f, false);   // correction: P and the target's speed
+    if (brakeCap) c = stopSafe(c, m - rp);
                                                           // (still: no speed beyond the speed deadband)
     return App_SetSpeedCommand(limit(slew(c) + ffr, U_MAX));   // plus the setpoint profile, shaped by itself
 }

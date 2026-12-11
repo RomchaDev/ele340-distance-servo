@@ -49,7 +49,7 @@ SETTLE_TOL_MM, SETTLE_HOLD_S, SETTLE_TIMEOUT_S = 3.0, 0.5, 5.0
 TYPES = {"step": "Setpoint step", "ramp": "Setpoint ramp", "free": "Free run"}
 OP_DIR = HERE / "data" / "operate"     # Operate session logs
 NODE_USB_VID = 0x0403                   # FTDI: the USB-serial adapter of the control node's PC link
-SMITH_CONTROLLERS = (1, 4, 5)           # controllers with the Smith part: P6 at the residual delay
+SMITH_CONTROLLERS = (1, 4, 5, 6, 7, 9)  # controllers with the Smith part: P6 at the residual delay
 TOO_CLOSE_MM, TOO_FAR_MM = 250, 1100    # Operate warnings on the distance reading
 HIGH_VOLTAGE_V = 1.0                    # out of range above this voltage = too close (sensor near end), below = too far
 REC_COLUMNS = ["t_s", "distance_mm", "voltage_v", "linmot_mm", "speed_cmd_mm_s"]
@@ -317,7 +317,7 @@ class PidLink(LinkThread):
                     raise RuntimeError("the servo must be stopped")
                 link.set_pid(g["Kp"], g["Ti"], g["Td"], g.get("Tf", TF_FIXED))
                 link.set_controller(g["controller"])
-                if g["controller"] in (1, 3, 4):                 # the Kalman filter's sigmaA
+                if g["controller"] in (1, 3, 4, 6, 7, 8, 9):     # the Kalman filter's sigmaA
                     link.set_sigma_a(g["sigma_a"])
                 self.message.emit("info", "Controller sent to the firmware")
             self.emit_gains(link)
@@ -770,6 +770,10 @@ class ControllerDialog(QtWidgets.QDialog):
         self.kind.addItem("PID + shaping + Kalman estimate (comparison)", 3)
         self.kind.addItem("PID + shaping + Kalman + Smith (comparison)", 4)
         self.kind.addItem("PID + shaping + low-pass + Smith (comparison)", 5)
+        self.kind.addItem("Kalman predictor without the setpoint profile (comparison)", 6)
+        self.kind.addItem("Kalman + Smith + profile, no prediction (comparison)", 7)
+        self.kind.addItem("Kalman predictor without Smith (comparison)", 8)
+        self.kind.addItem("Kalman predictor with the braking curve (comparison)", 9)
         self.kind.setCurrentIndex(max(0, self.kind.findData(g0.get("controller", 1))))
         self.kind.setToolTip("Kalman predictor: the PID works on the distance predicted over the dead time, with the "
                              "target's speed fed forward. PID: on the reading alone.")
@@ -809,7 +813,7 @@ class ControllerDialog(QtWidgets.QDialog):
                               "The control node is not connected.")
 
     def _kind_changed(self, *_):
-        kalman = self.kind.currentData() == 1
+        kalman = self.kind.currentData() in (1, 3, 4, 6, 7, 8, 9)
         self.sig.setVisible(kalman)
         self.sig_label.setVisible(kalman)
         self.adjustSize()

@@ -313,13 +313,19 @@ class SimServo:
         rr = float(self.setpoint)
         ff = ffr = 0.0
         first = False
-        if self.controller == 1:            # predictor: target estimate from the reading plus the own motion
+        if self.controller in (1, 6, 8, 9): # predictor: target estimate from the reading plus the own motion
             first = self._pred is None
             ym, ff = self._predict(ym)
-            rr, ffr = self._profile(rr, ym, first)
-        elif self.controller in (3, 4):     # stage 2: the Kalman estimate alone; stage 3: + Smith
+            if self.controller == 8:        # without the Smith part
+                ym += self._unseen
+            if self.controller != 6:        # 6 (stage 4): without the setpoint profile
+                rr, ffr = self._profile(rr, ym, first)
+        elif self.controller in (3, 4, 7):  # stage 2: the Kalman estimate alone; stage 3: + Smith; 7: + profile
+            first = self._pred is None
             self._predict(ym)
-            ym = self._est - (self._unseen if self.controller == 4 else 0.0)
+            ym = self._est - (self._unseen if self.controller in (4, 7) else 0.0)
+            if self.controller == 7:
+                rr, ffr = self._profile(rr, ym, first)
         elif self.controller == 5:          # stage 3 on the low-pass: + the own travel not yet seen (filtered)
             a = (tf or 1e-9) / ((tf or 1e-9) + ts)
             pos = self.position
@@ -333,18 +339,19 @@ class SimServo:
             ym = S["yf"] - 1.08 * (pos - S["pf"])
         else:
             self._pred = None
-        dead = (max(3.0, 0.5 * sensor_step_mm(ym)) if self.controller == 1 else
-                max(3.0, 0.5 * sensor_step_mm(rr)) if self.controller in (2, 3, 4, 5) else 0.0)   # pid_controller.c
+        dead = (max(3.0, 0.5 * sensor_step_mm(ym)) if self.controller in (1, 6, 8, 9) else
+                max(3.0, 0.5 * sensor_step_mm(float(self.setpoint))) if self.controller in (2, 3, 4, 5, 7) else 0.0)
         if self._pid_state is None:
             self._pid_state = [0.0, ym, math.copysign(max(abs(ym - rr) - dead, 0.0), ym - rr)]   # ui1, ymf1, e1
         ui1, ymf1, e1 = self._pid_state
         a = tf / (tf + ts)
         ymf = a * ymf1 + (1 - a) * ym                       # the reading through the low-pass Tf
-        e = (ym if self.controller in (1, 3, 4, 5) else ymf) - rr   # plain PID: on the low-passed reading
-        if self.controller in (1, 2, 3, 4, 5):   # pid_controller.c: deadband, half gain to 10 mm at a still target (no
+        e = (ym if self.controller in (1, 3, 4, 5, 6, 7, 8, 9) else ymf) - rr
+        e_raw = e   # plain PID: on the low-passed reading
+        if self.controller in (1, 2, 3, 4, 5, 6, 7, 8, 9):   # pid_controller.c: deadband, half gain to 10 mm at a still target (no
             e = math.copysign(max(abs(e) - dead, 0.0), e)          # target speed fed forward), double beyond 20 mm
             up = kp * e if ff != 0.0 else 0.5 * kp * e if abs(e) <= 10.0 else kp * (e - math.copysign(5.0, e))
-            if abs(e) > 20.0:
+            if abs(e) > 20.0 and self.controller != 9:
                 up += kp * (e - math.copysign(20.0, e))
         else:
             up = kp * e
@@ -356,8 +363,11 @@ class SimServo:
             if (u_try > MAX_SPEED_MM_S and e > 0) or (u_try < -MAX_SPEED_MM_S and e < 0):
                 ui = ui1
             ui = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, ui))
-        if self.controller in (1, 2, 3, 4, 5):   # correction (P + target speed) slew-limited below 60 mm/s
+        if self.controller in (1, 2, 3, 4, 5, 6, 7, 8, 9):   # correction (P + target speed) slew-limited below 60 mm/s
             c = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ff))
+            if self.controller == 9:        # the braking curve: stop-safe speed for this error
+                lim = 5000.0 * (math.sqrt(0.103 ** 2 + 2 * (abs(e_raw) + 5.0) / (1.08 * 5000.0)) - 0.103)
+                c = max(-lim, min(lim, c))
             cl = 0.0 if first else getattr(self, "_corr", 0.0)
             step = 1000.0 * ts
             self._corr = c if abs(c) >= 60.0 else max(cl - step, min(cl + step, c))
@@ -410,7 +420,7 @@ class SimServo:
     def set_controller(self, n):
         self._wire(0.0015)
         self._update()
-        if n not in (0, 1, 2, 3, 4, 5):
+        if n not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9):
             raise ValueError("controller rejected (Modbus exception 3)")
         self.controller = int(n)
 

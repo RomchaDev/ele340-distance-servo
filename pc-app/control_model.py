@@ -54,6 +54,7 @@ KAL_ONLY = dict({k: v for k, v in SHAPE.items() if k != "plain"}, dead_r=True, K
 # Stage 3: + Smith (the own travel the reading does not show yet): controller 4 on the Kalman estimate, 5 on the
 # low-passed reading (the delayed own position through the same low-pass).
 KAL_SMITH = dict(KAL_ONLY, smith=True)
+KAL_SMITH_PROF = dict(KAL_SMITH, r_rate=400.0, r_acc=3000.0)   # controller 7: the flagship without the prediction
 LP_SMITH = dict(SHAPE, smith=True, K=1.08, n_delay=7)
 TAU_RES_DESIGN = TS / 2 + 0.0025
 TAU_RES_WORST = TAU_RES_DESIGN + 0.020
@@ -92,7 +93,7 @@ def C_of(s, v):
     (controller 0): on the reading through the low-pass Tf, Kp (1 + 1/(Ti s) + Td s)/(Tf s + 1). Predictor
     (controller 1): Kp (1 + 1/(Ti s) + Td s/(Tf s + 1)), its distance being smoothed by the filter."""
     c = 1.0 + (1.0 / (v["Ti"] * s) if v["Ti"] > 0 else 0.0)
-    if v.get("controller", 0) in (1, 3, 4):             # on the Kalman estimate: no low-pass
+    if v.get("controller", 0) in (1, 3, 4, 6, 7, 8, 9):  # on the Kalman estimate: no low-pass
         if v["Td"] > 0:
             c = c + v["Td"] * s / (v.get("Tf", TF) * s + 1.0)
         return v["Kp"] * c
@@ -122,7 +123,7 @@ def margins(v, K, tau):
     return dict(wc=wc, pm=pm, gm=gm, dm=math.radians(pm) / wc if pm > 0 else 0.0)
 
 
-SMITH = (1, 4, 5)                                   # controllers with the Smith part
+SMITH = (1, 4, 5, 6, 7, 9)                          # controllers with the Smith part
 
 
 def target_peak(v, K, tau):
@@ -254,14 +255,22 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
         est = dict(est)                                  # per-run state (study options keep some)
     if est is None and v.get("controller") == 2:
         est = dict(SHAPE)
+    if est is None and v.get("controller") == 7:
+        est = dict(KAL_SMITH_PROF, kalman=dict(EST["kalman"], sigma_a=v.get("sigma_a") or EST["kalman"]["sigma_a"]))
     if est is None and v.get("controller") == 4:
         est = dict(KAL_SMITH, kalman=dict(EST["kalman"], sigma_a=v.get("sigma_a") or EST["kalman"]["sigma_a"]))
     if est is None and v.get("controller") == 5:
         est = dict(LP_SMITH)
     if est is None and v.get("controller") == 3:
         est = dict(KAL_ONLY, kalman=dict(EST["kalman"], sigma_a=v.get("sigma_a") or EST["kalman"]["sigma_a"]))
-    if est is None and v.get("controller") == 1:     # the predictor of controller 1, with the run's sigmaA
+    if est is None and v.get("controller") in (1, 6, 8, 9):   # the predictor of controller 1, with the run's sigmaA
         est = dict(EST, kalman=dict(EST["kalman"], sigma_a=v.get("sigma_a") or EST["kalman"]["sigma_a"]))
+        if v.get("controller") == 8:                     # without the Smith part
+            est["smith"] = False
+        if v.get("controller") == 9:                     # the braking curve instead of the double gain
+            est["kp_fast"], est["cap"] = 1.0, (0.103, A_MAX, 5.0)
+        if v.get("controller") == 6:                     # stage 4: without the setpoint profile
+            est["r_rate"] = 0.0
     rng = np.random.default_rng(seed)
     pure = max(0.0, tau - HOLD_MEAN)
     n, nd, nts = int(t_end / dt), int(round(pure / dt)), int(round(ts / dt))
@@ -377,6 +386,7 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
             if reset:
                 ui1, ymf1, e1, reset = 0.0, ym_c, ym_c - rr, False
             e = ym_c - rr
+            e_raw = e
             sdb = 1.0                                          # deadband scale: 1 = target still, 0 = moving
             if est and est.get("adapt"):
                 lo, hi = est["adapt"]
@@ -408,6 +418,11 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
             if est and est.get("vdead"):                       # study: ignore target speeds inside the noise
                 vz = max(est["vdead"], est.get("vdead_q", 0.0) * sensor_step_mm(ym_c))   # one step per second
                 uff = np.sign(uff) * max(abs(uff) - sdb * vz / est["K"], 0.0)
+            if est and est.get("cap"):                         # controller 9: the stop-safe speed (braking curve)
+                th, am, ep = est["cap"]
+                lim = am * (np.sqrt(th * th + 2 * (abs(e_raw) + ep) / (est["K"] * am)) - th)
+                if abs(up + uff) > lim:
+                    up = np.sign(up + uff) * lim - uff
             if est and est.get("c_acc"):                       # a small correction changes speed gently
                 cl = est.get("_c", 0.0); c = up + uff
                 if abs(c) < est.get("c_acc_v", 1e9):           # a large one: the LinMot's ramp only
