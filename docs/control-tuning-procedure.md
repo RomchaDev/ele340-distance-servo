@@ -585,3 +585,69 @@ followed (distance error up to 39 mm, 11.7 mm rms over 3 s): the effect depends 
 gain. Hand tests use a hand or a matt white target; the controller is tuned for a good target. A worse target needs a
 better sensor or less reaction to fast changes of the reading (a lower gain or more filtering, which also slow the
 reaction to real moves; or a plausibility check on the target's acceleration, which a fast hand flick resembles).
+
+### 8.8 The three demonstration controllers, retuned (2026-12-11)
+
+For the demonstration the chain is reduced to three controllers, each retuned on the rig: **without Kalman**
+(controller 2, stage 1: P with shaping on the reading through a 20 ms low-pass), **without Smith** (controller 8, the
+flagship without the Smith part) and the **flagship** (controller 1). Figures and their script:
+`docs/report-src/control/demo_figs.py` → `figures/ctrl-demo-steps.png` (the 500 → 450 mm step of each at its best
+gain, and without Smith at Kp 7), `ctrl-demo-track.png` (simulated target moving at 30 / 100 mm/s),
+`ctrl-demo-hand.png` (the two hand tests and the lag by target speed). Logs: `pc-app/data/operate/2026-12-11`.
+The firmware's controller list starts with these as presets: IDs 1 flagship, 2 without Kalman, 3 without Smith
+(controller 8 above); `control_model.py` still numbers them 1, 2, 8 (and low-pass + Smith 5).
+
+**Measure at 500 mm** (P4 and P6c from the model; misses in bold):
+
+| Controller | Kp | Session(s) | P1 rise | P2 step | P3 | P4 30 / 100 | P6c | Misses |
+|---|---|---|---|---|---|---|---|---|
+| without Kalman, Tf 20 ms | 3.8 | 15-04-54 | 0.25 s | 0.0 mm | 0.49 s | 16.2 / 28.5 mm | 1.36 | P4 |
+| | **4.0** | 15-09-31, 15-11-20 | 0.18 s | 0.0 mm | 0.25-0.26 s | 16.6 / 27.7 mm | 1.39 | P4 |
+| | 4.3 (stage 1) | 15-04-29 | 0.16 s | 0.0 mm | 0.23 s | 15.2 / 28.9 mm | **1.42** | P4, P6c |
+| | 4.8 | 15-05-18 | 0.15 s | 0.0 mm | 0.22 s | 14.5 / 26.4 mm | **1.49** | P4, P6c |
+| without Smith | 2.5 | 15-09-07 | 0.14 s | **5.9 mm** | 0.75 s | 7.3 / **27.3 mm** | 1.17 | P2, P4 |
+| | **3.0** | 15-08-43, 15-10-31, 15-10-56 | 0.13-0.14 s | **6.3-8.7 mm** | 0.96-**1.15 s** | 6.1 / 23.5 mm | 1.21 | P2 (3 of 3), P3 (2 of 3) |
+| | 3.5 | 15-08-18 | 0.13 s | **7.4 mm** | 0.96 s | 5.2 / 21.6 mm | 1.25 | P2 |
+| | 4.0 | 15-06-32, 15-09-55 | 0.12-0.13 s | **8.2-12.1 mm** | 0.89-**1.10 s** | 4.2 / 19.6 mm | 1.29 | P2, P3 (1 of 2) |
+| | 5.0 | 15-06-07 | 0.12 s | **11.1 mm** | 0.99 s | 3.6 / 17.5 mm | 1.38 | P2 |
+| | 6.0 | 15-05-43 | 0.12 s | **19.3 mm** | 0.83 s | 3.6 / 14.5 mm | **1.48** | P2, P6c |
+| | 7.0 | 15-06-56 | 0.11 s | **19.3 mm** | **2.35 s** | 3.0 / 12.9 mm | **1.60** | P2, P3, P6c |
+| flagship | 7.0 | 15-07-21 | 0.15 s | 0.0 mm | 0.23 s | 5.6 / 20.5 mm | 1.31 | — |
+| | **8.0** | 15-03-57, 15-11-45 | 0.15 s | 0.0 mm | 0.22-0.23 s | 6.1 / 18.2 mm | 1.34 | — |
+| | 9.0 | 15-07-45 | 0.15 s | 0.0 mm | 0.23 s | 5.4 / 16.8 mm | 1.37 | — |
+
+All hold still at 500 mm (jitter 0-1 mm/s, steady error ≤ 0.2 mm). Choices: without Kalman **Kp 4.0** (the highest
+gain within P6c; stage 1's 4.3 was chosen before P6c existed and now misses it by 0.02); without Smith **Kp 3.0**
+(no gain meets P2: the step overshoot falls with Kp but stays ≥ 6 mm even at Kp 2.5, where P4 is lost; Kp 3 misses
+only P2 and partly P3, by the slow creep back after the overshoot); flagship **Kp 8** (unchanged).
+After the firmware restructure (`controller.c`, same evening) the three defaults were measured again: flagship
+16-28-08 identical (0.15 s, 0.0 mm, 0.22 s); without Smith 16-28-33 4.7 mm, 0.53 s; without Kalman 16-28-59 0.19 s,
+0.0 mm, 0.41 s: within the run-to-run spread above. With the controller list (ids 1-3, Compare screen, same
+evening): flagship 17-57-10 0.14 s, 0.0 mm, 0.22 s; without Kalman 17-57-34 0.21 s, 0.1 mm, 0.38 s; without Smith
+17-57-59 0.13 s, 7.7 mm, 1.11 s, so the 4.7 mm of 16-28-33 was a low draw and Kp 3 misses P2 (and here P3) as chosen.
+
+**Hand tests at 500 mm**, same pattern (still, slow steady moves ~30 mm/s, medium ~100 mm/s, fast stops; both p90 of
+the target's speed 134 mm/s): without Kalman 15-15-13 (28 s), flagship 15-17-27 (39 s). Lag = the real distance minus
+the setpoint in the direction of the target's motion, median over the samples in each speed band:
+
+| Target speed | 15-50 mm/s | 50-100 mm/s | 100-200 mm/s | 200-400 mm/s |
+|---|---|---|---|---|
+| without Kalman (Kp 4) | 14.1 mm | 24.9 mm | 28.7 mm | 49.7 mm |
+| flagship (Kp 8) | 5.1 mm (−64 %) | 12.4 mm (−50 %) | 17.3 mm (−40 %) | 37.7 mm (−24 %) |
+
+The simulation predicted the same (P4 16.6 → 6.1 mm at 30 mm/s, 27.7 → 18.2 mm at 100 mm/s). Stops: without Kalman
+0.5 / 0.5 mm below 200 mm/s (n 4), 2.5 / 3.9 mm above 350 mm/s (n 3); flagship 0.1 / 0.5 mm (n 7 below 350 mm/s),
+7.8 / 13.1 mm above 350 mm/s (n 4; the 2026-11-27 Kp 8 test: 2.9 / 8.8 mm, n 8). Standstill: no correction in either.
+
+**Findings:**
+- **Kalman's value is the target's speed.** At a still target and in setpoint steps the two look alike (both still,
+  both step in 0.15-0.2 s without overshoot); behind a moving target the flagship lags 2-3× less at slow and medium
+  speeds, visible by eye at ~30 mm/s (the slider stays on the hand) and on the plot at any speed. The relative gain
+  shrinks with speed, because at high speed most of the lag is the dead time, which no controller avoids.
+- **The cost is at fast stops.** Following closely, the flagship is still moving when a fast stop shows up 70 ms
+  late, so it overshoots fast stops more (up to 13 mm here) than the lagging controller, which arrives after the
+  target has stopped.
+- **Smith's value is the gain.** Without it the flagship's gain must fall from 8 to 3 and the steps still overshoot
+  (6-9 mm, creeping back for ~1 s; 19 mm at Kp 6-7), with a higher lag at 100 mm/s (23.5 against 18.2 mm).
+- **Demonstration:** Smith with setpoint steps (without Smith at Kp 3: a visible overshoot and creep); Kalman with
+  slow, steady hand moves (fast moves hide the difference).
