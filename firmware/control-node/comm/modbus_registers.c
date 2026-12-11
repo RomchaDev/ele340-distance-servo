@@ -76,9 +76,9 @@ ModbusRegister registers[REG_COUNT] = {
     [REG_STROKE]       = { .writable = true, .validate = validate_stroke },
     [REG_CURVE_COUNT]  = { .writable = true, .validate = validate_curve_count },
     [REG_CURVE_INPUT]  = { .writable = true, .validate = validate_curve_input },
-    // Controller defaults (docs/control-tuning-procedure.md): the predictor with P control, Kp 6 1/s,
+    // Controller defaults (docs/control-tuning-procedure.md): the predictor with P control, Kp 8 1/s,
     // Ti = Td = 0, Tf 0.05 s; IEEE 754 floats, high word first
-    [REG_PID_KP]       = { .value = 0x40C0 },
+    [REG_PID_KP]       = { .value = 0x4100 },
     [REG_PID_TF]       = { .value = 0x3D4C }, [REG_PID_TF + 1] = { .value = 0xCCCD },
     [REG_KALMAN_SIGMA_A] = { .value = 0x4396 },     // 300 mm/s^2 (KALMAN2_SIGMA_A_DEFAULT)
     [REG_TEST_SPEED]   = { .writable = true, .validate = validate_test_speed },
