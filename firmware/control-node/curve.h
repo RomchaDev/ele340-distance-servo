@@ -1,5 +1,5 @@
 // Calibration curve of the distance sensor: sensor voltage -> distance, a polynomial fitted by the
-// PC. Stored in the last flash page, so it survives a power cycle; the PC keeps a copy in a file.
+// PC. Stored in flash (flash_page.h), so it survives a power cycle; the PC keeps a copy in a file.
 
 #ifndef CURVE_H
 #define CURVE_H

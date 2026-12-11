@@ -12,9 +12,12 @@
 #include "operations_config_timer_test.h"
 #else
 enum {
+    OP_ID_CONTROL_LINK,     // before the stream operation: receives what it takes
+    OP_ID_PANEL_STATE,
     OP_ID_DISTANCE,
     OP_ID_ACCELERATION,
     OP_ID_SENSOR_STATUS,
+    OP_ID_USER_BUTTON,
     OPERATION_COUNT
 };
 #endif

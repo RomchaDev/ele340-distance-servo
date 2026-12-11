@@ -3,6 +3,8 @@
 #define VOLTAGE_LEN       2u
 #define ACCELERATION_LEN  6u
 #define SENSOR_STATUS_LEN 3u
+#define PANEL_STATE_LEN   2u
+#define PANEL_REQUEST_LEN 2u
 
 static void put_u16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v & 0xFF); p[1] = (uint8_t)(v >> 8); }
 static uint16_t get_u16(const uint8_t *p)   { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -35,6 +37,22 @@ Result Encode_SensorStatus(const SensorStatus *s, uint8_t *payload, uint8_t *len
     return RESULT(RES_OK);
 }
 
+Result Encode_PanelState(const PanelState *s, uint8_t *payload, uint8_t *len)
+{
+    payload[0] = s->controller;
+    payload[1] = s->listMask;
+    *len = PANEL_STATE_LEN;
+    return RESULT(RES_OK);
+}
+
+Result Encode_PanelRequest(const PanelRequest *q, uint8_t *payload, uint8_t *len)
+{
+    payload[0] = q->action;
+    payload[1] = q->number;
+    *len = PANEL_REQUEST_LEN;
+    return RESULT(RES_OK);
+}
+
 Result Decode_Voltage(const StreamFrame *f, uint16_t *tenthMv)
 {
     if (f->len != VOLTAGE_LEN) return MALFORMED;
@@ -56,5 +74,21 @@ Result Decode_SensorStatus(const StreamFrame *f, SensorStatus *out)
     if (f->len != SENSOR_STATUS_LEN) return MALFORMED;
     out->flags = f->payload[0];
     out->accelErrors = get_u16(&f->payload[1]);
+    return RESULT(RES_OK);
+}
+
+Result Decode_PanelState(const StreamFrame *f, PanelState *out)
+{
+    if (f->len != PANEL_STATE_LEN) return MALFORMED;
+    out->controller = f->payload[0];
+    out->listMask = f->payload[1];
+    return RESULT(RES_OK);
+}
+
+Result Decode_PanelRequest(const StreamFrame *f, PanelRequest *out)
+{
+    if (f->len != PANEL_REQUEST_LEN) return MALFORMED;
+    out->action = f->payload[0];
+    out->number = f->payload[1];
     return RESULT(RES_OK);
 }

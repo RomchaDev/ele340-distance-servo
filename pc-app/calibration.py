@@ -1,5 +1,5 @@
 """Distance sensor calibration: the sweep with the LinMot, round alignment, noise and the curve fit.
-No GUI here; calibration_app.py drives it. Plan and decisions: docs/sensor-calibration.md.
+No GUI here; calibrate_screen.py drives it. Plan and decisions: docs/sensor-calibration.md.
 """
 
 import datetime

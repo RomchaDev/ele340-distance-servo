@@ -8,6 +8,8 @@ Result Report_Distance(int16_t mm)      { return Modbus_Set(&registers[REG_DISTA
 Result Report_Deviation(int16_t mm)     { return Modbus_Set(&registers[REG_DEVIATION], (uint16_t)mm); }
 Result Report_State(uint8_t state)      { return Modbus_Set(&registers[REG_STATE],     state); }
 Result Report_Command(uint16_t command) { return Modbus_Set(&registers[REG_COMMAND],   command); }
+Result Report_Controller(uint8_t id)    { return Modbus_Set(&registers[REG_CONTROLLER], id); }
+Result Report_Stroke(uint16_t mm)       { return Modbus_Set(&registers[REG_STROKE],     mm); }
 
 Result Report_Voltage(uint16_t tenthMv, uint16_t sampleCount)
 {
@@ -49,13 +51,30 @@ Result Report_Curve(const Curve *c)
     return RESULT(RES_OK);
 }
 
-Result Read_PidGains(PidGains *out)
+Result Read_Setup(uint8_t id, ControllerSetup *out)
 {
-    out->kp = get_float(REG_PID_KP);
-    out->ti = get_float(REG_PID_TI);
-    out->td = get_float(REG_PID_TD);
-    out->tf = get_float(REG_PID_TF);
-    out->sigmaA = get_float(REG_KALMAN_SIGMA_A);
+    if (id < 1u || id > CTRL_SLOTS) return RESULT(RES_ERR_KIND);
+    int reg = REG_SETUP(id);
+    out->flags = registers[reg].value;
+    out->pad = 0;
+    out->gains.kp = get_float(reg + 1);
+    out->gains.ti = get_float(reg + 3);
+    out->gains.td = get_float(reg + 5);
+    out->gains.tf = get_float(reg + 7);
+    out->gains.sigmaA = get_float(reg + 9);
+    return RESULT(RES_OK);
+}
+
+Result Report_Setup(uint8_t id, const ControllerSetup *s)
+{
+    if (id < 1u || id > CTRL_SLOTS) return RESULT(RES_ERR_KIND);
+    int reg = REG_SETUP(id);
+    Modbus_Set(&registers[reg], s->flags);
+    set_float(reg + 1, s->gains.kp);
+    set_float(reg + 3, s->gains.ti);
+    set_float(reg + 5, s->gains.td);
+    set_float(reg + 7, s->gains.tf);
+    set_float(reg + 9, s->gains.sigmaA);
     return RESULT(RES_OK);
 }
 

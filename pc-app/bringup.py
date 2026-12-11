@@ -13,6 +13,7 @@ import statistics
 import threading
 import time
 
+from servo_link import ERR_SENSOR_LINK
 from servo_link import COMMAND_CALIBRATE, COMMAND_STOP, ServoLink, STATE_NAMES
 
 POLL_S = 0.2
@@ -21,7 +22,7 @@ POSITION_TOLERANCE_MM = 0.1
 HELP = """commands:
   s                 status once
   w [s]             watch the status for s seconds (default 5); Ctrl+C ends early
-  stroke <mm>       usable LinMot stroke (register 23), needed before "cal"
+  stroke <mm>       usable LinMot stroke (register 21), needed before "cal"
   cal               calibration mode: the LinMot's present position becomes 0
                     (home the drive first: it then stands at its 0 mm, 10 mm from the end stop)
   go <mm>           move to this position (0 .. stroke - 5) at 20 mm/s and wait until it is there
@@ -88,11 +89,11 @@ def line(p, full=True):
     st = p.status
     if st is None:
         return f"no status yet ({p.error})" if p.error else "no status yet"
-    link = "LOST" if st.sensor_state & 0x8000 else "ok"
+    link = "LOST" if st.errors & ERR_SENSOR_LINK else "ok"
     text = (f"{STATE_NAMES.get(st.state, st.state):<11} pos {st.linmot_mm:6.1f} mm  target {st.cal_target_mm:6.1f}  "
             f"V {st.voltage_v:6.4f}  {p.rate:3.0f} frames/s  link {link}")
     if full:
-        text += f"\n  register 9 = 0x{st.sensor_state:04X}, stroke {st.stroke_mm} mm, curve {st.curve_count or 'none'}"
+        text += f"\n  register 9 (errors) = 0x{st.errors:04X}, stroke {st.stroke_mm} mm, curve {st.curve_count or 'none'}"
     return text + (f"  [error: {p.error}]" if p.error else "")
 
 

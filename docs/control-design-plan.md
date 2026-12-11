@@ -49,7 +49,7 @@ Important files:
 | Path | What |
 |---|---|
 | `firmware/control-node/` | control node firmware (STM32CubeIDE project) |
-| `firmware/control-node/controllers/pid_controller.c/.h` | the PID (currently a placeholder, you replace it) |
+| `firmware/control-node/controllers/controller.c`, `pid.c`, `predictor.c` | the controllers |
 | `firmware/control-node/app_handlers.c/.h` | modes (stopped/running/calibrating), setpoint, distance, LinMot speed command |
 | `firmware/control-node/linmot.c/.h` | step pulse output, speed ramp, soft limits, pulse counter |
 | `firmware/control-node/calibration.c/.h` | calibration mode (moves the LinMot to targets set by the PC) |
@@ -59,7 +59,7 @@ Important files:
 | `docs/communication.md` | register map documentation (keep in step with `modbus_registers.h`) |
 | `docs/error-handling.md` | error paths |
 | `pc-app/servo_link.py` | Python Modbus link to the control node, register constants |
-| `pc-app/calibration_app.py` | calibration GUI; also serves a local tool API on `http://127.0.0.1:8770` |
+| `pc-app/calibrate_screen.py` | calibration, the Calibrate screen of `pid_app.py` |
 | `pc-app/bringup.py` | interactive console for single LinMot moves |
 | `docs/tests/system/results-2026-11-16.md` | system test results (style example for test write-ups) |
 
@@ -166,11 +166,11 @@ import time
 l = ServoLink("COM7")              # your port
 s0 = l.read_status(); time.sleep(2); s1 = l.read_status()
 print((s1.sample_count - s0.sample_count) & 0xFFFF, "frames in 2 s (expect ~200)")
-print(s1.state_name, hex(s1.sensor_state), s1.distance_mm, "mm", s1.curve_count, "coefficients (expect 7)")
+print(s1.state_name, hex(s1.errors), s1.distance_mm, "mm", s1.curve_count, "coefficients (expect 7)")
 l.close()
 ```
 
-Expected: ~200 frames in 2 s, state `stopped`, sensor_state `0x0`, curve 7 coefficients, a plausible distance.
+Expected: ~200 frames in 2 s, state `stopped`, errors `0x0`, curve 7 coefficients, a plausible distance.
 If the curve count is 0, **STOP**: the curve is not stored.
 
 ---

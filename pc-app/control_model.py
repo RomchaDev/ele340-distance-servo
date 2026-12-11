@@ -36,13 +36,13 @@ DRIFT_MM, DRIFT_TC = 0.6, 0.5           # Ornstein-Uhlenbeck drift: std [mm], ti
 # the measured one minus that age (each frame carries the current held value: no further delay).
 HOLD_MEAN = (SENSOR_PERIOD[0] ** 2 + SENSOR_PERIOD[0] * SENSOR_PERIOD[1] + SENSOR_PERIOD[1] ** 2) / (3 * sum(SENSOR_PERIOD))
 HERE = os.path.dirname(os.path.abspath(__file__))
-# Controller 1 (REG_CONTROLLER = 1): the PID with the predictor of pid_controller.c, its constants and the delays its
+# Controller 1 (REG_CONTROLLER = 1): the PID with the predictor of predictor.c, its constants and the delays its
 # loop still sees: the hold of the output (Ts/2) + the drive's lag (2.5 ms: 0.38 mm at 150 mm/s on the LinMot scope),
 # and that + 20 ms (the largest measured deviation of the dead time from its mean) as the largest.
 EST = dict(K=1.08, tau=0.070, ff=True, dead=3.0, vdead=8.0, r_rate=400.0, r_acc=3000.0,
            kalman=dict(n=7, sigma_a=300.0, r_scale=4.0, gate=3.0, adapt=(1.0, 15.0), vcap=30.0),
            dead_q=0.5, vdead_q=1.0, kp_small=0.5, soft_still=True, e_big=10.0, e_fast=20.0, kp_fast=2.0, c_acc=1000.0,
-           c_acc_v=60.0)  # = pid_controller.c + kalman2_filter.c
+           c_acc_v=60.0)  # = predictor.c + kalman2_filter.c
 # Controller 2 (comparison chain, stage 1): the plain PID on the low-passed reading with the predictor's shaping
 # (no speed estimate: half gain at every small error), no predictor, no setpoint profile.
 SHAPE = dict(plain=True, dead=3.0, dead_q=0.5, kp_small=0.5, e_big=10.0, e_fast=20.0, kp_fast=2.0, c_acc=1000.0,

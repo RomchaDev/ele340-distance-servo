@@ -1,6 +1,6 @@
 # Distance sensor calibration
 
-Implemented 2026-10-30: firmware (both nodes) and the PC app `pc-app/calibration_app.py`. Tested against the simulator in `pc-app/servo_sim.py` (`pc-app/test_calibration.py`), not on the rig yet.
+Firmware (both nodes) and the Calibrate screen of the PC app (`pc-app/pid_app.py`, `pc-app/calibrate_screen.py`). Tested against the simulator (`pc-app/test_calibration.py`) and on the rig (2026-11-17).
 
 The curve of the Sharp GP2Y0A02YK0F (voltage over distance) is measured on the rig, with the LinMot as the ruler, instead of a one-off fit in MATLAB. Every sensor unit can then be recalibrated in place.
 
@@ -14,12 +14,12 @@ The curve of the Sharp GP2Y0A02YK0F (voltage over distance) is measured on the r
 
 ## Procedure (PC app)
 
-1. Connect (COM port of the FT232R, or "Simulator"). Enter the usable stroke, the nearest and farthest distance and the step; the app shows the rounds and the estimated time.
-2. Start. The app asks to home the drive (Home button; the slider stops at the drive's 0 mm, 10 mm from the end stop) and place the target at the nearest distance, measured carefully (the absolute reference). Continue writes the stroke and command 3: the control node takes this position as the zero.
+1. Connect, open Calibrate. The stroke is the one in the top bar; enter the nearest and farthest distance and the step; the app shows the rounds and the estimated time.
+2. Start. The app asks to home the drive (Home button; the slider stops at the drive's 0 mm, 10 mm from the end stop) and place the target at the first round's start distance (on the rig, where the sensor moves towards the target: the farthest), measured carefully (the absolute reference). Continue writes the stroke and command 3: the control node takes this position as the zero.
 3. Each round: the LinMot steps out (default 1 mm), waits the settle time (150 ms), and the app reads 6 new 10 ms readings (40 in the overlaps; the sensor gives a new value only every 28-48 ms); every 20 steps it stands for 2.5 s (noise dwell). Progress bar with the remaining time.
 4. After a round the LinMot returns to the zero. The app asks to move the target to the next round's start distance; roughly is enough.
-5. After the last round the app stops the control node, aligns the rounds, fits the curve and shows: points, fit and the noise band (mean ± 2σ); fit error and noise in mm over the distance; the coefficients and the noise table. The degree (2-10, +/-), the input (1/V or V) and the fit range can be changed.
-6. "Write to control node" stores the curve in flash (only while stopped) and reads it back. The data are saved to `pc-app/calibrations/` after the sweep and again with the curve after writing; "Load" and "Write" restore a curve after the flash was erased.
+5. After the last round the app stops the control node, aligns the rounds, fits the curve (input V, degree 6, from the end of the clipped plateau to 1150 mm) and shows the points with the curve and the curve error over the distance. Only the degree can be changed; the noise table stays in the saved file.
+6. "Write to control node" stores the curve in flash (only while stopped) and reads it back. The data are saved to `pc-app/calibrations/` after the sweep and again with the curve after writing; "Open file…" and "Write" restore a curve after the flash was erased.
 
 The distance at each step is the round's start distance plus the LinMot travel (minus, if the direction setting says the sensor moves towards the target).
 
@@ -43,7 +43,7 @@ Registers in [communication.md](communication.md); details in the firmware READM
 - **Voltage:** register 19 (0.1 mV at PB1), register 20 counts the frames, so the PC takes each 10 ms value once.
 - **Calibration mode:** command 3 (register 1) needs the stroke (register 23); it takes the LinMot's position as the zero and sets the limits 0 .. stroke - 5 mm. The LinMot moves to the target in register 22 (0.1 mm) at most 20 mm/s; register 21 shows its position. The PC waits until register 21 equals the target.
 - **Curve:** registers 24-51: count, input, offset and scale (floats), 11 coefficients (floats, high word first). The PC writes 25-51 with function 16 and then the count; the control node checks the curve and stores it in the last flash page, only while stopped. Read back to confirm.
-- **Conversion:** every voltage frame, with the stored curve; outside 200-1500 mm (for now a constant) the distance is not used and register 9 bit 0 is set.
+- **Conversion:** every voltage frame, with the stored curve; outside 200-1500 mm (for now a constant) the distance is not used and error bit 5 or 6 (too close, too far) is set (error-handling.md).
 
 ## Open decisions
 

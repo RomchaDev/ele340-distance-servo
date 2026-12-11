@@ -237,7 +237,7 @@ Equations: `equation`/`align` with `\label`, `\mathrm{e}^{-\tau s}` style, units
   part of the PI zero at −1/Ti, which causes ~30 % overshoot after small setpoint steps, and does not change
   the response to a moving target (S(s) is unchanged). D-filter choice: Tf > 5Ts = 50 ms (lecture 10-28);
   Tf = 50 ms delays a target at 200 mm/s by 10 mm. Gains, Tf and b are Modbus registers 52–61 (settable
-  live). Listing: `\todo{pid_controller.c, after it is written}`.
+  live). Listing: `\todo{controller.c and pid.c}`.
 - **4.6 Simulation** before the rig: discrete simulation of the loop as the firmware runs it (10 ms PID,
   speed and acceleration limits, dead time). `\todo{figure ctrl-sim: setpoint steps 10 mm and 50 mm and the
   100 mm/s ramp for variants A–E, with the measured K, θ}`.

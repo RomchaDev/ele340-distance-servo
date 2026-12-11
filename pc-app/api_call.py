@@ -1,11 +1,10 @@
-"""Call the calibration app's local tool API from the command line (see api_server.py).
+"""Call the main app's local tool API from the command line (see api_server.py).
 
     python api_call.py                          list the tools
-    python api_call.py status
-    python api_call.py set_settings '{"values": {"stroke_mm": 210}}'
-    python api_call.py --follow                 press Continue whenever asked and print the log until the
-                                                calibration ends (for the simulator; on the rig a person must
-                                                place the target before each Continue)
+    python api_call.py op_state
+    python api_call.py op_controller '{"controller": 2}'
+    python api_call.py --follow                 press Continue whenever the calibration asks, until it ends (for the
+                                                simulator; on the rig a person must place the target first)
     python api_call.py --port 8771 runs         another app: step_app.py serves on 8771
 """
 import json
@@ -13,7 +12,7 @@ import sys
 import time
 import urllib.request
 
-BASE = "http://127.0.0.1:8770"
+BASE = "http://127.0.0.1:8773"
 
 
 def call(name, args=None):
@@ -23,17 +22,14 @@ def call(name, args=None):
 
 
 def follow():
-    since = 0
     while True:
-        for e in call("log", {"since": since})["result"]:
-            print(e["t"], e["kind"], ":", e["text"][:160], flush=True)
-            since = e["i"] + 1
-        c = call("status")["result"]["calibration"]
-        if c is None:
+        c = call("cal_state")["result"]
+        print(c["progress_text"] or c["instruction"][:160], flush=True)
+        if not c["running"]:
             return
         if c["waiting_for_continue"]:
-            call("continue")
-        time.sleep(1.0)
+            call("cal_continue")
+        time.sleep(2.0)
 
 
 if __name__ == "__main__":

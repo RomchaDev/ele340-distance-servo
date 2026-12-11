@@ -389,7 +389,7 @@ class LinkThread(QtCore.QThread):
         return {"state": st.state, "state_name": st.state_name, "distance_mm": st.distance_mm,
                 "linmot_mm": st.linmot_mm, "voltage_v": st.voltage_v, "sample_count": st.sample_count,
                 "stroke_mm": st.stroke_mm, "curve_count": st.curve_count, "fps": fps, "poll_ms": poll_ms,
-                "sensor_state": st.sensor_state}
+                "errors": st.errors, "controller": st.controller}
 
     def _poll_status(self):
         t = time.perf_counter()

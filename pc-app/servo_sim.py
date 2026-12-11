@@ -27,7 +27,8 @@ from collections import deque
 import numpy as np
 
 from control_model import DRIFT_MM, DRIFT_TC, FRAME_NOISE_MM, HOLD_MEAN, READ_NOISE_MM, SENSOR_PERIOD
-from servo_link import (CAL_END_MARGIN_MM, COMMAND_CALIBRATE, COMMAND_OPEN_LOOP, COMMAND_RUN, COMMAND_STOP,
+from servo_link import (ERR_NO_CURVE, ERR_NO_ZERO, ERR_OUT_OF_REACH, ERR_SETUP, ERR_TOO_CLOSE, ERR_TOO_FAR,
+                        CAL_END_MARGIN_MM, CTRL_SLOTS, COMMAND_CALIBRATE, COMMAND_OPEN_LOOP, COMMAND_RUN, COMMAND_STOP,
                         MAX_ACCEL_MM_S2, MAX_SPEED_MM_S, REC_CAPACITY, REC_NO_DISTANCE, REC_NO_EVENT, REC_SENTINEL,
                         REC_SAMPLE_REGS, REC_WINDOW_SAMPLES, SAMPLE_PERIOD_S, CurveParams, Status)
 
@@ -43,8 +44,18 @@ CAL_SPEED_MM_S = 20.0
 PC_TIMEOUT_S = 1.0
 DISTANCE_MIN_MM, DISTANCE_MAX_MM = 180, 1150    # app_handlers.h: valid range of the converted distance
 STEP_S = 0.001              # plant step = the firmware's operation period
-PID_DEFAULT = [7.38, 0.533, 0.0, 0.05]          # Kp, Ti, Td, Tf after reset (variant A)
-SIGMA_A_DEFAULT = 300.0                         # REG_KALMAN_SIGMA_A (60-61) after reset [mm/s^2]
+SIGMA_A_DEFAULT = 300.0                         # [mm/s^2]
+PRESETS = [dict(kalman=True, smith=True, Kp=8.0, Tf=0.05),     # controller.c PRESETS: ids 1-3; 4-5 empty
+           dict(kalman=False, smith=False, Kp=4.0, Tf=0.02),
+           dict(kalman=True, smith=False, Kp=3.0, Tf=0.05)]
+
+
+def _presets():
+    out = {}
+    for i in range(1, CTRL_SLOTS + 1):
+        p = PRESETS[i - 1] if i <= len(PRESETS) else dict(kalman=False, smith=False, Kp=0.0, Tf=0.0, sigma_a=0.0)
+        out[i] = dict(dict(Ti=0.0, Td=0.0, sigma_a=SIGMA_A_DEFAULT), **p, id=i, used=i <= len(PRESETS))
+    return out
 _NOISE_D = [200.0, 400.0, 600.0, 800.0, 1000.0, 1200.0]     # kalman2_filter.c: sensor noise against distance
 _NOISE_S = [0.5, 1.0, 2.5, 6.0, 10.0, 18.0]
 
@@ -115,7 +126,7 @@ class _Kalman2:
 
 
 def sensor_step_mm(d):
-    """pid_controller.c: the sensor's output steps by about this much (rig 2026-11-24)."""
+    """control_params.h: the sensor's output steps by about this much (rig 2026-11-24)."""
     return 6.0 * (d / 450.0) ** 2
 
 
@@ -159,10 +170,10 @@ class SimServo:
         self.speed = 0.0                    # ramped LinMot speed [mm/s]
         self.u = 0.0                        # PID output [mm/s]
         self.setpoint = 500
-        self.pid = list(PID_DEFAULT)
-        self.sigma_a = SIGMA_A_DEFAULT
-        self.controller = 0                 # REG_CONTROLLER: 0 PID, 1 PID with the predictor, 2 PID with its shaping
-        self._pred = None                   # predictor state (pid_controller.c): None = start afresh
+        self.setups = _presets()            # the controller list, as in the firmware's registers
+        self.controller = 1
+        self._smith = None                  # smith.c state: None = start afresh
+        self._pred = None                   # predictor state (predictor.c): None = start afresh
         self._pid_state = None              # None = reset (bumpless start)
         self._limits = None
         self._last_t = 0.0
@@ -182,7 +193,10 @@ class SimServo:
         self._rec = deque(maxlen=REC_CAPACITY)     # the ring
         self._rec_total = 0                         # samples since the start (absolute)
         self._rec_event = REC_NO_EVENT
-        self._out_of_range = False          # REG_SENSOR_STATE bit 0: the last reading outside 180-1150 mm
+        self._range = 0                     # ERR_TOO_CLOSE or ERR_TOO_FAR of the last reading
+        self._reach_since = None            # controller.c out_of_reach: at a soft limit with a large error since
+        self._reach = False
+        self._latched = 0                   # REG_ERRORS_LATCHED
         self._frame(0.0)                    # the sensor node has been sending for a while
 
     def close(self):
@@ -306,55 +320,33 @@ class SimServo:
         return max(-v, min(v, target))
 
     def _pid(self, ym):
-        """The firmware's PID (control_model.simulate), once per frame; e = y - r."""
-        kp, ti, td, tf = self.pid
+        """controller.c once per frame (control_model.simulate); e = y - r."""
+        s = self.setups[self.controller]
+        kp, ti, td, tf = (max(float(s[k]), 0.0) for k in ("Kp", "Ti", "Td", "Tf"))
         tf = tf or 1e-9
         ts = SAMPLE_PERIOD_S
         rr = float(self.setpoint)
         ff = ffr = 0.0
-        first = False
-        if self.controller in (1, 6, 8, 9): # predictor: target estimate from the reading plus the own motion
-            first = self._pred is None
-            ym, ff = self._predict(ym)
-            if self.controller == 8:        # without the Smith part
-                ym += self._unseen
-            if self.controller != 6:        # 6 (stage 4): without the setpoint profile
-                rr, ffr = self._profile(rr, ym, first)
-        elif self.controller in (3, 4, 7):  # stage 2: the Kalman estimate alone; stage 3: + Smith; 7: + profile
-            first = self._pred is None
-            self._predict(ym)
-            ym = self._est - (self._unseen if self.controller in (4, 7) else 0.0)
-            if self.controller == 7:
-                rr, ffr = self._profile(rr, ym, first)
-        elif self.controller == 5:          # stage 3 on the low-pass: + the own travel not yet seen (filtered)
-            a = (tf or 1e-9) / ((tf or 1e-9) + ts)
-            pos = self.position
-            if getattr(self, "_sm", None) is None:
-                self._sm = {"hist": [pos] * 7, "yf": ym, "pf": pos}
-            S = self._sm
-            delayed = S["hist"].pop(0)
-            S["hist"].append(pos)
-            S["yf"] = a * S["yf"] + (1 - a) * ym
-            S["pf"] = a * S["pf"] + (1 - a) * delayed
-            ym = S["yf"] - 1.08 * (pos - S["pf"])
-        else:
-            self._pred = None
-        dead = (max(3.0, 0.5 * sensor_step_mm(ym)) if self.controller in (1, 6, 8, 9) else
-                max(3.0, 0.5 * sensor_step_mm(float(self.setpoint))) if self.controller in (2, 3, 4, 5, 7) else 0.0)
+        first = self._pid_state is None
+        unseen = self._smith_step(0.0 if s["kalman"] else tf, first) if s["smith"] else 0.0
+        if s["kalman"]:                     # estimate and target speed, setpoint profile
+            if first:
+                self._pred = None
+            ym, ff = self._predict(ym, s["sigma_a"])
+            ym -= unseen
+            rr, ffr = self._profile(rr, ym, first)
+        dead = max(3.0, 0.5 * sensor_step_mm(ym if s["kalman"] else float(self.setpoint)))
         if self._pid_state is None:
-            self._pid_state = [0.0, ym, math.copysign(max(abs(ym - rr) - dead, 0.0), ym - rr)]   # ui1, ymf1, e1
+            e0 = ym - unseen - rr if not s["kalman"] else ym - rr
+            self._pid_state = [0.0, ym, math.copysign(max(abs(e0) - dead, 0.0), e0)]   # ui1, ymf1, e1
         ui1, ymf1, e1 = self._pid_state
         a = tf / (tf + ts)
         ymf = a * ymf1 + (1 - a) * ym                       # the reading through the low-pass Tf
-        e = (ym if self.controller in (1, 3, 4, 5, 6, 7, 8, 9) else ymf) - rr
-        e_raw = e   # plain PID: on the low-passed reading
-        if self.controller in (1, 2, 3, 4, 5, 6, 7, 8, 9):   # pid_controller.c: deadband, half gain to 10 mm at a still target (no
-            e = math.copysign(max(abs(e) - dead, 0.0), e)          # target speed fed forward), double beyond 20 mm
-            up = kp * e if ff != 0.0 else 0.5 * kp * e if abs(e) <= 10.0 else kp * (e - math.copysign(5.0, e))
-            if abs(e) > 20.0 and self.controller != 9:
-                up += kp * (e - math.copysign(20.0, e))
-        else:
-            up = kp * e
+        e = (ym if s["kalman"] else ymf - unseen) - rr
+        e = math.copysign(max(abs(e) - dead, 0.0), e)      # pid.c: deadband, half gain to 10 mm at a still target
+        up = kp * e if ff != 0.0 else 0.5 * kp * e if abs(e) <= 10.0 else kp * (e - math.copysign(5.0, e))
+        if abs(e) > 20.0:                                   # double beyond 20 mm
+            up += kp * (e - math.copysign(20.0, e))
         ud = kp * td / ts * (ymf - ymf1) if td > 0 else 0.0
         ui = 0.0
         if ti > 0:
@@ -363,21 +355,26 @@ class SimServo:
             if (u_try > MAX_SPEED_MM_S and e > 0) or (u_try < -MAX_SPEED_MM_S and e < 0):
                 ui = ui1
             ui = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, ui))
-        if self.controller in (1, 2, 3, 4, 5, 6, 7, 8, 9):   # correction (P + target speed) slew-limited below 60 mm/s
-            c = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ff))
-            if self.controller == 9:        # the braking curve: stop-safe speed for this error
-                lim = 5000.0 * (math.sqrt(0.103 ** 2 + 2 * (abs(e_raw) + 5.0) / (1.08 * 5000.0)) - 0.103)
-                c = max(-lim, min(lim, c))
-            cl = 0.0 if first else getattr(self, "_corr", 0.0)
-            step = 1000.0 * ts
-            self._corr = c if abs(c) >= 60.0 else max(cl - step, min(cl + step, c))
-            self.u = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, self._corr + ffr))
-        else:
-            self.u = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ui + ud + ff))
+        c = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ui + ud + ff))   # Slew_Step: below 60 mm/s at most
+        cl = 0.0 if first else getattr(self, "_corr", 0.0)                 # 1000 mm/s^2
+        step = 1000.0 * ts
+        self._corr = c if abs(c) >= 60.0 else max(cl - step, min(cl + step, c))
+        self.u = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, self._corr + ffr))
         self._pid_state = [ui, ymf, e]
 
+    def _smith_step(self, tc, init):
+        """smith.c: K x (own position now - the position the reading shows, through its low-pass tc)."""
+        n, ts, pos = _Kalman2.N + 1, SAMPLE_PERIOD_S, self.position
+        if init or self._smith is None or abs(pos - self._smith["ring"][(self._smith["head"] - 1) % n]) > 8.0:
+            self._smith = {"ring": [pos] * n, "head": 0, "shown": pos}
+        S = self._smith
+        S["ring"][S["head"]] = pos
+        S["head"] = (S["head"] + 1) % n
+        S["shown"] += (S["ring"][S["head"]] - S["shown"]) * ts / (tc + ts)
+        return 1.08 * (pos - S["shown"])
+
     def _profile(self, r, m, init):
-        """pid_controller.c profile(): the setpoint moves to r along a trapezoid (400 mm/s, 3000 mm/s^2) from the
+        """setpoint_profile.c: the setpoint moves to r along a trapezoid (400 mm/s, 3000 mm/s^2) from the
         distance at the start; returns the profiled setpoint and its speed fed forward."""
         rate, acc, ts, K = 400.0, 3000.0, SAMPLE_PERIOD_S, 1.08
         if init or not hasattr(self, "_prof"):
@@ -392,10 +389,11 @@ class SimServo:
         self._prof = [pos, v]
         return pos, -v / K
 
-    def _predict(self, y):
-        """pid_controller.c predict() with kalman2_filter.c: own travel per frame (K x travel) into the two-state
-        filter, delayed by KALMAN2_DELAY_SAMPLES; v capped at 30 mm/s; m = d + v tau - Unseen;
+    def _predict(self, y, sigma_a):
+        """predictor.c with kalman2_filter.c: own travel per frame (K x travel) into the two-state
+        filter, delayed by KALMAN2_DELAY_SAMPLES; v capped at 30 mm/s; m = d + v tau;
         ff = deadband(v, max(8 mm/s, sensor step per s)) / K."""
+        sigma_a = sigma_a if sigma_a == sigma_a and sigma_a > 0 else SIGMA_A_DEFAULT
         K, ts, n = 1.08, SAMPLE_PERIOD_S, _Kalman2.N
         y = float(round(y))                 # App_DistanceMm: whole mm
         pos = self.position
@@ -410,19 +408,37 @@ class SimServo:
         if init or abs(travel) > 8.0:       # new start or new zero
             kf.started = False
             travel = 0.0
-        d = kf.update(y, K * travel, self.sigma_a)
+        d = kf.update(y, K * travel, sigma_a)
         v = max(-30.0, min(30.0, kf.v)) if kf.started else 0.0
         ff = math.copysign(max(abs(v) - max(8.0, sensor_step_mm(d)), 0.0), v) / K
-        self._est = d                       # the estimate alone (controller 3), and the unseen travel (4)
-        self._unseen = kf.unseen()
-        return d + v * n * ts - kf.unseen(), ff
+        return d + v * n * ts, ff
 
     def set_controller(self, n):
         self._wire(0.0015)
         self._update()
-        if n not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9):
+        if int(n) not in self.setups or not self.setups[int(n)]["used"]:
             raise ValueError("controller rejected (Modbus exception 3)")
         self.controller = int(n)
+        self._pid_state = None
+        self._pred = None
+
+    def read_setups(self):
+        self._wire(0.012)
+        return [dict(self.setups[i]) for i in range(1, CTRL_SLOTS + 1)]
+
+    def write_setup(self, cid, s):
+        """modbus_registers.c: only while stopped; the selected one cannot be deleted."""
+        self._wire(0.004)
+        self._update()
+        cid = int(cid)
+        if cid not in self.setups or self.mode != COMMAND_STOP or \
+                (not s.get("used", True) and cid == self.controller):
+            raise ValueError("setup rejected (Modbus exception 3)")
+        self.setups[cid] = dict({k: float(s[k]) for k in ("Kp", "Ti", "Td", "Tf", "sigma_a")}, id=cid,
+                                used=bool(s.get("used", True)), kalman=bool(s["kalman"]), smith=bool(s["smith"]))
+
+    def delete_setup(self, cid):
+        self.write_setup(cid, dict(self.setups[int(cid)], used=False))
 
     def read_controller(self):
         return self.controller
@@ -437,10 +453,13 @@ class SimServo:
             d = self._hist[0] + ((self._drift + self._nrng.normal(0.0, FRAME_NOISE_MM)) if self.noise else 0.0)
             self._ym = d
             valid = DISTANCE_MIN_MM <= d <= DISTANCE_MAX_MM
-            self._out_of_range = not valid
+            self._range = 0 if valid else ERR_TOO_CLOSE if d < DISTANCE_MIN_MM else ERR_TOO_FAR
             if valid:
                 self._reg_distance = int(round(d))
-                if self.mode == COMMAND_RUN:
+                if self.mode == COMMAND_RUN and self._out_of_reach(t, d):
+                    self.u = 0.0            # hold until reachable
+                    self._pid_state, self._pred = None, None
+                elif self.mode == COMMAND_RUN:
                     self._pid(d)
             elif self.mode == COMMAND_RUN:
                 self.u = 0.0                # no valid distance: the firmware's distance timeout stops the LinMot
@@ -455,6 +474,37 @@ class SimServo:
             self._rec.append([t_ms if t_ms != REC_SENTINEL else 0xFFFE, dist, volt,
                               int(round(self.position * 10)) & 0xFFFF, self.read_speed_command() & 0xFFFF])
             self._rec_total += 1
+
+    def _out_of_reach(self, t, d):
+        """controller.c: at a soft limit with |e| > 20 mm for 0.5 s."""
+        e = d - self.setpoint
+        hi = self.stroke - CAL_END_MARGIN_MM
+        at = (self.position <= 0.5 and e < -20) or (self.position >= hi - 0.5 and e > 20)
+        if not at:
+            self._reach_since = None
+        elif self._reach_since is None:
+            self._reach_since = t
+        self._reach = self._reach_since is not None and t - self._reach_since >= 0.5
+        return self._reach
+
+    def errors(self):
+        """REG_ERRORS as the firmware sets it (the drive and the links never fail here)."""
+        calibrated = self.curve is not None or self.direct_distance
+        e = (0 if calibrated else ERR_NO_CURVE) | (0 if self.stroke else ERR_NO_ZERO) | self._range
+        if self.mode == COMMAND_RUN and self._reach:
+            e |= ERR_OUT_OF_REACH
+        self._latched |= e & ~ERR_SETUP
+        return e
+
+    def read_errors_latched(self):
+        self._wire(self.poll_delay_s)
+        self.errors()
+        return self._latched
+
+    def clear_errors(self, mask=0xFFFF):
+        self._wire(0.0015)
+        self._latched &= ~mask
+        self.errors()
 
     def _true_distance(self):
         return self._target_distance + self.direction * self._physical()
@@ -481,10 +531,10 @@ class SimServo:
         sample = int(self.clock() / SAMPLE_PERIOD_S)
         v = max(self._voltage(), 0.0)
         return Status(command=self.mode, state=self.mode, distance_mm=self._distance_register(v),
-                      sensor_state=1 if self._out_of_range else 0,
+                      errors=self.errors(),
                       voltage_v=round(v * 10000) / 10000.0, sample_count=sample & 0xFFFF,
                       linmot_mm=round(self.position * 10) / 10.0, cal_target_mm=self.target, stroke_mm=self.stroke,
-                      curve_count=self.curve.count if self.curve else 0)
+                      curve_count=self.curve.count if self.curve else 0, controller=self.controller)
 
     def read_fast(self, with_speed=False):
         self._wire(self.poll_delay_s)
@@ -493,7 +543,7 @@ class SimServo:
         v = max(self._voltage(), 0.0)
         d = {"distance_mm": self._distance_register(v), "state": self.mode, "voltage_v": round(v * 10000) / 10000.0,
              "sample_count": sample & 0xFFFF, "linmot_mm": round(self.position * 10) / 10.0,
-             "sensor_state": 1 if self._out_of_range else 0}
+             "errors": self.errors()}
         if with_speed:
             self._wire(0.0015)
             d["speed_cmd"] = self.read_speed_command()
@@ -529,6 +579,7 @@ class SimServo:
             self.mode = COMMAND_STOP
             self.speed = 0.0                # LinMot_Stop: pulses off at once
             self.u = 0.0
+            self._reach_since, self._reach = None, False
 
     def set_stroke(self, mm):
         """Only while stopped: the LinMot's position becomes the zero, soft limits 0 .. stroke - 5 mm."""
@@ -557,24 +608,6 @@ class SimServo:
             raise ValueError("setpoint rejected (Modbus exception 3)")
         self.setpoint = int(round(mm))
         self._stamp_event()
-
-    def set_sigma_a(self, x):
-        """REG_KALMAN_SIGMA_A: 0, negative or NaN means the default."""
-        self._wire(0.002)
-        self._update()
-        self.sigma_a = float(x) if x == x and x > 0 else SIGMA_A_DEFAULT
-
-    def read_sigma_a(self):
-        return self.sigma_a
-
-    def set_pid(self, kp, ti, td, tf):
-        self._wire(0.003)
-        self._update()
-        self.pid = [float(kp), float(ti), float(td), float(tf)]
-
-    def read_pid(self):
-        self._wire(0.003)
-        return tuple(self.pid)
 
     def set_cal_target(self, mm):
         self._update()

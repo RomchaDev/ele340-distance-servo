@@ -16,35 +16,35 @@ SLAVE_ADDRESS = 1
 # Register map; keep in step with modbus_registers.h
 REG_SETPOINT = 0
 REG_COMMAND = 1             # 0 stop, 1 run, 3 calibrate, 4 open loop (step test)
-REG_CONTROLLER = 2
+REG_CONTROLLER = 2          # selected controller, 1..CTRL_SLOTS; only one in the list
 REG_DISTANCE = 3            # [mm]
 REG_DEVIATION = 4
 REG_STATE = 5               # 0 stopped, 1 running, 2 e-stop, 3 calibrating, 4 open loop
-REG_SENSOR_STATE = 9
-REG_VOLTAGE = 19            # [0.1 mV] at PB1
-REG_SAMPLE_COUNT = 20       # +1 per voltage frame, wraps at 65536
-REG_LINMOT_POSITION = 21    # [0.1 mm], signed
-REG_CAL_TARGET = 22         # [0.1 mm]
-REG_STROKE = 23             # [mm]
-REG_CURVE_COUNT = 24        # 3-11, 0 = not calibrated; writing it stores the curve
-REG_CURVE_INPUT = 25        # 0 = voltage, 1 = 1 / voltage
-REG_CURVE_OFFSET = 26       # float, high word first
-REG_CURVE_SCALE = 28
-REG_CURVE_COEF = 30         # 11 floats
+REG_ERRORS = 9              # active errors and warnings, one bit each (ERRORS)
+REG_VOLTAGE = 17            # [0.1 mV] at PB1
+REG_SAMPLE_COUNT = 18       # +1 per voltage frame, wraps at 65536
+REG_LINMOT_POSITION = 19    # [0.1 mm], signed
+REG_CAL_TARGET = 20         # [0.1 mm]
+REG_STROKE = 21             # [mm]
+REG_CURVE_COUNT = 22        # 3-11, 0 = not calibrated; writing it stores the curve
+REG_CURVE_INPUT = 23        # 0 = voltage, 1 = 1 / voltage
+REG_CURVE_OFFSET = 24       # float, high word first
+REG_CURVE_SCALE = 26
+REG_CURVE_COEF = 28         # 11 floats
 CURVE_MAX_COEFS = 11
-REG_PID_KP = 52             # floats, high word first: Kp [(mm/s)/mm]
-REG_PID_TI = 54             # Ti [s], 0 = no integral action
-REG_PID_TD = 56             # Td [s], 0 = no derivative action
-REG_PID_TF = 58             # Tf [s], filter of the measurement for the D term
-REG_KALMAN_SIGMA_A = 60     # float, high word first: hand acceleration of the Kalman predictor [mm/s^2] (default 300)
-REG_TEST_SPEED = 62         # open-loop test speed [mm/s], signed, -200..200
-REG_SPEED_COMMAND = 63      # speed commanded to the LinMot [mm/s], signed, read only
-REG_REC_CONTROL = 64        # recorder: write 1 = start (clears, time 0 = now), 0 = stop; reads 1 while recording
-REG_REC_COUNT = 65          # samples recorded since the start, uint16, wraps; the ring keeps the last REC_CAPACITY
-REG_REC_EVENT_MS = 66       # ms from the start of the last PC write of the test speed or setpoint (wraps); 0xFFFF = none
-REG_REC_INDEX = 67          # absolute sample number (wrapping like REC_COUNT) of the first sample of the window
-REG_REC_WINDOW = 68         # 68..187: REC_WINDOW_SAMPLES samples x REC_SAMPLE_REGS registers from REG_REC_INDEX
-REG_MISSED_DEADLINES = 188  # + OP_ID
+REG_SETUPS = 50             # controller list: CTRL_SLOTS x SETUP_REGS (setup_regs), writable only while stopped
+CTRL_SLOTS = 5              # ids 1..5
+SETUP_REGS = 11             # flags, then floats Kp [1/s], Ti [s], Td [s], Tf [s], sigmaA [mm/s^2]
+SETUP_USED, SETUP_KALMAN, SETUP_SMITH = 0x1, 0x2, 0x4   # flags; 0 = deleted
+REG_TEST_SPEED = 105        # open-loop test speed [mm/s], signed, -200..200
+REG_SPEED_COMMAND = 106     # speed commanded to the LinMot [mm/s], signed, read only
+REG_REC_CONTROL = 107       # recorder: write 1 = start (clears, time 0 = now), 0 = stop; reads 1 while recording
+REG_REC_COUNT = 108         # samples recorded since the start, uint16, wraps; the ring keeps the last REC_CAPACITY
+REG_REC_EVENT_MS = 109      # ms from the start of the last PC write of the test speed or setpoint (wraps); 0xFFFF = none
+REG_REC_INDEX = 110         # absolute sample number (wrapping like REC_COUNT) of the first sample of the window
+REG_REC_WINDOW = 111        # 111..230: REC_WINDOW_SAMPLES samples x REC_SAMPLE_REGS registers from REG_REC_INDEX
+REG_ERRORS_LATCHED = 231    # errors since the PC cleared them; writing clears the bits written
+REG_MISSED_DEADLINES = 232  # + OP_ID
 REC_CAPACITY = 800          # ring of the last 800 samples (one per 10 ms frame: 8 s)
 REC_SENTINEL = 0xFFFF       # t_ms of a sample that is not available (not recorded yet, or overwritten)
 REC_WINDOW_SAMPLES = 24
@@ -52,11 +52,57 @@ REC_SAMPLE_REGS = 5         # t [ms], distance [0.1 mm] (0x8000 = none), voltage
 REC_NO_EVENT = 0xFFFF
 REC_NO_DISTANCE = 0x8000
 REC_COLUMNS = ["t_ms", "distance_mm", "voltage_v", "linmot_mm", "speed_cmd_mm_s"]
-STATUS_COUNT = REG_CURVE_COUNT + 1      # registers 0..24 in one read
-FAST_FIRST, FAST_COUNT = REG_DISTANCE, REG_LINMOT_POSITION - REG_DISTANCE + 1   # registers 3..21
+STATUS_COUNT = REG_CURVE_COUNT + 1      # registers 0..22 in one read
+FAST_FIRST, FAST_COUNT = REG_DISTANCE, REG_LINMOT_POSITION - REG_DISTANCE + 1   # registers 3..19
 
 COMMAND_STOP, COMMAND_RUN, COMMAND_CALIBRATE, COMMAND_OPEN_LOOP = 0, 1, 3, 4
 STATE_STOPPED, STATE_RUNNING, STATE_ESTOP, STATE_CALIBRATING, STATE_OPEN_LOOP = 0, 1, 2, 3, 4
+
+# Error bits (errors.h, docs/error-handling.md) and what the PC shows for them: (name, severity, what to do).
+ERR_NO_CURVE, ERR_NO_ZERO, ERR_ESTOP, ERR_SENSOR_LINK, ERR_DRIVE = 1, 2, 4, 8, 16
+ERR_TOO_CLOSE, ERR_TOO_FAR, ERR_OUT_OF_REACH = 32, 64, 128
+ERR_SENSOR_LINK_ERRORS, ERR_PC_LINK_ERRORS, ERR_MISSED_DEADLINE, ERR_SENSOR_NODE, ERR_RETURN_LINK, ERR_LIST_DEFAULTS = \
+    256, 512, 1024, 2048, 4096, 8192
+ERR_SETUP = ERR_NO_CURVE | ERR_NO_ZERO          # states of the setup: never latched
+ERR_NO_DISTANCE = ERR_SENSOR_LINK | ERR_TOO_CLOSE | ERR_TOO_FAR     # the distance register is stale
+SEV_BLOCK, SEV_HOLD, SEV_WARN = "block", "hold", "warn"
+ERRORS = {
+    ERR_NO_CURVE: ("No calibration curve", SEV_BLOCK,
+                   "Calibrate the sensor on the Calibrate screen and write the curve to the control node."),
+    ERR_NO_ZERO: ("No zero taken", SEV_BLOCK,
+                  "Home the drive, then tick 'Drive homed, target fixed' or hold the sensor node's USER button 3 s."),
+    ERR_ESTOP: ("Emergency stop", SEV_BLOCK, "SW1 is pressed: release it, then start again."),
+    ERR_SENSOR_LINK: ("Sensor node disconnected", SEV_BLOCK,
+                      "No data from the sensor node: check its power and the RS-422 cable."),
+    ERR_DRIVE: ("Drive not following", SEV_BLOCK,
+                "Pulses were sent but the distance did not change. Home the drive (needed after every reset of the "
+                "control node) and check it in LinMot Talk, then start again."),
+    ERR_TOO_CLOSE: ("Target too close", SEV_HOLD,
+                    "The distance is below the curve's range (180 mm): move the target away from the sensor."),
+    ERR_TOO_FAR: ("Target too far or no reading", SEV_HOLD,
+                  "The distance is beyond the curve's range (1150 mm): move the target closer, or check the sensor "
+                  "and its cable."),
+    ERR_OUT_OF_REACH: ("Target out of reach", SEV_HOLD,
+                       "The LinMot is at the end of its stroke and cannot close the gap: move the target closer or "
+                       "farther."),
+    ERR_SENSOR_LINK_ERRORS: ("Errors on the sensor link", SEV_WARN,
+                             "Receive errors or lost frames on the RS-422 link: check the cable and its connectors."),
+    ERR_PC_LINK_ERRORS: ("Errors on the PC link", SEV_WARN, "Corrupt requests from the PC: check the USB cable."),
+    ERR_MISSED_DEADLINE: ("Missed deadline", SEV_WARN,
+                          "An operation of the control node ran late while driving."),
+    ERR_SENSOR_NODE: ("Sensor node fault", SEV_WARN,
+                      "The accelerometer does not respond, or the sensor node did not start cleanly: reset it."),
+    ERR_RETURN_LINK: ("Sensor node gets no data", SEV_WARN,
+                      "The sensor node receives nothing from the control node (RS-422 return pair): its USER button "
+                      "and controller LEDs do not work meanwhile."),
+    ERR_LIST_DEFAULTS: ("Controller list reset", SEV_WARN,
+                        "The controller list in flash was invalid: the three presets were loaded and stored."),
+}
+ERR_BLOCKING = sum(b for b, e in ERRORS.items() if e[1] == SEV_BLOCK)
+
+
+def error_names(mask, severities=(SEV_BLOCK, SEV_HOLD, SEV_WARN)):
+    return [ERRORS[b][0] for b in ERRORS if mask & b and ERRORS[b][1] in severities]
 STATE_NAMES = {0: "stopped", 1: "running", 2: "emergency stop", 3: "calibrating", 4: "open loop"}
 MAX_SPEED_MM_S = 500.0      # linmot.h: LINMOT_MAX_SPEED_MM_S
 MAX_ACCEL_MM_S2 = 5000.0    # linmot.h: LINMOT_MAX_ACCEL_MM_S2
@@ -84,13 +130,14 @@ class Status:
     command: int
     state: int
     distance_mm: int
-    sensor_state: int
+    errors: int                     # REG_ERRORS: active error bits
     voltage_v: float
     sample_count: int
     linmot_mm: float
     cal_target_mm: float
     stroke_mm: int
     curve_count: int
+    controller: int = 1
 
     @property
     def state_name(self):
@@ -132,11 +179,46 @@ class CurveParams:
         return CurveParams(int(d["input"]), float(d["offset"]), float(d["scale"]), [float(c) for c in d["coef"]])
 
 
+def reg_setup(cid):
+    return REG_SETUPS + SETUP_REGS * (cid - 1)
+
+
+def setup_regs(s):
+    """A controller setup (dict: used, kalman, smith, Kp, Ti, Td, Tf, sigma_a) as its SETUP_REGS registers."""
+    flags = (SETUP_USED if s.get("used", True) else 0) | (SETUP_KALMAN if s["kalman"] else 0) | \
+        (SETUP_SMITH if s["smith"] else 0)
+    regs = [flags]
+    for k in ("Kp", "Ti", "Td", "Tf", "sigma_a"):
+        regs += float_to_regs(float(s[k]))
+    return regs
+
+
+def parse_setup(cid, r):
+    f = [regs_to_float(r[i], r[i + 1]) for i in range(1, SETUP_REGS, 2)]
+    return {"id": cid, "used": bool(r[0] & SETUP_USED), "kalman": bool(r[0] & SETUP_KALMAN),
+            "smith": bool(r[0] & SETUP_SMITH), "Kp": f[0], "Ti": f[1], "Td": f[2], "Tf": f[3], "sigma_a": f[4]}
+
+
+def setup_name(s):
+    """The list shows a setup by its parts and Kp, e.g. "1: Kalman + Smith, Kp 8"."""
+    kind = ("Kalman" if s["kalman"] else "Low-pass") + (" + Smith" if s["smith"] else "")
+    return f"{s['id']}: {kind}, Kp {s['Kp']:g}"
+
+
+def setup_tip(s):
+    """A setup's parts and gains, for tooltips."""
+    parts = ("Kalman filter (target speed fed forward, setpoint profile)" if s["kalman"] else
+             f"low-passed reading (Tf {1000 * s['Tf']:.0f} ms)") + (" + Smith predictor" if s["smith"] else "")
+    return (f"{parts}; Kp {s['Kp']:g} 1/s, Ti {s['Ti']:g} s, Td {1000 * s['Td']:g} ms" +
+            (f", σA {s['sigma_a']:.0f} mm/s²" if s["kalman"] else ""))
+
+
 def parse_status(r):
     return Status(command=r[REG_COMMAND], state=r[REG_STATE], distance_mm=signed16(r[REG_DISTANCE]),
-                  sensor_state=r[REG_SENSOR_STATE], voltage_v=r[REG_VOLTAGE] / 10000.0,
+                  errors=r[REG_ERRORS], voltage_v=r[REG_VOLTAGE] / 10000.0,
                   sample_count=r[REG_SAMPLE_COUNT], linmot_mm=signed16(r[REG_LINMOT_POSITION]) / 10.0,
-                  cal_target_mm=r[REG_CAL_TARGET] / 10.0, stroke_mm=r[REG_STROKE], curve_count=r[REG_CURVE_COUNT])
+                  cal_target_mm=r[REG_CAL_TARGET] / 10.0, stroke_mm=r[REG_STROKE], curve_count=r[REG_CURVE_COUNT],
+                  controller=r[REG_CONTROLLER])
 
 
 def parse_fast(r):
@@ -144,7 +226,7 @@ def parse_fast(r):
     k = lambda reg: r[reg - FAST_FIRST]
     return {"distance_mm": signed16(k(REG_DISTANCE)), "state": k(REG_STATE), "voltage_v": k(REG_VOLTAGE) / 10000.0,
             "sample_count": k(REG_SAMPLE_COUNT), "linmot_mm": signed16(k(REG_LINMOT_POSITION)) / 10.0,
-            "sensor_state": k(REG_SENSOR_STATE)}
+            "errors": k(REG_ERRORS)}
 
 
 def decode_sample(r):
@@ -271,6 +353,13 @@ class ServoLink:
     def set_command(self, command):
         self._write(REG_COMMAND, command)
 
+    def read_errors_latched(self):
+        return self._read(REG_ERRORS_LATCHED, 1)[0]
+
+    def clear_errors(self, mask=0xFFFF):
+        """Clears the latched bits in mask; those still active stay latched."""
+        self._write(REG_ERRORS_LATCHED, mask)
+
     def set_stroke(self, mm):
         self._write(REG_STROKE, int(round(mm)))
 
@@ -288,8 +377,8 @@ class ServoLink:
         return signed16(self._read(REG_SPEED_COMMAND, 1)[0])
 
     def read_fast(self, with_speed=False):
-        """Registers 3..21 in one request (about 4-5 ms at 115200 with the FT232R latency at 1 ms):
-        distance, state, voltage, sample counter, LinMot position. with_speed adds register 63 (a second request)."""
+        """Registers 3..19 in one request (about 4-5 ms at 115200 with the FT232R latency at 1 ms):
+        distance, state, voltage, sample counter, LinMot position. with_speed adds the speed command (a second request)."""
         d = parse_fast(self._read(FAST_FIRST, FAST_COUNT))
         if with_speed:
             d["speed_cmd"] = self.read_speed_command()
@@ -314,30 +403,25 @@ class ServoLink:
             return self._dev.read_registers(REG_REC_WINDOW, REC_WINDOW_SAMPLES * REC_SAMPLE_REGS, functioncode=3)
 
     def set_controller(self, n):
-        """REG_CONTROLLER: 0 = PID, 1 = PID with the predictor."""
+        """REG_CONTROLLER: only one in the list (else Modbus exception 3)."""
         self._write(REG_CONTROLLER, int(n))
 
     def read_controller(self):
         return self._read(REG_CONTROLLER, 1)[0]
 
-    def set_sigma_a(self, x):
-        """Kalman predictor (controller 1): sigmaA [mm/s^2]; 0 or negative = the firmware's default."""
+    def read_setups(self):
+        """The controller list: one dict per slot (parse_setup), deleted ones with used False."""
+        r = self._read(REG_SETUPS, CTRL_SLOTS * SETUP_REGS)
+        return [parse_setup(i + 1, r[i * SETUP_REGS:(i + 1) * SETUP_REGS]) for i in range(CTRL_SLOTS)]
+
+    def write_setup(self, cid, s):
+        """One slot in one write (only while stopped); the firmware saves the list to flash."""
         with self._lock:
-            self._dev.write_registers(REG_KALMAN_SIGMA_A, float_to_regs(float(x)))
+            self._dev.write_registers(reg_setup(cid), setup_regs(s))
 
-    def read_sigma_a(self):
-        r = self._read(REG_KALMAN_SIGMA_A, 2)
-        return regs_to_float(r[0], r[1])
-
-    def set_pid(self, kp, ti, td, tf):
-        with self._lock:
-            self._dev.write_registers(REG_PID_KP, float_to_regs(kp) + float_to_regs(ti) + float_to_regs(td) +
-                                      float_to_regs(tf))
-
-    def read_pid(self):
-        """(kp, ti, td, tf)"""
-        r = self._read(REG_PID_KP, 8)
-        return tuple(regs_to_float(r[i], r[i + 1]) for i in range(0, 8, 2))
+    def delete_setup(self, cid):
+        """Only while stopped, not the selected one."""
+        self._write(reg_setup(cid), 0)
 
     def read_curve(self):
         return parse_curve(self._read(REG_CURVE_COUNT, 2 + 4 + 2 * CURVE_MAX_COEFS))

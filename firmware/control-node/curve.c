@@ -1,13 +1,10 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-#include "stm32f3xx_hal.h"
 #include "curve.h"
 #include "crc16.h"
+#include "flash_page.h"
 
-// Last 2 KB page of the 256 KB flash; excluded from FLASH in STM32F303VCTX_FLASH.ld, so the
-// program never lands there. A programmer's full-chip erase still clears it.
-#define PAGE_ADDR  0x0803F800u
 #define MAGIC      0xCA1B0001u              // record layout version 1
 
 typedef struct {
@@ -38,7 +35,7 @@ static uint16_t record_crc(const Record *r)
 
 Result Curve_Init(void)
 {
-    const Record *stored = (const Record *)PAGE_ADDR;
+    const Record *stored = (const Record *)FLASH_PAGE_CURVE;
     if (stored->magic == MAGIC && stored->crc == record_crc(stored) && is_valid(&stored->curve))
         active = stored->curve;
     else
@@ -57,15 +54,8 @@ Result Curve_Store(const Curve *c)
     r.magic = MAGIC;
     r.curve = *c;
     r.crc = record_crc(&r);
-
-    FLASH_EraseInitTypeDef erase = { .TypeErase = FLASH_TYPEERASE_PAGES, .PageAddress = PAGE_ADDR, .NbPages = 1 };
-    uint32_t pageError;
-    bool ok = HAL_FLASH_Unlock() == HAL_OK && HAL_FLASHEx_Erase(&erase, &pageError) == HAL_OK;
-    const uint16_t *half = (const uint16_t *)&r;
-    for (uint32_t i = 0; ok && i < sizeof r / 2u; i++)     // the F3 programs 16 bits at a time
-        ok = HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, PAGE_ADDR + 2u * i, half[i]) == HAL_OK;
-    HAL_FLASH_Lock();
-    if (!ok || memcmp((const void *)PAGE_ADDR, &r, sizeof r) != 0) return RESULT(RES_ERR_HW);
+    Result w = FlashPage_Write(FLASH_PAGE_CURVE, &r, sizeof r);
+    if (w.code != RES_OK) return w;
     active = *c;
     return RESULT(RES_OK);
 }
