@@ -234,8 +234,9 @@ controller; the sensor node sends its button requests in its own stream (Section
 
 \begin{table}[H]
 \centering
-\caption{Buttons and LEDs of the operator panel. A button press is judged when it is released; presses
-shorter than \SI{30}{ms} are contact bounce and ignored.}
+\caption{Buttons and LEDs of the operator panel. A button press is judged once the button has been released
+for \SI{150}{ms}, so that the contact bounce at the release stays part of the press; presses shorter than
+\SI{30}{ms} are contact bounce and ignored.}
 \label{tab:fw-panel}
 \small
 \begin{tabular}{p{0.24\linewidth} p{0.68\linewidth}}

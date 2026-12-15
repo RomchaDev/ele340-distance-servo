@@ -1,0 +1,364 @@
+21:53:08.486  NOTE FT9 start; flagship Kp 8 sigma 450; drive homed, zero taken
+21:53:13.746  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=97.1 active=[] latched=[]
+21:54:15.308  NOTE A1/A2: waiting for SW1 held while stopped
+22:04:33.775  NOTE A1/A2: waiting for SW1 held while stopped
+22:19:28.816  link=COM7 zero=True running=False state=stop button ctrl=1 sp=500 dist=496 pos=97.1 active=['Stop button SW1 pressed'] latched=[]
+22:19:28.946  NOTE A1: SW1 seen pressed
+22:19:31.093  NOTE A2: op_start from the PC with SW1 held -> RuntimeError: cannot start: stop button sw1 pressed (Release SW1, then start again.); running=False state=stop button; banner='Stop button SW1 pressed. Release SW1, then start again.'
+22:19:37.709  NOTE A2: after the USER button click with SW1 held: state=stop button running=False
+22:19:40.592  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=97.1 active=[] latched=[]
+22:19:41.349  NOTE A1: SW1 released; active=0
+22:19:41.657  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=498 pos=84.4 active=[] latched=[]
+22:19:42.715  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:19:50.260  NOTE A3: target on the 60 cm line; step series 5 runs at 50 mm/s, 150 mm
+22:19:50.520  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=597 pos=0.0 active=[] latched=[]
+22:19:57.661  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=597 pos=0.0 active=[] latched=[]
+22:19:58.284  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:20:05.593  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=598 pos=0.0 active=[] latched=[]
+22:20:06.215  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=598 pos=0.0 active=[] latched=[]
+22:20:13.370  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=598 pos=0.0 active=[] latched=[]
+22:20:13.787  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:20:21.092  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:20:21.507  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:20:23.424  link=COM7 zero=True running=False state=stop button ctrl=1 sp=500 dist=563 pos=34.1 active=['Stop button SW1 pressed'] latched=[]
+22:20:23.632  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=565 pos=34.1 active=[] latched=[]
+22:20:24.578  NOTE A3: SW1 during the step series: state=stopped pos=34.1 step running=False banner='' runs=4
+22:20:26.475  NOTE A3: released; step running=False banner=''
+22:20:26.582  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=565 pos=33.5 active=[] latched=[]
+22:20:27.018  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:21:46.236  NOTE step 1: A2: hold SW1, click the control node USER button, release SW1
+22:22:14.636  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=598 pos=0.0 active=['Stop button SW1 pressed'] latched=[]
+22:22:14.900  link=COM7 zero=True running=False state=stop button ctrl=1 sp=500 dist=598 pos=0.0 active=['Stop button SW1 pressed'] latched=[]
+22:22:17.607  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:22:17.656  NOTE A2: USER button with SW1 held: servo started = False
+22:22:19.762  NOTE step 2: B1/D1 start from the PC, LD3 on; stop from the PC, LD3 off
+22:22:20.706  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=588 pos=19.2 active=[] latched=[]
+22:22:25.623  NOTE D1: started from the PC: running=True state=running
+22:22:25.989  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=96.1 active=[] latched=[]
+22:22:27.783  NOTE D1: stopped from the PC: running=False state=stopped
+22:22:27.883  NOTE step 3: D2: start with the control node USER button, wait 3 s, stop with it
+22:22:35.117  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=506 pos=95.7 active=[] latched=[]
+22:22:36.174  NOTE D2: node started by button: app running=True log=None
+22:22:40.010  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=97.1 active=[] latched=[]
+22:22:40.884  NOTE D2: node stopped by button: app running=False banner=''
+22:22:40.962  link=COM7 zero=True running=True state=stopped ctrl=1 sp=500 dist=496 pos=97.1 active=[] latched=[]
+22:22:41.172  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=497 pos=93.0 active=[] latched=[]
+22:22:44.015  NOTE step 4: B3: take the target out of the beam for 5 s, then put it back on the 60 cm line
+22:24:24.766  NOTE D2 passed: app log 'Started on the control node' 22:22:34, 'Stopped on the control node; 464 samples in session-22-22-34.csv' 22:22:39; the start at 22:22:40 was the script preparing step 4
+22:25:05.365  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=482 pos=92.9 active=['Target too far or no reading'] latched=[]
+22:25:05.692  NOTE B3: target out: running=True state=running active=64
+22:25:09.719  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=918 pos=140.8 active=[] latched=[]
+22:25:11.831  NOTE B3: target back: running=True dist=496
+22:25:11.961  NOTE step 5: H3/H4/B6: pull the DA15 cable, click the sensor node USER button once, plug the cable back after 5 s
+22:25:51.257  link=COM7 zero=True running=False state=running ctrl=1 sp=500 dist=498 pos=96.2 active=[] latched=[]
+22:25:51.496  link=None zero=False running=False state=None ctrl=None sp=None dist=None pos=None active=[] latched=[]
+22:26:33.835  link=COM7 zero=True running=True state=running ctrl=2 sp=500 dist=496 pos=96.2 active=[] latched=[]
+22:26:40.926  link=COM7 zero=True running=False state=running ctrl=2 sp=500 dist=498 pos=96.2 active=[] latched=[]
+22:26:41.178  link=None zero=False running=False state=None ctrl=None sp=None dist=None pos=None active=[] latched=[]
+22:26:45.379  link=COM7 zero=True running=True state=running ctrl=2 sp=500 dist=497 pos=96.2 active=[] latched=[]
+22:27:10.844  link=COM7 zero=True running=False state=running ctrl=2 sp=500 dist=496 pos=96.2 active=[] latched=[]
+22:27:11.053  link=None zero=False running=False state=None ctrl=None sp=None dist=None pos=None active=[] latched=[]
+22:27:14.099  link=COM7 zero=True running=True state=running ctrl=2 sp=500 dist=496 pos=96.2 active=[] latched=[]
+22:29:16.016  link=COM7 zero=True running=True state=running ctrl=2 sp=500 dist=497 pos=96.2 active=[] latched=[]
+22:29:17.135  NOTE extra case: PC cable (USB) pulled three times while running 22:25:51-22:27:14: the servo kept running, the app reconnected each time; the sensor-node click went through with the DA15 link up (controller 1 -> 2)
+22:29:17.567  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=497 pos=92.9 active=[] latched=[]
+22:29:18.368  NOTE step 5: H3/H4/B6: DA15 pulled while running (controller 1)
+22:30:05.457  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=497 pos=94.5 active=['Errors on the sensor link'] latched=[]
+22:30:05.697  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=94.5 active=['Errors on the sensor link', 'Sensor node disconnected'] latched=[]
+22:30:05.709  NOTE H3: DA15 pulled: running=False state=stopped active=264
+22:30:06.654  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=94.5 active=['Sensor node disconnected'] latched=[]
+22:30:24.522  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=94.5 active=['Errors on the sensor link'] latched=[]
+22:30:25.530  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=94.5 active=[] latched=[]
+22:30:27.582  NOTE H4: link back: controller before 1, now 1; running=False state=stopped; latched=[]
+22:32:37.647  NOTE part 1 start: list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806)]
+22:32:41.373  NOTE watch: I1/H1: controller 4 added and selected -> LD9; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806)]
+22:32:41.782  link=COM7 zero=True running=False state=stopped ctrl=4 sp=500 dist=496 pos=94.5 active=[] latched=[]
+22:32:45.968  NOTE I2: form = controller 1: save_new_enabled=False note='Same settings as controller 1.'
+22:32:46.127  NOTE I2: form changed (Kp 5): save_new_enabled=True
+22:32:46.322  NOTE watch: H1: controller 5 added and selected -> LD8; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:32:46.949  link=COM7 zero=True running=False state=stopped ctrl=5 sp=500 dist=497 pos=94.5 active=[] latched=[]
+22:32:50.929  NOTE I2: write the settings of controller 1 into slot 5 -> ValueError: same settings as controller 1
+22:32:51.105  NOTE I6: list full, new settings: save_new_enabled=False note='Unsaved changes: Save, or Save as new to keep both'
+22:32:51.634  NOTE I3: controller 4 edited (Kalman only, Kp 6.5, Ti 2, Td 0.01, Tf 0.03, sigma 350): read back [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806), (5, 5.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:32:51.894  NOTE watch: D3: controller 3 selected from the PC while stopped -> LD3
+22:32:52.083  link=COM7 zero=True running=False state=stopped ctrl=3 sp=500 dist=496 pos=94.5 active=[] latched=[]
+22:32:56.515  link=COM7 zero=True running=False state=open loop ctrl=3 sp=500 dist=497 pos=93.8 active=[] latched=[]
+22:32:57.756  link=COM7 zero=True running=False state=stopped ctrl=3 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:32:59.496  link=COM7 zero=True running=True state=stopped ctrl=3 sp=500 dist=601 pos=0.0 active=[] latched=[]
+22:32:59.752  link=COM7 zero=True running=True state=running ctrl=3 sp=500 dist=557 pos=69.9 active=[] latched=[]
+22:33:02.623  NOTE I4: while running: write -> RuntimeError: not connected or running; delete -> RuntimeError: not connected or running
+22:33:02.820  NOTE watch: D3: controller 1 selected from the PC while running -> LD7
+22:33:03.284  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=499 pos=96.9 active=[] latched=[]
+22:33:07.590  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=93.6 active=[] latched=[]
+22:33:08.410  NOTE watch: controller 4 selected -> LD9
+22:33:08.685  link=COM7 zero=True running=False state=stopped ctrl=4 sp=500 dist=497 pos=93.6 active=[] latched=[]
+22:33:13.017  NOTE I5: delete controller 5 (not selected) -> True; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.5, 350.0, True, False, 2.0, 0.009999999776482582, 0.029999999329447746), (5, 5.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:33:13.163  NOTE watch: I5: still LD9
+22:33:17.765  NOTE I5: delete controller 4 (selected) -> True; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.5, 350.0, True, False, 2.0, 0.009999999776482582, 0.029999999329447746)]; selected 4
+22:33:18.102  NOTE watch: I5: selection fell back to controller 4
+22:33:18.240  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=93.6 active=[] latched=[]
+22:33:22.879  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=507 pos=81.0 active=[] latched=[]
+22:33:23.875  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:33:25.776  NOTE part 2: B2/J4 calibration sweep started, cancelled after 6 s
+22:33:34.556  NOTE B2: during the sweep state=stopped pos=0.0
+22:33:36.767  NOTE J4: cancelled: state=stopped pos=40.0 running=False; curve points 9 -> 9; Control node: <span style='color:#16a34a'>curve stored</span> (degree 8)
+22:33:37.070  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=564 pos=27.3 active=[] latched=[]
+22:33:37.583  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=602 pos=0.0 active=[] latched=[]
+22:33:39.937  NOTE part 3: B4/C3 app disconnects for 5 s, corrupt bytes sent on COM7, reconnect
+22:33:41.641  NOTE watch: B4: app disconnected -> LD4 off within about 1 s
+22:33:41.793  link=None zero=False running=False state=None ctrl=None sp=None dist=None pos=None active=[] latched=[]
+22:33:42.790  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=596 pos=0.0 active=[] latched=[]
+22:34:17.537  NOTE batch C first try aborted at part 3 (COM7 still open by the app); list back to the three presets
+22:34:24.031  NOTE batch C restart
+22:34:45.707  NOTE part 1 start: list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806)]
+22:34:49.674  link=COM7 zero=True running=False state=stopped ctrl=4 sp=500 dist=601 pos=0.0 active=[] latched=[]
+22:34:50.944  NOTE watch: I1/H1: controller 4 added and selected -> LD9; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:34:55.538  NOTE I2: form = controller 1: save_new_enabled=False note='Same settings as controller 1.'
+22:34:55.702  NOTE I2: form changed (Kp 5): save_new_enabled=True
+22:34:56.065  link=COM7 zero=True running=False state=stopped ctrl=5 sp=500 dist=597 pos=0.0 active=[] latched=[]
+22:34:57.384  NOTE watch: H1: controller 5 added and selected -> LD8; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806), (5, 5.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:35:01.977  NOTE I2: write the settings of controller 1 into slot 5 -> ValueError: same settings as controller 1
+22:35:02.148  NOTE I6: list full, new settings: save_new_enabled=False note='Unsaved changes: Save, or Save as new to keep both'
+22:35:04.122  NOTE I3: controller 4 edited (Kalman only, Kp 6.5, Ti 2, Td 0.01, Tf 0.03, sigma 350): read back [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.5, 350.0, True, False, 2.0, 0.009999999776482582, 0.029999999329447746), (5, 5.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:35:04.293  NOTE watch: D3: controller 3 selected from the PC while stopped -> LD3
+22:35:04.480  link=COM7 zero=True running=False state=stopped ctrl=3 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:35:11.927  link=COM7 zero=True running=True state=running ctrl=3 sp=500 dist=596 pos=21.9 active=[] latched=[]
+22:35:14.925  NOTE I4: while running: write -> RuntimeError: not connected or running; delete -> RuntimeError: not connected or running
+22:35:15.096  NOTE watch: D3: controller 1 selected from the PC while running -> LD7
+22:35:15.493  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=498 pos=93.9 active=[] latched=[]
+22:35:19.961  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=92.8 active=[] latched=[]
+22:35:20.696  NOTE watch: controller 4 selected -> LD9
+22:35:20.852  link=COM7 zero=True running=False state=stopped ctrl=4 sp=500 dist=499 pos=92.8 active=[] latched=[]
+22:35:38.816  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=92.8 active=[] latched=[]
+22:35:42.769  NOTE batch C second try stopped by Arthur at part 1 (not read yet); automatic results I2, I3, I4, I6 kept; list reset to the three presets
+22:35:42.856  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=506 pos=81.8 active=[] latched=[]
+22:35:44.002  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=597 pos=0.0 active=[] latched=[]
+22:36:23.602  NOTE waiting for go, part 1
+22:36:23.786  NOTE batch C restart (Arthur said go)
+22:36:28.454  NOTE part 1 start: list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806)]
+22:36:32.417  link=COM7 zero=True running=False state=stopped ctrl=4 sp=500 dist=598 pos=0.0 active=[] latched=[]
+22:36:33.666  NOTE watch: I1/H1: controller 4 added and selected -> LD9; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:36:38.261  NOTE I2: form = controller 1: save_new_enabled=False note='Same settings as controller 1.'
+22:36:38.414  NOTE I2: form changed (Kp 5): save_new_enabled=True
+22:36:38.832  link=COM7 zero=True running=False state=stopped ctrl=5 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:36:40.107  NOTE watch: H1: controller 5 added and selected -> LD8; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806), (5, 5.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:36:44.674  NOTE I2: write the settings of controller 1 into slot 5 -> ValueError: same settings as controller 1
+22:36:44.835  NOTE I6: list full, new settings: save_new_enabled=False note='Unsaved changes: Save, or Save as new to keep both'
+22:36:46.775  NOTE I3: controller 4 edited (Kalman only, Kp 6.5, Ti 2, Td 0.01, Tf 0.03, sigma 350): read back [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.5, 350.0, True, False, 2.0, 0.009999999776482582, 0.029999999329447746), (5, 5.0, 300.0, True, True, 0.0, 0.0, 0.05000000074505806)]
+22:36:46.932  NOTE watch: D3: controller 3 selected from the PC while stopped -> LD3
+22:36:47.049  link=COM7 zero=True running=False state=stopped ctrl=3 sp=500 dist=602 pos=0.0 active=[] latched=[]
+22:36:51.570  link=COM7 zero=True running=False state=open loop ctrl=3 sp=500 dist=602 pos=0.0 active=[] latched=[]
+22:36:51.835  link=COM7 zero=True running=False state=stopped ctrl=3 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:36:54.520  link=COM7 zero=True running=True state=stopped ctrl=3 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:36:54.758  link=COM7 zero=True running=True state=running ctrl=3 sp=500 dist=555 pos=73.7 active=[] latched=[]
+22:36:57.573  NOTE I4: while running: write -> RuntimeError: not connected or running; delete -> RuntimeError: not connected or running
+22:36:57.748  NOTE watch: D3: controller 1 selected from the PC while running -> LD7
+22:36:57.925  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=494 pos=94.7 active=[] latched=[]
+22:37:02.387  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=94.0 active=[] latched=[]
+22:37:03.343  NOTE watch: controller 4 selected -> LD9
+22:37:03.490  link=COM7 zero=True running=False state=stopped ctrl=4 sp=500 dist=499 pos=94.0 active=[] latched=[]
+22:37:09.461  NOTE I5: delete controller 5 (not selected) -> True; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806), (4, 6.5, 350.0, True, False, 2.0, 0.009999999776482582, 0.029999999329447746)]
+22:37:09.607  NOTE watch: I5: still LD9
+22:37:14.466  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=495 pos=94.0 active=[] latched=[]
+22:37:15.743  NOTE I5: delete controller 4 (selected) -> True; list [(1, 8.0, 450.0, True, True, 0.0, 0.0, 0.05000000074505806), (2, 4.0, 300.0, False, False, 0.0, 0.0, 0.019999999552965164), (3, 3.0, 300.0, True, False, 0.0, 0.0, 0.05000000074505806)]; selected 1
+22:37:15.919  NOTE watch: I5: selection fell back to controller 1
+22:37:20.510  NOTE waiting for go, part 2
+22:37:45.671  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=500 pos=93.5 active=[] latched=[]
+22:37:46.875  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=600 pos=0.0 active=[] latched=[]
+22:37:48.679  NOTE part 2: B2/J4 calibration sweep started, cancelled after 6 s
+22:38:11.555  NOTE B2: during the sweep state=stopped pos=0.0
+22:38:13.770  NOTE J4: cancelled: state=stopped pos=129.6 running=False; curve points 9 -> 9; Control node: <span style='color:#16a34a'>curve stored</span> (degree 8)
+22:38:14.152  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=468 pos=117.0 active=[] latched=[]
+22:38:15.363  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=600 pos=0.0 active=[] latched=[]
+22:38:16.940  NOTE waiting for go, part 3
+22:38:47.480  NOTE B2: Arthur: LD3 on during the sweep, off after the cancel, on again briefly while the platform drove home (homing runs in open-loop mode, LD3 on by design)
+22:38:47.753  NOTE part 3: B4/C3 app disconnects for 5 s, corrupt bytes sent on COM7, reconnect
+22:38:49.452  NOTE watch: B4: app disconnected -> LD4 off within about 1 s
+22:38:49.515  link=None zero=False running=False state=None ctrl=None sp=None dist=None pos=None active=[] latched=[]
+22:38:50.551  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=598 pos=0.0 active=[] latched=[]
+22:40:02.343  NOTE part 3 first try: the app's disconnect lasts under 1 s (it reconnects by itself), so the port stayed busy; part 3 redone with the app closed
+22:40:02.740  NOTE waiting for go, part 3
+22:40:02.882  NOTE part 3: B4/C3 PC application closed, corrupt bytes sent on COM7, application started again
+22:40:05.117  app not answering: ConnectionResetError
+22:40:05.621  NOTE watch: B4: PC application closed -> LD4 off within about 1 s
+22:40:11.339  NOTE C3: 5 Modbus frames with a wrong CRC and 200 bytes of noise sent on COM7
+22:40:19.729  NOTE C3: application started again, connected after 8.2 s
+22:40:19.789  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=600 pos=0.0 active=[] latched=[]
+22:40:21.029  NOTE C3: active=0 latched=844 entries=[('Stop button SW1 pressed', False), ('Sensor node disconnected', False), ('Target too far or no reading', False), ('Errors on the sensor link', False), ('Errors on the PC link', False)]
+22:40:21.173  NOTE watch: C3: LD4 on again, LD8 blinking
+22:40:26.849  NOTE waiting for go, part 4
+22:41:50.351  NOTE B4/C3: Arthur: LD4 off while the app was closed, on again after it reconnected; LD8 blinked when the corrupt bytes arrived
+22:41:52.855  NOTE J1: curve of 14.12 (calibration-20261214-191850.json) written -> True; Control node: <span style='color:#16a34a'>curve stored</span> (degree 6); reading on the 60 cm line 596 -> 591 mm
+22:41:52.897  link=COM7 zero=True running=True state=stopped ctrl=1 sp=500 dist=594 pos=0.0 active=[] latched=[]
+22:41:53.125  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=594 pos=19.4 active=[] latched=[]
+22:41:56.048  NOTE J2: write while running -> RuntimeError: the control node stores the curve only while stopped
+22:41:56.368  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=88.0 active=[] latched=[]
+22:41:57.324  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=499 pos=87.5 active=[] latched=[]
+22:41:58.301  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=591 pos=0.0 active=[] latched=[]
+22:42:02.398  NOTE J: curve of FT1 (calibration-20261215-151239.json) written back -> True; reading on the 60 cm line 596 mm
+22:42:02.565  NOTE waiting for go, part 5
+22:44:44.904  NOTE waiting for go, part 5
+22:45:39.864  NOTE part 5
+22:45:43.541  NOTE act: E1: control node USER button held 2 s
+22:45:45.232  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=601 pos=3.4 active=[] latched=[]
+22:45:50.959  NOTE E1: state=running
+22:45:51.126  NOTE act: E2/H2: sensor node USER button held 2 s
+22:45:58.685  NOTE E2: state=running controller=1
+22:45:58.843  NOTE act: H2: sensor node USER button held until all five LEDs light
+22:46:08.257  NOTE H2: zero=True pos=93.6
+22:46:11.494  NOTE act: E3: sensor node USER button held 4 s while running
+22:46:19.501  link=COM7 zero=True running=False state=running ctrl=1 sp=500 dist=499 pos=95.2 active=[] latched=[]
+22:46:19.769  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=498 pos=94.6 active=[] latched=[]
+22:47:36.571  NOTE E1 check: hold the control node USER button from the two beeps until the long beep (5 s)
+22:47:46.002  NOTE E1 check: release beep at 5.73 s
+22:47:46.325  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=504 pos=90.9 active=[] latched=[]
+22:47:49.257  NOTE E1 check: state changes (s after the press beep): [(0.05, 'stopped'), (6.1, 'running')]
+22:47:49.886  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=499 pos=96.8 active=[] latched=[]
+22:49:03.777  NOTE E1 check: a 5 s hold of the control node USER button started the servo at the release (release bounce read as a click); both button handlers now end a press only after 150 ms released; control node flashed
+22:49:03.880  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=499 pos=0.0 active=['No zero taken'] latched=[]
+22:50:33.948  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=596 pos=0.0 active=['No zero taken', 'Sensor node disconnected'] latched=[]
+22:50:36.022  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=597 pos=0.0 active=['Errors on the sensor link', 'No zero taken'] latched=[]
+22:50:37.015  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=597 pos=0.0 active=['No zero taken'] latched=[]
+22:50:46.535  NOTE sensor node flashed with the button fix (SN 57FF73066775545537310467)
+22:52:15.060  NOTE act: H2: sensor node USER button held until all five LEDs light (zero)
+22:52:21.631  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:52:22.791  NOTE    changes (s after the press beep; state, zero, controller): [(0.01, 'stopped', False, 1), (5.94, 'stopped', True, 1)]
+22:52:24.937  NOTE act: E1: control node USER button held 5 s
+22:52:33.672  NOTE    changes (s after the press beep; state, zero, controller): [(0.02, 'stopped', True, 1)]
+22:52:35.895  NOTE act: E2: sensor node USER button held 2 s
+22:52:41.597  NOTE    changes (s after the press beep; state, zero, controller): [(0.02, 'stopped', True, 1)]
+22:52:43.747  NOTE act: D2: control node USER button clicked (press and release at once)
+22:52:46.017  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=598 pos=12.5 active=[] latched=[]
+22:52:47.798  NOTE    changes (s after the press beep; state, zero, controller): [(0.02, 'stopped', True, 1), (1.77, 'running', True, 1)]
+22:52:49.948  NOTE act: E3: sensor node USER button held 4 s while running
+22:52:57.683  NOTE    changes (s after the press beep; state, zero, controller): [(0.07, 'running', True, 1)]
+22:52:59.830  NOTE act: D2: control node USER button clicked to stop
+22:53:01.564  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=95.0 active=[] latched=[]
+22:53:03.848  NOTE    changes (s after the press beep; state, zero, controller): [(0.04, 'running', True, 1), (1.2, 'stopped', True, 1)]
+22:53:06.013  NOTE act: H: sensor node USER button clicked once (next controller)
+22:53:09.758  link=COM7 zero=True running=False state=stopped ctrl=2 sp=500 dist=497 pos=95.0 active=[] latched=[]
+22:53:10.007  NOTE    changes (s after the press beep; state, zero, controller): [(0.0, 'stopped', True, 1), (3.2, 'stopped', True, 2)]
+22:53:12.526  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=495 pos=95.0 active=[] latched=[]
+22:53:13.187  NOTE part 5 redo done; waiting 5 s before part 6
+22:53:19.871  NOTE act: E5: take the target out of the beam
+22:53:23.001  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=961 pos=95.0 active=['Target too far or no reading'] latched=[]
+22:53:23.998  link=COM7 zero=True running=True state=stopped ctrl=1 sp=500 dist=961 pos=95.0 active=['Target too far or no reading'] latched=[]
+22:53:24.265  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=961 pos=95.0 active=['Target too far or no reading'] latched=[]
+22:53:27.097  NOTE E5: started with the target out: running=True state=running pos=95.0
+22:53:27.470  NOTE E6: step series while running -> RuntimeError: Cannot start: stop the servo first
+22:53:27.624  NOTE act: E5: put the target back on the 60 cm line
+22:53:31.081  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=579 pos=93.2 active=[] latched=[]
+22:53:34.392  NOTE E5: target back: running=True dist=497
+22:53:34.831  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=95.4 active=[] latched=[]
+22:53:35.850  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=506 pos=82.8 active=[] latched=[]
+22:53:36.864  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+22:53:38.744  NOTE batch C done
+22:55:13.503  NOTE waiting for go, part 1
+22:56:29.947  NOTE F1: PC application closed
+22:56:31.085  app not answering: ConnectionResetError
+22:56:35.308  NOTE act: F1: sensor node USER held until all five LEDs light (zero)
+22:56:44.701  NOTE act: F1: sensor node USER clicked -> LD5
+22:56:49.390  NOTE act: F1: sensor node USER clicked -> LD3
+22:56:54.042  NOTE act: F1: sensor node USER clicked -> LD7
+22:56:58.705  NOTE act: F1: control node USER clicked -> running; move the target slowly by hand until the long beep
+22:57:19.074  NOTE act: F1: control node USER clicked -> stopped
+22:57:23.754  NOTE K1: reading the acceleration and position registers directly (app closed)
+22:57:23.895  NOTE act: K1: control node USER clicked -> running; move the target by hand until the long beep
+22:57:38.313  NOTE K1: 251 reads; position 1.4..99.1 mm; accel x -184..323 mg, y -1014..576 mg, z 143..1543 mg
+22:57:38.456  NOTE act: K1: control node USER clicked -> stopped
+22:57:43.236  NOTE waiting for go, part 2
+22:59:22.967  NOTE F1: Arthur: LD4 off with the app closed, zero by the held button (all five LEDs), LD5/LD3/LD7 on the clicks, start, following and stop with the control node button as expected
+22:59:32.847  link=None zero=False running=False state=None ctrl=None sp=None dist=None pos=None active=[] latched=[]
+22:59:33.061  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=496 pos=96.9 active=[] latched=[]
+22:59:34.341  NOTE F2/F3: app started, connected after 7.6 s
+22:59:38.554  NOTE F3: running from the PC: True; closing the app while running
+22:59:39.534  app not answering: ConnectionResetError
+22:59:44.076  NOTE F3: node state 2 s after the app closed: 0 (0 stopped, 1 running)
+22:59:51.440  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=96.9 active=[] latched=[]
+22:59:52.389  NOTE F3: app started again after 8.1 s: state=stopped
+22:59:52.527  NOTE act: F2: control node USER clicked -> running (servo runs without the app)
+22:59:53.532  app not answering: ConnectionResetError
+23:00:10.416  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=505 pos=95.5 active=[] latched=[]
+23:00:11.505  NOTE F2: app started while the servo runs, connected after 7.1 s
+23:00:13.698  NOTE F2: app shows running=True state=running controller=1 sp=500
+23:00:14.117  link=COM7 zero=True running=True state=running ctrl=1 sp=450 dist=468 pos=144.7 active=[] latched=[]
+23:00:16.907  NOTE X2: setpoint changed in the app while the servo runs from the button: sp=450 dist=450
+23:00:17.282  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=473 pos=95.2 active=[] latched=[]
+23:00:19.082  NOTE act: F2: control node USER clicked -> stopped
+23:00:22.142  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=95.7 active=[] latched=[]
+23:00:23.752  NOTE F2: app after the button stop: running=False
+23:00:23.902  NOTE waiting for go, part 4
+23:01:19.471  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=505 pos=92.3 active=[] latched=[]
+23:01:22.330  NOTE act: F4: press the sensor node RESET button once
+23:01:25.350  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=505 pos=95.1 active=['Errors on the sensor link'] latched=[]
+23:01:26.366  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=495 pos=95.7 active=[] latched=[]
+23:02:16.483  NOTE F4a: short press of the sensor node RESET while running: the sensor node restarts within the 150 ms link timeout, so only 'Errors on the sensor link' (1 s) and the servo kept running (distance older than 100 ms holds the drive); Arthur moved the target meanwhile, the platform followed. F4b next: RESET held 2 s
+23:02:52.483  link=COM7 zero=True running=True state=stopped ctrl=1 sp=500 dist=506 pos=90.8 active=['Sensor node disconnected'] latched=[]
+23:02:52.704  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=506 pos=90.8 active=['Sensor node disconnected'] latched=[]
+23:02:52.705  NOTE F4: sensor node reset: running=False state=stopped active=8
+23:02:53.171  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=505 pos=90.8 active=['Errors on the sensor link'] latched=[]
+23:02:53.411  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=505 pos=90.8 active=['Errors on the sensor link', 'Sensor node disconnected'] latched=[]
+23:02:54.119  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=505 pos=90.8 active=['Sensor node disconnected'] latched=[]
+23:02:54.638  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=505 pos=90.8 active=[] latched=[]
+23:02:54.875  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=505 pos=90.8 active=['Sensor node disconnected'] latched=[]
+23:02:56.331  NOTE F4: sensor node back: running=False state=stopped zero=True
+23:02:56.473  NOTE waiting for go, part 5
+23:02:58.232  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=503 pos=90.8 active=['Errors on the sensor link'] latched=[]
+23:02:59.186  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=505 pos=90.8 active=[] latched=[]
+23:03:48.943  NOTE F5: before: list [(1, 8.0), (2, 4.0), (3, 3.0), (4, 6.0)], curve points 9, reading 506 mm
+23:03:49.015  link=COM7 zero=True running=True state=stopped ctrl=1 sp=500 dist=504 pos=90.8 active=[] latched=[]
+23:03:49.273  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=497 pos=98.3 active=[] latched=[]
+23:03:52.103  NOTE act: F5: press the control node RESET button once
+23:03:56.636  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=496 pos=0.0 active=['No zero taken'] latched=[]
+23:04:00.982  NOTE F5: after the reset: zero=False state=stopped active=['No zero taken']; I7 list [(1, 8.0), (2, 4.0), (3, 3.0), (4, 6.0)]; J3 curve points 9, Control node: <span style='color:#16a34a'>curve stored</span> (degree 8); reading 497 mm
+23:04:01.124  NOTE act: E4: control node USER clicked with no zero taken -> no start
+23:04:05.825  NOTE E4: state=stopped
+23:04:07.234  link=COM7 zero=False running=False state=stopped ctrl=2 sp=500 dist=496 pos=0.0 active=['No zero taken'] latched=[]
+23:04:07.532  NOTE F5: temporary controller 4 deleted: list [(1, 8.0), (2, 4.0), (3, 3.0)]
+23:04:07.675  NOTE batch F done: re-home the drive and take the zero
+23:04:29.712  NOTE K2: speed command in all operate logs of 15.12.2026: max 500 mm/s (limit 500)
+23:04:36.077  link=COM7 zero=False running=False state=stopped ctrl=2 sp=500 dist=597 pos=0.0 active=[] latched=[]
+23:04:36.314  link=COM7 zero=True running=False state=stopped ctrl=2 sp=500 dist=600 pos=0.0 active=[] latched=[]
+23:10:45.734  NOTE C1: errors cleared: active=0 latched=0
+23:10:46.336  NOTE act: C1: short press of the sensor node RESET (stopped)
+23:11:28.815  NOTE C1: warning only: active=256 latched=264 entries=['Errors on the sensor link', 'Sensor node disconnected']
+23:14:11.880  NOTE C4/B7: control node flashed with the fault-injection test build, controller list page erased (flash page 126); sensor node test build next
+23:14:11.930  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=597 pos=0.0 active=['No zero taken'] latched=[]
+23:14:22.486  NOTE C4b: after the erase and restart: 'Controller list reset' latched, the three presets loaded
+23:15:23.150  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=594 pos=0.0 active=['No zero taken', 'Sensor node disconnected'] latched=[]
+23:15:25.253  NOTE sensor node flashed with the fault-injection test build
+23:15:25.447  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=596 pos=0.0 active=['No zero taken'] latched=[]
+23:15:41.467  NOTE fault injection: waiting for the zero (re-home, then hold the sensor node USER until all five LEDs light)
+23:16:33.102  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=600 pos=0.0 active=[] latched=[]
+23:16:40.819  NOTE act: C4a: sensor node USER held 2 s (test build: sensor node fault)
+23:16:44.839  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=598 pos=0.0 active=['Sensor node fault'] latched=[]
+23:16:44.977  NOTE C4a: active=2048 ['Sensor node fault']
+23:16:50.281  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=599 pos=21.7 active=['Sensor node fault'] latched=[]
+23:16:53.231  NOTE act: B7: control node USER held 2 s while running (test build: 20 ms stall)
+23:16:56.926  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=497 pos=97.6 active=['Sensor node fault'] latched=[]
+23:17:00.697  NOTE B7: missed deadline seen=False; active=2048 latched=10248 ['Sensor node fault']
+23:17:01.965  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=497 pos=96.9 active=['Sensor node fault'] latched=[]
+23:17:03.213  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=['Sensor node fault'] latched=[]
+23:18:48.723  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=589 pos=21.5 active=['Sensor node fault'] latched=[]
+23:18:52.641  NOTE act: B7 again: control node USER held 3 s while running
+23:18:57.355  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=496 pos=95.5 active=['Missed deadline', 'Sensor node fault'] latched=[]
+23:18:58.331  link=COM7 zero=True running=True state=running ctrl=1 sp=500 dist=496 pos=95.5 active=['Sensor node fault'] latched=[]
+23:19:00.366  NOTE B7: changes (s after the press beep; state, missed deadline): [(0.01, 'running', False), (3.96, 'running', True), (5.08, 'running', False)]
+23:19:00.733  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=496 pos=95.5 active=['Sensor node fault'] latched=[]
+23:19:01.719  link=COM7 zero=True running=False state=open loop ctrl=1 sp=500 dist=505 pos=82.9 active=['Sensor node fault'] latched=[]
+23:19:02.747  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=597 pos=0.0 active=['Sensor node fault'] latched=[]
+23:19:16.641  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=598 pos=0.0 active=['Errors on the sensor link', 'Sensor node disconnected'] latched=[]
+23:19:17.763  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=598 pos=0.0 active=['Sensor node disconnected'] latched=[]
+23:19:18.727  NOTE B7 passed with the test build (Missed deadline 0.3 s after the release, cleared after 1.1 s, servo kept running); sensor node back on the normal firmware
+23:19:18.878  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=597 pos=0.0 active=[] latched=[]
+23:20:48.833  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=596 pos=0.0 active=['No zero taken'] latched=[]
+23:20:52.741  NOTE control node back on the normal firmware (button fix, no fault-injection hooks)
+23:21:04.777  NOTE act: E4 again: control node USER clicked with no zero taken
+23:21:13.534  NOTE E4: changes (s after the beep; state, controller, zero): [(0.03, 'stopped', 1, False)]
+23:21:28.167  link=COM7 zero=False running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+23:21:28.430  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+23:21:33.436  NOTE E4 again passed (normal firmware): no start, controller stays 1; the earlier change to controller 2 was most likely a click on the sensor node's button
+23:21:51.826  NOTE C1: cleared: active=0 latched=0
+23:21:53.139  app not answering: ConnectionResetError
+23:22:04.615  link=COM7 zero=True running=False state=stopped ctrl=1 sp=500 dist=599 pos=0.0 active=[] latched=[]
+23:22:06.324  NOTE C1: warning only: active=0 latched=512 entries=[('Errors on the PC link', 'warn')]

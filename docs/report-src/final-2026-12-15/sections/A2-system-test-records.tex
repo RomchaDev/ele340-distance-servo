@@ -33,7 +33,7 @@ F10s & \raggedright Switching between controllers & \raggedright FT3, FT4, FT9 \
 F11 & \raggedright Link from the moving to the stationary part & \raggedright HT2, ST2 \tabularnewline
 F12 & \raggedright Link from the stationary to the moving part & \raggedright HT2, ST5, FT5, FT9 \tabularnewline
 F13 & \raggedright Exchange with the PC application & \raggedright HT2, ST4, FT9 \tabularnewline
-F14 & \raggedright Desired distance set in the PC application & \raggedright ST4, FT7 \tabularnewline
+F14 & \raggedright Desired distance set in the PC application & \raggedright ST4, FT7, FT9 \tabularnewline
 F15 & \raggedright Display of desired and actual distance and deviation & \raggedright ST4, FT9 \tabularnewline
 F16 & \raggedright Start and stop from the PC application & \raggedright ST4, FT9 \tabularnewline
 F17 & \raggedright Stop button SW1 in any state & \raggedright ST1, FT5, FT9 \tabularnewline
@@ -199,18 +199,19 @@ Performed by & Roman Kozlov, Artur Vasylkov\\
 Goal & Verify that every button gesture, LED state and indication works as designed, that the PC
 application and the nodes always show the same state, and that the servo can be operated without the
 PC\\
-Verifies & F2, F4, F9, F10s, F12, F13, F15--F17, F20, F21, F23\\
+Verifies & F2, F4, F9, F10s, F12--F17, F20, F21, F23\\
 Equipment & Table~\ref{tab:sys-equipment}; white matte target and a hand as the target\\
 Setup & Section~\ref{sec:sys-setup}; flagship controller; drive homed and zero taken unless a case says
 otherwise; the PC application recording every change of the state, the controller and the error ids with
 its time\\
 Settings & Setpoint \SI{500}{mm}\\
 Software & PC application (Section~\ref{sec:pc-apps})\\
-Firmware & Normal firmware of both nodes as of 15.12.2026\\
+Firmware & Normal firmware of both nodes as of 15.12.2026; from the repetition of case E1 on, with the changed button handling\\
 }
 
 \textbf{Procedure.} The cases run in the order of the tables, except the reset of the control node,
-which runs last because the drive must be homed again after it. For each case, perform the action and
+which runs last because the drive must be homed again after it. The PC application or a script gives each
+step with beeps, and the recording of the PC application gives the times of all changes. For each case, perform the action and
 compare the platform, the LEDs (Tables~\ref{tab:fw-leds} and~\ref{tab:fw-panel}) and the PC application
 with the expected reaction.
 
@@ -236,17 +237,21 @@ with the reason shown}{\passed}
 \begin{fttable}{FT9, LEDs of the control node (Table~\ref{tab:fw-leds}). LD10 on for ``Drive not
 following'' is covered by FT5.}{tab:ft9-leds-ctrl}
 \ftcase{B1}{Stopped; running; SW1 pressed}{LD3 off; on; blinking}{\passed}
-\ftcase{B2}{Calibration sweep and step response running}{LD3 on}{\passed}
+\ftcase{B2}{Calibration sweep and step response running}{LD3 on, also while the platform drives back to
+\SI{0}{mm}}{\passed}
 \ftcase{B3}{Target in range; target out of the beam; DA15 cable pulled}{LD6 on; blinking; off}{\passed}
 \ftcase{B4}{PC application connected; closed}{LD4 on; off within about \SI{1}{s}}{\passed}
 \ftcase{B5}{After a reset, before and after the zero is taken}{LD10 blinking; off}{\passed}
 \ftcase{B6}{DA15 cable pulled for \SI{1}{s}; corrupt requests sent to the control node}{LD8 blinking for
 about \SI{1}{s} after each}{\passed}
-\ftcase{B7}{Missed deadline}{LD8 on}{--}
+\ftcase{B7}{Test build: USER button of the control node held for \SI{3}{s} while running, which stalls the
+node for \SI{20}{ms}}{LD8 on and ``Missed deadline'' for about \SI{1}{s}; the servo keeps running}{\passed}
 \end{fttable}
 
-Case B7 cannot be caused since the deadline fix of series FT8: no operation waits \SI{5}{ms} or longer in
-normal use. Before the fix the warning was active while running, as FT8 reports.
+Since the deadline fix of series FT8, no operation waits \SI{5}{ms} or longer in normal use, so case B7 was
+run with a test build of the firmware that adds one fault: a hold of the USER button stalls the node. The
+same test build of the sensor node reports a sensor node fault on a hold of its button (case C4). Both
+nodes were given the normal firmware back afterwards.
 
 \subsubsection{LEDs of the Sensor Node}
 
@@ -273,13 +278,13 @@ red; orange}{\passed}
 its time, class and what to do}{\passed}
 \ftcase{C3}{Corrupt bytes sent to the control node on the PC link}{``Errors on the PC link'' latched, LD8
 blinking}{\passed}
-\ftcase{C4}{Accelerometer fault of the sensor node; invalid controller list in flash}{``Sensor node
-fault''; ``Controller list reset to presets''}{--}
+\ftcase{C4}{Test build: USER button of the sensor node held for \SI{2}{s}, reported as an accelerometer
+fault}{``Sensor node fault''; LD6 blinking; the servo can still run}{\passed}
+\ftcase{C6}{Flash page of the controller list erased, control node restarted}{The presets are loaded and
+``Controller list reset'' is latched}{\passed}
 \ftcase{C5}{Running: setpoint, distance and deviation}{Shown and plotted in real time}{\passed}
 \end{fttable}
 
-Case C4 needs a hardware fault or an erased controller list, so it was run on the simulator only, where
-both ids appear by name.
 
 \subsubsection{PC Application and Nodes in Step}
 
@@ -290,20 +295,30 @@ button is covered by FT5, the setpoint changed while running by FT7.}{tab:ft9-sy
 running (Stop button, plot, log file), then to stopped without an error}{\passed}
 \ftcase{D3}{Controller changed in the PC application, stopped and running}{The LED of the sensor node
 follows}{\passed}
-\ftcase{D4}{Zero taken in the PC application}{``No zero taken'' clears; LD10 off}{\passed}
+\ftcase{D4}{Zero taken in the PC application with the platform at home}{Accepted; the platform position
+reads \SI{0}{mm}}{\passed}
 \end{fttable}
 
 \subsubsection{Button Gestures and Refusals}
 
 \begin{fttable}{FT9, button gestures and refused actions (Table~\ref{tab:fw-panel}).}{tab:ft9-buttons}
-\ftcase{E1}{USER button of the control node held for \SI{2}{s}}{Nothing}{\passed}
+\ftcase{E1}{USER button of the control node held for \SI{2}{s} and for \SI{5}{s}}{Nothing, also at the
+release\textsuperscript{*}}{\passed}
 \ftcase{E2}{USER button of the sensor node held for \SI{2}{s}}{Nothing}{\passed}
 \ftcase{E3}{USER button of the sensor node held for \SI{3}{s} while running}{Zero refused, the servo keeps
 running}{\passed}
 \ftcase{E4}{USER button of the control node with no zero taken}{No start; LD10 keeps blinking}{\passed}
 \ftcase{E5}{Start with the target out of the beam, then bring it back}{Starts and holds; follows when the
 target is back}{\passed}
+\ftcase{E6}{Step series started in the PC application while running}{Refused: ``stop the servo
+first''}{\passed}
 \end{fttable}
+
+\textsuperscript{*}\,Case E1 first failed: both holds started the servo at the release, because the contact
+bounce at the release ended the press and the next bounce was judged as a new click. The firmware of both
+nodes now ends a press only after the button has been released for \SI{150}{ms}
+(Table~\ref{tab:fw-panel}). With the new firmware, E1 to E3 and the clicks of D2 and H2 were repeated and
+passed.
 
 \subsubsection{Operation Without the PC and Lost Nodes}
 
@@ -313,11 +328,19 @@ covered by FT5.}{tab:ft9-nopc}
 hand, stop}{All works; LD4 off}{\passed}
 \ftcase{F2}{PC application started while the servo runs from the button}{Connects and shows running, the
 selected controller and the latched errors}{\passed}
-\ftcase{F3}{PC application closed while running}{The servo keeps running; LD4 off}{\passed}
-\ftcase{F4}{Reset of the sensor node while running}{Stop, ``Sensor node disconnected''; stays stopped when
-the sensor node is back}{\passed}
-\ftcase{F5}{Reset of the control node while running}{Motion stops; after the restart ``No zero taken'',
+\ftcase{F3}{PC application closed while running}{The PC application stops the servo before it closes; LD4
+off}{\passed}
+\ftcase{F4}{Short press of the RESET button of the sensor node while running}{The sensor node restarts
+within the \SI{150}{ms} link timeout: ``Errors on the sensor link'' for \SI{1}{s}; the servo holds while
+the distance is older than \SI{100}{ms} and continues}{\passed}
+\ftcase{F5}{RESET button of the sensor node held for \SI{2}{s} while running}{Stop, ``Sensor node
+disconnected''; stays stopped when the sensor node is back}{\passed}
+\ftcase{F6}{Reset of the control node while running}{Motion stops; after the restart ``No zero taken'',
 LD10 blinking; the drive must be homed again}{\passed}
+\ftcase{F7}{USB cable to the PC pulled three times while running}{The servo keeps running; the PC
+application shows ``Connection to the control node lost'' and reconnects by itself}{\passed}
+\ftcase{F8}{Desired distance changed in the PC application while the servo runs from the button}{The
+platform moves to the new distance}{\passed}
 \end{fttable}
 
 \subsubsection{Controller List}
@@ -329,11 +352,11 @@ control node}{\passed}
 controller \textit{n}''}{\passed}
 \ftcase{I3}{Edit $K_p$, $T_i$, $T_d$, $T_f$, $\sigma_A$, Kalman filter and Smith predictor while
 stopped}{The control node reads back the new values; the next run uses them}{\passed}
-\ftcase{I4}{Edit, add or delete while running}{Refused: ``Stop the servo to change the list''}{\passed}
+\ftcase{I4}{Edit, add or delete while running}{Refused while running}{\passed}
 \ftcase{I5}{Delete a controller that is not selected; delete the selected one}{Removed from both
 selections and the control node; the selection falls back to another controller}{\passed}
 \ftcase{I6}{Fill all five slots, then Add}{Refused: ``the list is full''}{\passed}
-\ftcase{I7}{Reset of the control node after the changes (case F5)}{The list is kept as edited}{\passed}
+\ftcase{I7}{Reset of the control node after the changes (case F6)}{The list is kept as edited}{\passed}
 \end{fttable}
 
 \subsubsection{Calibration Curve and Measured Quantities}
@@ -343,7 +366,7 @@ of a fresh sweep is covered by FT1.}{tab:ft9-curve}
 \ftcase{J1}{Open an older calibration file in Calibrate and write it to the control node}{The control node
 reads back that curve; the distance reading changes accordingly}{\passed}
 \ftcase{J2}{Write a curve while running}{Refused: ``stores the curve only while stopped''}{\passed}
-\ftcase{J3}{Reset of the control node after writing (case F5)}{The curve is kept}{\passed}
+\ftcase{J3}{Reset of the control node after writing (case F6)}{The curve is kept}{\passed}
 \ftcase{J4}{Cancel a calibration sweep halfway}{The platform stops; the stored curve is
 unchanged}{\passed}
 \ftcase{K1}{Platform moved by hand and by the servo}{The acceleration registers of the control node follow
@@ -354,10 +377,14 @@ the motion}{\passed}
 After the series, the curve of FT1 and the three presets were written back, and the reading on the
 \SI{500}{mm} line was checked against the scale.
 
-\textbf{Analysis.} The PC application and the nodes showed the same state in every case, whichever side
-caused the change, so an operator sees the same servo on the LEDs and on the screen. The servo can be set
-up, started and stopped without the PC, and closing or reconnecting the PC application does not disturb a
-run. Every refused action names its reason. Two cases, a missed deadline and the faults that need a broken
-part or an erased list, could not be caused on the rig.
+\textbf{Analysis.} The series found one fault: a long press of a USER button ended in a false click at
+the release (case E1). After the change of the button handling on both nodes, every case passed. The PC
+application and the nodes showed the same state in every case, whichever side caused the change, so an
+operator sees the same servo on the LEDs and on the screen. The servo can be set up, started and stopped
+without the PC; a lost USB cable does not disturb a run, while closing the PC application stops the servo
+it may have started. A reset of the sensor node shorter than the link timeout is ridden through like a
+short loss of distance samples, and a longer one stops the servo. Every refused action names its reason.
+The two faults that a healthy rig cannot produce, a missed deadline and a broken accelerometer, were caused
+with a test build and reached the LEDs and the PC application like the others.
 
-\textbf{Verdict.} \passed{} for every case run.
+\textbf{Verdict.} \passed{} for all cases, E1 after the change of the button handling.

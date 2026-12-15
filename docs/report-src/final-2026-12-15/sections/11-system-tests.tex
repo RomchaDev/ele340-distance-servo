@@ -991,11 +991,15 @@ was start jitter of the \SI{1}{ms} operations and no longer appears after the ch
 
 Series FT9 checks, case by case, every function of the operator panel and the LEDs of both nodes, the
 indication in the PC application, the editing of the controller list and the curve from the PC
-application, and the corner cases of operating the servo with and without the PC: 45 cases with a yes or
-no result, 43 of them run on the rig, listed with their expected reaction in Appendix~\ref{app:sys-ft9}. The PC application and the
-nodes showed the same state in every case, the servo could be set up, started and stopped without the PC,
-and every refused action named its reason. A missed deadline and the faults that need a broken part or an
-erased controller list could not be caused on the rig.
+application, and the corner cases of operating the servo with and without the PC: 50 cases with a yes or
+no result, listed with their expected reaction in Appendix~\ref{app:sys-ft9}; the two faults that a
+healthy rig cannot produce, a missed deadline and a broken accelerometer, were caused with a test build of
+the firmware.
+The series found one fault: the contact bounce at the release of a long press of a USER button was judged
+as a click, so a \SI{2}{s} hold of the control node's button started the servo. Both nodes now judge a press
+only after the button has been released for \SI{150}{ms} (Table~\ref{tab:fw-panel}), and the repeated
+cases passed. The PC application and the nodes showed the same state in every case, the servo could be set
+up, started and stopped without the PC, and every refused action named its reason.
 
-\textbf{Verdict.} \passed{} for every case run.
+\textbf{Verdict.} \passed{} for all cases, after the change of the button handling.
 
