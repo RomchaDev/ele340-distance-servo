@@ -1,0 +1,3 @@
+MOVE the target exactly onto the 60 cm line
+  placed: reads 598 mm
+sigma_a 450: platform range 1.1 mm, correction episodes 4 in 40 s (6/min)
