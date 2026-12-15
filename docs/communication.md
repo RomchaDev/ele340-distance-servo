@@ -81,7 +81,7 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 2 | controller | read/write | the selected controller of the list, id 1-5; only one in the list (registers 50-104). Selectable also while running; also changed by the sensor node's USER button |
 | 3 | distance [mm] | read | from the voltage and the stored curve; not updated outside 180–1150 mm or without a curve |
 | 4 | deviation [mm] | read | distance − setpoint, signed |
-| 5 | servo state | read | 0 = stopped, 1 = running, 2 = e-stop, 3 = calibrating, 4 = open loop |
+| 5 | servo state | read | 0 = stopped, 1 = running, 2 = stop button SW1, 3 = calibrating, 4 = open loop |
 | 6 | acceleration x [mg] | read | signed; newest value from the sensor node (every 5 ms) |
 | 7 | acceleration y [mg] | read | signed |
 | 8 | acceleration z [mg] | read | signed |
@@ -104,7 +104,7 @@ Values are 16 bit, big-endian on the wire. Signed values are two's complement. C
 | 26, 27 | curve scale | read/write | float |
 | 28-49 | curve coefficients c0-c10 | read/write | floats; distance [mm] = c0 + c1 x + c2 x² + ... |
 | 50-104 | controller list | read/write | 5 controllers × 11 registers, id n at 50 + 11 (n − 1): flags (bit 0 in the list, 0 = deleted; bit 1 Kalman filter, else the low-passed reading; bit 2 Smith part), then floats, high word first: Kp [(mm/s)/mm], Ti [s] (0 = no I), Td [s] (0 = no D), Tf [s] (low-pass of the reading), σA [mm/s²] (Kalman: the target's acceleration). Writable only while stopped (state 0); the selected controller cannot be deleted. The firmware saves the list to flash within 100 ms of a change; a new chip starts with ids 1 flagship (Kalman + Smith, Kp 8), 2 without Kalman (low-pass, Kp 4, Tf 0.02 s), 3 without Smith (Kalman, Kp 3) |
-| 105 | open-loop test speed [mm/s] | read/write | signed, −500 to 500; the LinMot runs at it in open-loop mode (ramped at 2000 mm/s², braked before the limits); reset to 0 when a mode starts |
+| 105 | open-loop test speed [mm/s] | read/write | signed, −500 to 500; the LinMot runs at it in open-loop mode (ramped at 5000 mm/s², braked before the limits); reset to 0 when a mode starts |
 | 106 | speed command [mm/s] | read | signed; the speed the firmware commands to the LinMot (controller output or test speed); 0 when stopped |
 | 107 | recorder control | read/write | 1 = start (clears, time 0 = now), 0 = stop; reads 1 while recording. Records until stopped into a ring of the last 800 samples (8 s): the PC reads while it runs |
 | 108 | recorder count | read | samples since the start, wraps at 65536 |
@@ -131,7 +131,7 @@ The missed deadlines are last, because their number grows with the operation lis
 | Calibration (LinMot to the target; position register) | 5 ms |
 | Open-loop test (LinMot at the test speed; position and speed registers) | 1 ms |
 | Recorder (one sample per voltage frame, stamped with the 1 ms tick) | 10 ms |
-| USER button, e-stop state, panel requests from the sensor node | 10 ms |
+| USER button, stop button state, panel requests from the sensor node | 10 ms |
 | Panel state to the sensor node | 50 ms |
 | Health check (error bits, registers 10-16, stop on a blocking error, LEDs) | 100 ms |
 

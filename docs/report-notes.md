@@ -1,101 +1,149 @@
 # Report notes
 
-Things to do in the firmware part of the report (Overleaf) that are easy to forget. Remove an item once it is done.
+Things to do in the report (Overleaf) that are easy to forget. Remove an item once it is done.
 
-## References to add
+The report was brought up to date with the delivered system on 2026-12-14: firmware chapters (09a-09d,
+A5), sensor, LinMot and PC application chapters (09b3, 09b4, 09f), control chapter (14, 00d, new
+appendix A6 "Control Design Details", fixes in 03), test chapters (11a hardware tests H1-H4, 11 system
+tests S1-S5 and final tests F1-F7, A2 "Test Records"), system design (00c), introduction and conclusion.
+It compiles with 0 errors and 0 warnings (195 pages). Overleaf is the master; a snapshot of the uploaded
+`main.tex` and `sections/` is in `docs/report-src/final-2026-12-14/`.
 
-- **Timer Output (section 14), intro:** "the clock of the filter MAX7407 (TIM4, PD12), a fixed 5 kHz" (now 4 kHz, see "No averaging" below). Add a reference to the Sensor Node subsection that derives it (100 × the filter corner frequency) once that subsection exists.
-- **Microcontroller Configuration, Timers and ADC:** the ADC paragraph refers to the whole Sensor Node section (`
-ef{sec:fw-sensor}`) for the sample buffer. Point it to the subsection on the ADC buffer once it exists.
-- **Timer Output (14.1), Choice of mode, sensor node bullet:** says the ADC samples have to come at the filter clock frequency, with `\ref{sec:fw-sensor}` to the whole Sensor Node section. Point it to the subsection that explains why, once it exists.
+On 2026-12-14 (evening) the supervisor's comments on the 19 November draft were applied to the whole
+report, following the writing guidelines in `docs/ele340-report-writing-guidelines.zip` (skill, README
+and the commented PDF; share it with the team). Main changes: a summary before the contents, a reference
+list with `\cite[location]{key}` everywhere, prose instead of run-in headings and bullet notes, table
+captions above tables, American spelling, one name per thing (PC application, LinMot drive / linear
+motor, movable platform, stop button SW1), new identifier prefixes (placement rules PL1-PL8, design
+rules DR1-DR3, hardware tests HT1-HT4, system tests ST1-ST5, final tests FT1-FT7), schematic crops as
+PNG, a new block diagram and function overview with the real 24 V wiring, a new subsection on the two
+board layouts and a new appendix "Footprint Corrections". A snapshot is in
+`docs/report-src/final-2026-12-14-review/` (with the figure scripts in `figure-scripts/`). It compiles with
+0 errors and 0 warnings, 214 pages; the main text ends with the references on page 119.
 
-- **Task 6.6, Sensor input and filter (stage list):** "The filtering itself needs a clock from the microcontroller and is tested in the system integration." Not tested yet; point it to the calibration / Sensor Node section once the filtered signal is measured, or reword.
+## Final tests 2026-12-15 (fill in)
+
+The Final Tests subsection (`sec:sys-final`, `11-system-tests.tex`, uploaded 2026-12-15) has eight series in
+the order they run: FT1 recalibration on the scale lines, FT2 plant identification at five distances, FT3
+controller tuning at three distances (one longtable `tab:sys-ft3`, three sections with the start-value
+justification each), FT4 final comparison (`tab:sys-ft4`), FT5 errors while running (filled from 14.12;
+one open case: control node reset held 5 s), FT6 reading against the scale (`tab:sys-ruler`), FT7 holding
+against the scale, FT8 long run. Plan and commands: `docs/tests/system/plan-calibration-delay.md`.
+After the tests:
+
+- **Each FT series:** fill the `\todo{}` cells and the analysis, change `\planned{}` to `\passed{}` /
+  `\failed{}`, set "Performed by" if someone else ran it.
+- **FT3/FT4 tables:** fill from `docs/tests/system/logs/series-<date>.jsonl`; recompute P4 and P6 from the
+  plant model with K and tau of FT2 at each line (`control_model.Model`), not the 70 ms default.
+- **FT5 close target:** reported as "out of reach", not "too close" (fold-back); verdict says so. Decide
+  whether the report keeps that as a known limit (no firmware change planned).
+- **Control chapter:** Table `tab:ctrl-demo` has `\todo{final settings from FT3 / results of FT4}`; the
+  conclusion and summary numbers (rise 0.14 s, lag 6.1/18.2 mm, 5.1/12.4 mm in hand tests) must follow FT4.
+- **Conclusion and summary:** the accuracy sentences end in `\todo{result of FT2}` / `\todo{Add the measured
+  accuracy ...}`: fill from FT6 (and FT7).
+- **Test overview** (`tab:sys-series`, 11a): set the FT rows' result column.
+- **A2 logs table** (`tab:sys-logs`): the FT row is `\todo{paths of the final logs}`.
+- **Errors window:** `fig:sys-f5-errors` (FT5) is the rig screenshot of 14.12; `fig:pc-errors` in the PC
+  chapter is still the simulator one, which can stay.
+- **Simulation wording removed:** P4 and P6 are "computed from the plant model" everywhere (00d, 14-control
+  `sec:ctrl-model`, summary, conclusion, A6); A6's table of simulated SIMC responses was dropped, the margin
+  table stays. The A6 Stage 4 sentence on speed caps 20/45 mm/s is gone; only cap 30 on the rig remains.
+- **Hardware tests** (HT1-HT4) and the TP stage readings / ripple photos (A1) are in the report and need
+  nothing from the lab.
+
+## Waiting for photos and the second board
+
+- **Introduction:** `\todo` for a photo of the assembled servo (both nodes, LinMot, sensor, target).
+- **"The Assembled Boards"** (`10-oppgave-6.6.tex`): empty placeholder `fig:asm-photos`; photos of both
+  boards, top and bottom.
+- **Appendix "RS-422 Loopback Test"** (`tab:asm-rs422`): the second board's two results.
+- **Appendix "Second Board"** (`A1-assembly-records.tex`): the second board's stage readings.
+- **Ripple of the second board:** test kit in `docs/tests/ripple-board2/`; afterwards check the testers'
+  appendix addition (`tab:asm-ripple-board2`) and add one sentence in the Supply Ripple section.
+
+## Other open `\todo`s
+
+- **AI chapter** (`12-ai-workflow.tex`): the list of sections written without AI (the supervisor asked
+  for full transparency), other tools, four team opinions, overall view.
+- **Kalman theory** (`03-theory-kalman2.tex`): the noise values are dated to the calibration of
+  2026-11-17, inferred from the file name `calibration-20261117-combined.json`; confirm.
+
+## Facts worth checking before delivery
+
+- The firmware README marks it as unconfirmed that position indexing uses the 1.0 m/s speed set; the
+  LinMot chapter states 1.0 m/s.
+- The Compare screenshot (`fig:pc-compare`) is from the simulator, which gives the low-pass controller a
+  rise of 0.53 s where the rig measured 0.21 s; the caption points to the rig values. A rig screenshot
+  after F4 would remove the mismatch.
+- "Quantised output stage inside the sensor" (13.4 Output Steps) is our reading of the constant 20 mV
+  steps; the datasheet does not confirm it, and the text says so.
+- Residual delay 7.5 ms = Ts/2 + 2.5 ms drive lag (from `pid_metrics.py`) and "about 30 ms to detect a
+  stop" (blind time 0.1 s) are inferred, not measured directly.
+
+- **MAX3084 citations** (pp. 2, 3, 8): no datasheet in `docs/datasheets`, so the pages are unverified.
+- **PM0214 citation** (02-oppgave-5-1, SysTick reload "Sec. 4.5.2"): from memory, not checked against
+  the PDF.
+- **Recorder readout:** 09b4 now says about 1000 samples/s (one 24-sample window is 253 bytes, about
+  22 ms at 115200 baud); the firmware README still says 1500.
+
+- **Settled 2026-12-14:** the LinMot drive runs from the same 24 V supply as the nodes (the supervisor's
+  statement stands). Board 2 is a separate layout by Artem; its files are not in the repository (the
+  `hardware/ELE340_project_Ivan` folder is an unrouted draft), and the report names no author. The
+  accelerometer variant does not matter: LSM303DLHC and LSM303AGR have the same accelerometer address and
+  registers, so 09d names both. The PC application now calls SW1 "Stop button SW1 pressed". Dates and
+  settings in the platform-test screenshots are left as they are.
+
+- **2026-12-14, recalibrated (FT1, `docs/tests/system/results-2026-12-14.md`):** the calibration now runs near first (reference on the 30 cm line, the platform does 30 → 9.5 cm, then each round one step farther), and the round alignment runs in two passes (shared voltage band, then the overlap in distance this finds). Report impacts: the calibration procedure text (order of rounds, where the reference is, why), the alignment description, the curve figure and its numbers (5.8 mm rms, 183-1150 mm), the near-end observation (the amplifier clips at 2.42 V below 175 mm, no fold-back seen down to 95 mm), the FT1 results. Screenshots in `docs/images/final-tests/`.
+- **2026-12-14, curve positioned on ruler readings:** the chain-aligned curve was 30-35 mm short at 900-1050 mm. The final curve positions each calibration round on still readings taken with the target on a drawn line (step runs and far-end check, 248-1050 mm); error at those readings 6 mm rms, 14 mm max. For the report: the calibration method becomes "sweep for the shape, ruler readings for the position", and the far-end limitation (round 3 inconsistent by up to 40 mm, cause open) belongs in the sensor results. Details in `docs/tests/system/results-2026-12-14.md`.
+- **2026-12-14, drive check fixed on the rig:** a sharp target motion stopped the flagship with "Drive not
+  following" although the drive followed: a target moving away as fast as the platform also leaves the
+  error unchanged. The check now runs once per run, on a move that starts within 1 s of the start
+  (`DRIVE_START_MS`), so it needs the still target of a fresh start. Verified on the rig: after a flash
+  without re-homing, Start with the target 100 mm off the setpoint stopped within about 1 s with LD10
+  steady red; after re-homing, sharp moves away and back no longer stopped the servo. Report 09c and 14
+  updated (Overleaf upload pending). Goes into FT5's first row.
 
 ## Open decisions
 
-- **`Core_Start` result ignored (kept for now, may change):** `main()` does not act on the `Result` that `Operations_Init` returns; the errors chapter says so. Option: on an error, light an LED and/or keep the LinMot disabled. If changed, update the sentence in 09c ("Errors at start-up are returned to `Core_Start`...") and `docs/error-handling.md` ("Not reported").
-
-- **Sensor calibration (firmware and PC app done 2026-10-30, report partly):** `docs/sensor-calibration.md`. The sensor-control communication in the report is updated (09b: voltage message, line load, timing, `fw-stream-frame`; 09c: range check on the control node, register 9 bit 0 and 14, listings, `fw-errors`; 09a: `fw-operations`). Still to write: the calibration itself (Sensor Node chapter: voltage measurement, curve, PC app, noise; 09c's range paragraph already refers to `sec:fw-sensor` for the curve).
-
-- **No averaging, 40 Hz filter (firmware, PC app, docs and report done 2026-11-17, except the Sensor Node chapter):** 09a/09b/09c/09d/Timer Output/6.2 and `fw-operations` are updated. Still to write in the Sensor Node chapter, the reason not to average (Roman wants it stated): the GP2Y0A02YK0F updates every 28-48 ms, and its own noise (±20 mV, Sharp FAQ in lecture 10-28 p. 1: ±10 mm at 20 cm to ±50-60 mm at 150 cm) changes only with its output, so all ADC samples between two updates carry the same error. Averaging them removes only ADC noise (LSB 0.73 mV) and adds delay: a 20 ms mean shows a new sensor value fully only 20-40 ms after it appears. The 40 Hz corner damps about 60 dB from 48 Hz, so mains hum and everything above half the 100 Hz send rate is gone before sampling; each new sensor value reaches the control node within 10 ms. Noise across sensor updates is left to the controller's filter.
-  - Done 2026-11-19: the PID runs once per new distance (operation every 1 ms, Ts = 10 ms); the control chapter describes it.
-
-- **Distance fold-back below 15 cm:** paused until the sensor is measured; the distance message is decided (the sensor node sends every voltage, the control node converts it) ("Measure first" in `docs/distance-fold-back.md`: LT1789 clipping, calibration sweep with the LinMot, noise, update timing). Then decide which safety net to implement and whether the near side can extend the range; the report gets a paragraph with the spacer as solution and the others as alternatives considered.
-
-## Waiting for measurements
-
-- **Task 6.6, stage 8 buck paragraph:** now ends with a reference to the CCM capture at full load in the System Integration Tests (`sec:sys-ripple`, `sys-buck-swnode.png`). Optional: a capture of the switch node with the board alone at 24 V (DCM) as a figure next to it.
-- **Task 6.6, "The Assembled Boards" (`10-oppgave-6.6.tex`, end of the chapter):** `\todo` and an empty framed placeholder (`fig:asm-photos`). Fill in photos of both assembled boards, top and bottom, once the second board is soldered.
-- **Task 6.6, appendix "RS-422 Loopback Test" (`app:asm-rs422`, Table `tab:asm-rs422`):** the chapter says the test passed on both boards. Fill in the second board's two results (normal loopback, pairs swapped); `\todo{result}` marks the cells.
-- **Task 6.6, appendix "Second Board" (`A1-assembly-records.tex`):** `\todo` for the second board's stage readings (filled plan or a table like the first board's).
-- **Task 6.6, appendix: ripple of the second board.** Test kit in `docs/tests/ripple-board2/` (also `Downloads\ripple-board2.zip`; README for the people, AGENT.md for their Claude). The testers add the table `tab:asm-ripple-board2` and the screenshots to the appendix themselves; Roman gets a message only if the result differs. Afterwards: check their appendix addition, and add one sentence in the Supply Ripple section that both boards were measured. On board 2, TG1/TG2 swap position (TG2 is next to the buck), so the pins differ from ours for the same function.
-
-- **Error handling (15.4, Limitations):** update once the raw ADC value of a disconnected sensor and of a target beyond 150 cm are measured.
-
-- **LinMot bring-up 2026-11-12 (firmware and docs done, report not):** drive settings in `firmware/README.md`, LinMot output section (Position Indexing, Step Dir, 1 µm, VA limits 0.3 m/s / 10 m/s², homing, zero offset 0, position limit = stroke); DIR low = positive (tested); 10 → 50 mm measured about 40 mm. Goes into the LinMot Output chapter. Also two firmware fixes found at bring-up: (1) the UART driver takes the idle line from the IRQ handler (`UART_IrqIdle`) — described in 09b (UART Driver) on 2026-11-17. (2) The PID operation no longer counts as a failed run while calibrating. (3) Calibrate right after power-up was stopped at once: "PC connected" came from the 100 ms health check, so for the first 100 ms it read "not connected"; now computed at call time (`update_pc_connected`). (4) The stroke register operation runs every 1 ms, so a calibrate command in the next request sees the new stroke (with 10 ms both could fall into one pass, command first). Also calibration now starts after the drive's homing instead of pushing the slider by hand (`docs/sensor-calibration.md`).
-
-- **LinMot position and limits (firmware done, report not):** `linmot.c` now counts the pulses in hardware (TIM2 clocked by TIM3 via ITR2) and brakes before soft limits (v = sqrt(2 a d)). The ramp and braking run as their own 1 ms operation (`LinMot_Update`), not only when the controller sets a speed: on 2026-11-24 the sensor went out of range, the controller sent no new speeds, the pulses ran on past the limit to 212 mm and the slider hit the end; the drive faulted (following error) and our count no longer matched it. The drive's fault is not seen by the firmware (Limitations). Goes into the LinMot Output chapter; the MCU configuration chapter (pins/timers) then needs TIM2 too. Report frozen until the system is assembled.
-
-- **Firmware changes of 2026-10-30 outside the sensor link, not in the report yet** (report frozen except the sensor-control communication):
-  - 09b PC link: Modbus function 16 (write several registers): the functions table, the `Modbus_Poll` listings (length check now per function, `length_ok`, the function 16 branch) and the sentence "a length other than 8 bytes". Register table `tab:fw-regs`: registers 19-51 (voltage, sample counter, LinMot position, calibration target, stroke, curve), missed deadlines now 52 + `OP_ID`; timing table item (4) "All 30 registers".
-  - Modes: command 3 = calibrate, state 3 = calibrating, running needs a stored curve (`set_mode` in `app_handlers.c`); 09a listing of `HandleStartStopButton` (now `set_mode`) and the operation-list line numbers; the new operations (stroke, calibration target and curve registers; calibration) are not in `fw-operations`.
-  - 09c: errors around calibration (PC link lost during calibration stops it; a curve written while not stopped is refused; no curve: running refused) are in `docs/error-handling.md` only.
-  - 09d: TIM2 as the LinMot pulse counter (set up in `linmot.c`, not CubeMX); the last flash page reserved for the curve (linker script).
-
-- **System Integration Tests (`11-system-tests.tex`, `A2-system-test-records.tex`, written 2026-11-17):** sources and figure script in `docs/report-src/system-tests/`, data in `docs/tests/system/results-2026-11-16.md`. To add after calibration: the raw ADC values (sensor unplugged, target beyond 150 cm) for 15.4 Limitations, the link counters during calibration, and the step signal at maximum speed (PID bring-up).
-
-## Sections still to write
-
-- **Task 6.4 (`sections/09-oppgave-6.4.tex`):** schematic and footprint subsections are still a `\todo` above the Layout subsection. The layout's last paragraph says the board allocation was decided "after the tests in the system integration chapter": replace with `\ref` once that chapter exists.
-
-- **Sensor Node** (`09b3-firmware-sensor.tex`): placeholder; written once the full system is assembled.
-  - Check on the rig first: `sample` is 0 until the first conversion and the MAX7407 needs a few clock periods to settle, so the first readings after start-up may be too low (a range event on the control node). If so, skip the first reads.
-- **LinMot Output** (`09b4-firmware-linmot.tex`): placeholder; the e-stop is already in 15.6, refer to it.
+- **`Core_Start` result ignored:** `main()` does not act on the `Result` that `Operations_Init` returns;
+  the errors chapter says so. If changed, update 09c and `docs/error-handling.md`.
+- **Distance fold-back below 15 cm:** the conclusion's limitations say a very close target can read as a
+  farther one; `docs/distance-fold-back.md` lists the possible safety nets.
 
 ## Overleaf housekeeping
 
-- `docs/report-src/09c-template.tex` (repo copy) predates the Result refactor; the Overleaf `09c-firmware-errors.tex` is current.
-
-- Delete `sections/fw-layers.png` (uploaded to the wrong folder; the figure is `figures/fw-layers.png`).
-- `sections/09e-firmware-commtest.tex` is no longer included from `main.tex`.
+Files no longer used by `main.tex` (do not delete without Roman; history keeps them):
+- `sections/fw-layers.png` (wrong folder; the figure is `figures/fw-layers.png`).
+- `sections/09e-firmware-commtest.tex` (it also defines the label `sec:fw-commtest`, which now lives in
+  11a; including 09e again would clash).
+- `sections/03-theory-kalman.tex`, `07-oppgave-6.1.tex`, `08-oppgave-6.2.tex`, `08b-oppgave-6.2-current.tex`,
+  `08c-oppgave-6.3schematic_section.tex`, `09b-oppgave-6.4-footprints.tex` (content moved to 05, 09 and
+  appendix "Footprint Corrections").
+- Schematic PDF crops replaced by PNGs: `sch_buck.pdf`, `sch_ldo_ref.pdf`, `sch_interfaces.pdf`,
+  `sch_button_da15.pdf`, `sch_analog.pdf`; and `figures/kf-cycle.png` (replaced by `ctrl-kf-cycle.png`).
+- Figures no longer referenced by the control chapter: `ctrl-bode.png`, `ctrl-sim.png`,
+  `ctrl-rig-steps.png`, `ctrl-rig-ramps.png`.
+- The 8 accidental root duplicates of 2026-12-15 (same names as files in `sections/`) were deleted on
+  2026-12-15; only `main.tex` is left in the root.
+- Table 35 (series overview) is a full page that cannot break, so about a third of the page before it stays
+  empty. Acceptable; a longtable would remove the gap if it matters.
 
 ## Report sources
 
-- `docs/report-src/` keeps the LaTeX sources and figure scripts that are not only in Overleaf (the scratchpad is cleaned regularly): `09c-template.tex`, `09d-firmware-cubemx.tex`, `fw_clock.py`. Overleaf stays the master; copy edits back here.
+- `docs/report-src/` keeps figure scripts and sources that are not only in Overleaf; Overleaf stays the
+  master. Control figures: `docs/report-src/control/` (`demo_figs.py`, `sens_steps_figs.py`).
+- Background for the control chapter: `docs/control-tuning-procedure.md` (§8 comparison chain, §8.8
+  demonstration controllers), `pc-app/data/model/2026-11-26/control-model.md`.
+- Background for errors and communication: `docs/error-handling.md`, `docs/communication.md`.
 
-## Report revamp 2026-11-18 (product documentation)
+## 2026-12-15 flagship follow-up after the hand run (FT8 stopped at 7 min)
+- FT3/FT4 (Measure, setpoint steps with a still target): flagship best at all three lines, nearly all targets met.
+- The hand run then showed two issues Measure does not test: (1) after a sharp hand stop the platform goes ~10 mm past
+  and returns in ~0.4 s (the hand itself recoils ~45 mm; sigma_a sets how fast the speed estimate drops); (2) small
+  0.2-1.8 mm corrections ~40/min at rest, because the reading flips between two sensor steps (2 x deadband apart).
+- Fixes: deadband hysteresis for a still target in pid.c (start past a full step, stop inside half a step); sigma_a
+  chosen from a hand-stop comparison (300/600/150). Then FT4 flagship and FT8 rerun.
+- Roman's decision: only the flagship gets these tests and adjustments. The other two stay as measured in FT3/FT4
+  (before the hysteresis); the report says so. The hysteresis is in the shared PID code, so it also acts in the other
+  two controllers now, but they are not re-measured.
 
-Sources and change log in `docs/report-src/revamp-2026-11-18/README.md`. Follow-ups:
-
-- **ADC sampling time:** decided 2026-11-18 to keep 181.5 cycles (R_AIN max 15 kOhm, about three times U6's output impedance); 601.5 cycles is named in Appendix `app:cur-adc` as the alternative.
-- **Titles in the other session's chapters:** `09-oppgave-6.4.tex` and `10-oppgave-6.6.tex` still say "Task 6.4:" / "Task 6.6:", and 6.6 says "(Task 6.2: Current Consumption Analysis)"; the chapter is now "Current Consumption and Supply Capacity" (`sec:task62`). The current details 6.6 refers to (`sec:rs422-interface`, `sec:digital-power-supply`) moved to Appendix A, labels unchanged.
-- **`\todo`s added:** intro photo of the assembled servo; AI chapter (other tools, LinMot setup, which chapters were AI-drafted, four team opinions, overall view); conclusion (calibration result, closed loop, below-20-cm behaviour, further limitations); 00c functional tests (calibration, LinMot output, closed loop references).
-- **PC application:** no chapter yet; the product documentation needs one (calibration app, bring-up tool, simulator).
-
-## Control system: Kalman predictor (2026-11-24)
-
-Details in `docs/control-tuning-procedure.md` §7 and the firmware README (controller). For the Control System chapter:
-
-- The controller is now Artem's two-state Kalman filter with the own motion as input (dead time 70 ms, K 1.08), projected to now; the target's speed is followed blindly only up to 30 mm/s (no overshoot when a target stops), deadbands and gain shaped to the sensor's output steps.
-- **Performance targets revised (decided 2026-11-26; implemented in `pc-app/pid_metrics.py` and `pid_app.py`, described in `pc-app/README.md`):** all at 450-550 mm.
-  - **P4 redefined** (old: mean |e| <= 8 mm, max <= 15 mm at 100 mm/s, rated by the setpoint ramp, which does not exercise the predictor and conflicts with stopping without overshoot). New, derived at the design stage (K = 1 by geometry, θ = 66.6 ms from the datasheet, SIMC Kp = 1/(2Kθ) ≈ 7.5 1/s) plus a margin: **P4a** steady lag <= 8 mm for a target at a constant 30 mm/s (derived 4 mm, ×2); **P4b** steady lag <= 25 mm at a constant 100 mm/s (derived 13 mm, ×2). Steady lag = mean error over the last 1 s of a 3 s constant-speed move, the same quantity as the derivation (the mean over the whole move would include the start). Derivation chain: P2 (below) sets the blind speed v_c = ε/t_b (ε 3 mm, t_b = θ + detection ≈ 0.1 s → 30 mm/s); lag at speed v = deadband + (v − v_ff)/(K·Kp). Physical bound for any controller: lag >= v·t_b − ε, so above ~30 mm/s a lag cannot be avoided without overshoot. Rated by a moving-target simulation of the firmware controller, with a hand test as a check; the ramp test stays as a setpoint-tracking check. Simulation (steady lag at 500 mm, model K 1.08): first 8.8 / 25.8 mm, a miss: the ×2 margin was used up by the error deadband (half a sensor step, 3.7 mm at 500 mm, +3.8 mm at 30 mm/s), the half gain for small errors (+1.5 / +5 mm), the speed deadband (+1.3 mm) and the sensor's steps and noise (+1.6 mm). Fix (2026-11-26): the half gain only while the target stands still (it exists against sharp corrections of sensor steps at a still target): 5.6 / 21.1 mm, hand-stop overshoot max 4.4 mm (P2 <= 5), standstill jitter unchanged; rig hand test pending. The model's K was 1.017 (step test of 2026-11-19); the rig's slope at 450-550 mm is 1.08, which the firmware uses: model regenerated with K 1.08 (data/model/2026-11-26). The limits do not depend on K (Kp from SIMC = 1/(2Kθ), so K·Kp = 1/(2θ)).
-  - **P2 redefined: overshoot <= 5 mm, after a setpoint step and after a moving target stops** (old: <= 10 mm after a setpoint step, 20 % of the step, no derivation). Derived: blind speed 30 mm/s × blind time 0.13 s at the largest delay ≈ 4 mm, rounded up. Rig now: 0.5-0.7 mm after steps; simulation: max 3.4 mm after a target stop, none seen in hand tests.
-  - **P5b speed jitter: <= 10 mm/s** (was 30): jitter is not acceptable; rig now 1.6 mm/s, none noticed in hand tests.
-  - **P6 margins computed for the plain PID loop, full dead time** (not with the predictor taking the dead time out of the loop). P only, K 1.08: PM = 90° − K·Kp·θ. Kp 6: 65° at 66.6 ms, 52° at 103 ms (pass). Open point: the predictor's gain is 12 1/s for errors beyond 20 mm, where the same formula gives 41° / 14°; decide whether P6 rates the small-signal gain (3-6 1/s, around standstill) or the largest one.
-  - **P6 refined (2026-11-27):** P6a/b phase margin at the design / largest delay: the full dead time for controllers without the Smith part, the residual delay (the delay model's error, 7.5 / 27.5 ms) for those with it (the own motion's delay is out of the loop, so the full-delay margin no longer says whether the loop settles by itself). **P6c** new: the worst amplification of target motion ≤ 1.4 (3 dB), max over frequency of |distance error ÷ target motion| at the nominal gain: 1/|1 + L| with the full dead time, or with Smith |1 − T0 e^(−θs)|, the target still being seen θ late. Found on the rig: Kalman + Smith at Kp 16 (1.52) made the distance swing more than a target ringing at ~4 Hz (the slider moves nearly in antiphase); the loop itself stayed stable (it settled when the target did). Low margin = the slider oscillates with the target still; high amplification = only while the target moves at 2-5 Hz.
-  - Re-measure P1-P6 at 450-550 mm with a fixed target (the steps of 2026-11-24 were at 600 → 550 mm).
-- **Demonstration controllers retuned (2026-12-11, `docs/control-tuning-procedure.md` §8.8):** without Kalman (stage 1, Kp 4.0 within P6c), without Smith (Kp 3; no gain meets P2, steps overshoot 6-9 mm) and the flagship (Kp 8). Rig hand tests, same pattern: median lag 14 / 25 / 29 / 50 mm without Kalman against 5 / 12 / 17 / 38 mm for the flagship at 15-50 / 50-100 / 100-200 / 200-400 mm/s (−64 % to −24 %), matching the simulated P4; fast stops overshoot more with the flagship (up to 13 mm, n 4). Report figures: `docs/report-src/control/figures/ctrl-demo-steps.png` (draft caption: the 500 → 450 mm setpoint step on the rig, target fixed, distance from the slider's travel; orange without Kalman Kp 4, red without Smith Kp 3, dotted red without Smith Kp 7, navy the flagship Kp 8; band ±5 mm, P2), `ctrl-demo-track.png` (draft caption: simulation with the sensor's noise and output steps, target moving away at 30 and 100 mm/s for 3 s; the real distance minus the setpoint) and `ctrl-demo-hand.png` (draft caption: rig hand tests at 500 mm with the same pattern; grey the target's position from the reading and the own travel, coloured the slider as the target position it follows; bottom the median lag in the direction of the target's motion by its speed).
-- **Comparison chain, stage 6 (2026-11-27, §8.7):** no gain curve beats plain Kp on both lag and stop overshoot (the stop is seen θ late: lag >= v·t_b − ε); the doubling is not needed at Kp 8-10 and removing it keeps P6c at every error size. Without the Smith part (Kp 6) the step overshoots 18.7 mm (P2) and P6c is 1.48: the Smith part stays. Hand tests at Kp 6-10 pick **Kp 8** (fast stops 2.9 / 8.8 mm, none > 10 mm in 23, P4 6.1 / 18.2 mm, P6c 1.34; Kp 9 and a repeat of Kp 10 stop alike, with less P6c margin), 44 % above stage 2's SIMC gain. Finding for the report: a blue box (likely its surface; not verified) made the sensor read 150-500 mm too far for 0.1-0.2 s and the slider chased it; hand tests with a hand or matt white target. Gain as a curve of the target speed: the stop condition gives Kp(v) <= (v/K)/(v·θ + v²/(2Ka) − ε), falling with v (9.6 at 200, 6.6 at 500 mm/s; θ 103 ms) and approaching 1/(Kθ) ≈ 9 — a derivation of the rig-tuned Kp 8 and a PTOS-like shape (Workman 1987; ADRC fal, Han 2009); as a cap instead of the double gain (controller 9) no measurable difference on the rig, since hand moves are too short to reach steady lag.
-- **Comparison chain, stages 4-5 measured (2026-11-27, §8.5-8.6):** stage 4 (+ target prediction, no profile, Kp 10) meets P4 (5.9 / 15.7 mm) but misses P1 (step ends in a creep) and overshoots fast stops; stage 5 (+ setpoint profile, the flagship) meets P1-P6 in Measure at Kp 6 and Kp 10 (rise 0.14 s); hand tests pick Kp 6 (fast stops 4.0 / 12.4 mm, still at standstill; Kp 10 7.8 / 16.8 mm, 2.4 corrections/s, P6c 1.39). The same without the prediction (controller 7) misses P4 (15.2 / 31.7 mm at Kp 6) and still overshoots fast stops (4.8 / 9.8 mm at Kp 10): the prediction is worth P4 and costs little at stops, whose overshoot comes from the dead time. Finding for the report: at Kp 6 the Smith part buys little Kp over stage 2 (5.56); stage 6 aims at making Kp 10 usable.
-- **Comparison chain, stage 3 measured (2026-11-27, §8.4):** + Smith on both filters. Kalman + Smith Kp 10, σA 300: P6c 1.39, still, steps clean but rise slowly (end creep, P1), P4 12.0 / 25.1 mm; low-pass + Smith at the same P6c (Kp 7) 14.4 / 31.7 mm, so the Kalman filter is clearly better and stages 4-5 use it alone. Findings for the report: Smith takes the own motion's delay out of the loop but not the target's, so high gains amplify fast target motion (P6c); robustness (margin at the residual delay) and target-motion amplification are separate questions.
-- **Comparison chain, stage 2 measured (2026-11-26, §8.3):** the Kalman estimate instead of the low-pass, Kp 5.56, σA 1000: still, steps clean, P4 14.7 / 24.5 mm (not clearly better than the low-pass by the fixed rule), stops overshoot up to 20 mm and creep back: without the Smith part the controller acts ~70 ms late on its own motion (replay: up to 39 mm of travel not yet seen). Stage 3 runs Smith on both filters.
-- **Comparison chain, stage 1 measured (2026-11-26, §8.2):** P + shaping on the reading through a 20 ms low-pass, Kp 4.3: still at standstill (jitter 0), stops ≤ 3.6 mm, steps clean, misses P4 (15 / 29 mm). Finding for the report: the deadband lets the filter shrink and Kp rise; the double gain overshoots setpoint jumps without the profile, so the two belong together.
-- **Comparison chain, stage 0 measured (2026-11-26, `docs/control-tuning-procedure.md` §8.1):** textbook SIMC PI, SIMC PI and SIMC P on the low-passed reading, Measure on the rig. Report figures: `docs/report-src/control/figures/ctrl-stage0-steps.png` (draft caption: the 500 → 450 mm setpoint step on the rig, target fixed, distance from the slider's travel; red textbook SIMC PI without a filter, orange SIMC PI on the reading through a 50 ms low-pass, blue the stage-0 result, SIMC P through a 60 ms low-pass (Kp 3.66); band: ±5 mm, P2) and `ctrl-stage0-hold.png` (draft caption: the slider during 10 s at 500 mm with the target still, same three controllers; it never stands still: without a deadband the controller follows the reading inside one sensor level) and `ctrl-stage0-hand.png` (draft caption: hand tests at 500 mm; grey the target's position from the reading and the own travel, coloured the slider as the target position it follows, r + K·p; top the stage-0 result, SIMC P with the 60 ms low-pass, bottom textbook SIMC PI: the integral overshoots every stop and reversal by up to ~30 mm).
-- **Baseline comparison (planned 2026-11-26; superseded by the comparison chain and its per-stage tuning in `docs/control-tuning-procedure.md` §8):** the same targets for every controller, each tuned as well as it can within them (loosening P2 for the baseline would also loosen the predictor's 30 mm/s cap). Two baselines, both on the plain reading through a low-pass, no predictor, no deadbands: (1) **P + low-pass** with the SIMC Kp (1/(2Kθ), 6.95 1/s at K 1.08), the fair baseline; (2) **SIMC PI + low-pass** unchanged (Ti = 8θ ≈ 0.53 s), to show by measurement why I was dropped: the plant integrates, so I only removes the lag behind a target at constant speed and pays it back as overshoot when the target stops (area (v/K)·(Ti/Kp)); setpoint steps could be kept overshoot-free by setpoint weighting, target stops cannot. Expected: the baseline may beat the predictor on P4 (no deadbands) and fail P5b (every flicker of the sensor's level becomes a correction, ~Kp × 3 mm ≈ 20 mm/s). Before it: verify the sensor-step model (step ≈ 6·(d/450)² mm) behind the distance-scaled deadbands.
-- **Sensor finding:** the GP2Y0A02's output holds a level until the distance changes by ~7 mm (450 mm), ~15 mm (700 mm), ~20 mm (850 mm), then jumps. This limits the accuracy far away (± half a step) and belongs in the sensor or limitations section. **Verified 2026-11-26** (`pc-app/data/sensor-steps/2026-11-26`, fixed target, slow open-loop sweeps over 350-1130 mm): the output moves in constant voltage steps of 19.8 ± 2.4 mV; in real distance the step is 7.15·(d/450)^1.97 mm (quadratic: a constant voltage step on a curve whose slope falls with 1/d²), in reported distance 7.13·(d/450)^1.86 mm. The firmware's 6·(d/450)² is 10-15 % low at 450-700 mm and right from ~900 mm. **Report figures** (for the section that explains the distance-scaled deadbands; script `docs/report-src/control/sens_steps_figs.py`): `docs/report-src/control/figures/ctrl-sens-staircase.png` (draft caption: sensor output against slider travel with the target fixed, the slider moving towards the target (blue) and back (orange) at 5 mm/s, distance about 720 → 610 mm: the output holds a level and jumps by about 20 mV, in both directions at the same travel) and `ctrl-sens-step-law.png` (draft caption: left, the output step in reported distance against the distance, measured over four target placements (green), the firmware's 6·(d/450)² (dashed) and the fit 7.13·(d/450)^1.86 (orange); right, the voltage step, 19.8 mV on average over the whole range). **Fixed deadbands checked on the rig** (2026-11-26, test build with 3 mm / 8 mm/s at every distance, session `pc-app/data/operate/2026-11-26/session-13-58-50.csv` at 1000 mm, compared with 13-01-27, scaled): resting in the middle of a level the slider stays calm (18 s, range 7 mm), but a flicker of the reading between two levels 30 mm apart moves it by ~20 mm with a slow creep back over 1.5 s, it overshoots a stopping hand by ~15 mm and keeps creeping after moves; Roman: visually much worse. Below ~450 mm half a step is at most 3 mm, so the scaled deadband equals the fixed one there.
-- **Firmware bug found by the control work:** the Modbus register lookup stalled the 1 ms loop on large reads, so the controller skipped distance frames; fixed (direct lookup).
-- **Hand tests over the range (2026-11-24, `pc-app/data/operate/2026-11-24`, sessions 14-43-49 at 350 mm, 14-40-34 at 700 mm, 14-41-59 and 14-46-13 at 1000 mm; target waved by hand, median 100 mm/s):** the slider is a delayed copy of the target: 190 ms at 350 mm, 250 ms at 700 mm, 290 ms at 1000 mm (70 ms of it the plant's dead time); RMS error 23 / 44 / 40 mm, 7 / 17 / 17 mm with the delay removed. Holding: -3 mm at 350 mm (the 3 mm deadband), -4 to +1 mm at 1000 mm while the reading flickers between levels 30 mm apart. Slow drift: ~5 mm behind at 13 mm/s (350 mm), ~25 mm behind at 30 mm/s (1000 mm, the speed feed-forward is off there: its deadband reaches the 30 mm/s cap; a cap or deadband scaled with the distance halves this lag in the simulation but doubles to triples the overshoot after a hand stop, since the noisier reading far away makes the filter notice a stop later — rejected for the no-overshoot policy). No overshoot when the target stops; a 0.3 s hand flick gets a full short move. The sensor drops out beyond 1150 mm; the slider stays inside its limits.
-- **Delivery structure (2026-12-11; firmware README "Controllers" and "Operator panel", docs/communication.md):** the control code is split into `controller.c` (loop and a list of up to 5 controllers in flash, each Kalman on/off + Smith on/off + gains, edited from the PC), `pid.c`, `predictor.c`, `smith.c` (Smith works with Kalman or on the low-passed reading), `setpoint_profile.c`; the presets are ids 1 flagship, 2 without Kalman, 3 without Smith (the report's §8.8 names, not the old 0-9); no plain-PID controller and no Tuning screen any more (the PC app is Operate + Compare + Calibrate; Compare measures each controller and shows them side by side, targets table and step responses: a ready source for the §8.8 comparison figure and table). The servo runs without the PC (buttons and LEDs: see the next note, which replaces the single-button panel). The gain registers became the controller list (50-104), so the test speed, recorder and missed-deadline registers moved to 105-230+; registers from 17 on moved down by two (test registers only in the TestComm build): any register number quoted in the report needs checking against docs/communication.md. Calibration now runs in the main app's Calibrate screen (`calibration_app.py` removed); screenshots of the old Tk tool are outdated.
-- **Error handling redone (2026-12-11; docs/error-handling.md, communication.md, firmware README "Operator panel"):** one id per condition, a bit each in register 9 (active) and 231 (latched until the PC clears it; missed deadlines moved to 232+); three classes: blocks running (no curve, no zero, e-stop, sensor link lost, drive not following: refused and stopped), holds (too close, too far, out of reach: speed 0, resumes by itself), warnings (link errors, missed deadlines, sensor node fault, return link, controller list reset). Texts live on the PC (errors window behind the State badge). LEDs: control node shows states only (LD3 run/e-stop, LD6 sensor, LD4 PC, LD10 fault, LD8 warning); the sensor node shows the selected controller (one LED per id) and has the "next controller" and "take zero" gestures, over a new RS-422 return stream (`MSG_PANEL_STATE`, `MSG_PANEL_REQUEST`); the control node's USER button only starts/stops. The report's 09c error section (register 9 bit 0, `fw-errors`, LED table) and the communication chapter (one-way link, message table, line load) need rewriting against these docs.
-  - **Design reasons (for the report's text):** too close, too far and a sensor fault are one class, because the voltage cannot tell them apart (a broken wire reads as far; below ~150 mm the curve folds back and a close target reads as ~220 mm). They hold instead of stopping, because with a hand as the target they are normal use (hand pulled away, out of the beam, faster than the slider can follow to its end): the servo picks the hand up again without a new Start. Drive not following, sensor link lost and the setup states stop, because they need a person. Drive not following is judged only from an error of 40 mm (larger than any tracking lag, so a target moving with the slider is not mistaken for a stuck drive): after 30 mm of commanded travel and 150 ms (the ~70 ms dead time plus margin) the error must have shrunk by a quarter of K × travel. Latching (register 231) keeps dropouts shorter than one PC poll; the setup states are never latched, since they are always shown live. Ids instead of LED patterns: the PC names each condition, the LEDs stay a coarse summary. The controller LEDs and the zero gesture moved to the sensor node so that each board's LEDs mean one thing (control node: states; sensor node: the selected controller), at the cost of a return stream; a request carries a number and is sent 3 times, so a lost frame does not lose a press and a repeat does not act twice.
-  - **Verified 2026-12-11 (rig, both nodes flashed, no motion):** after flashing only `ERR_NO_ZERO` active; Start refused with that reason named; the return stream works (the sensor node never reported "no data from the control node"); the sensor node's reset during its flash was latched as sensor link lost and link errors, a hand in the beam as too close / too far, all seen after the PC reconnected, and Clear emptied the list; 10 s after the Clear only `ERR_NO_ZERO` remained. Before the flash, 30 s idle: link and missed-deadline counters did not grow, so the warnings do not fire in normal use (the missed-deadline totals came from flash writes while stopped, which the warning ignores). Simulator: no zero → cleared by the zero; too far at 1400 mm, latched after it cleared; out of reach while running at an unreachable setpoint, slider held, cleared at a reachable one. **Not yet tested:** drive not following (run with the drive un-homed), out of reach and the range bits while running on the rig, both buttons and all LEDs by hand. Screenshot of the errors window for the report: take one on the rig once a few entries are latched (`errors_window`, then `screenshot` part `errors` in the app's API).

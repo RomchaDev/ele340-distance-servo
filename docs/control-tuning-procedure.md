@@ -13,19 +13,19 @@ set when the app writes the stroke after homing (step 0 tick).
 1. Press **Home** on the rig. The slider stops at the drive's 0 mm; the firmware takes it as its zero.
 2. Fix the target so the distance at the homed position is **400–500 mm** (flat, matte, square to the beam,
    clamped). Keep it still during the series. SW1 within reach.
-3. `cd pc-app; python step_app.py` → choose the COM port → Connect. Step 0 shows the live distance (green =
-   inside 400–500 mm); tick "Drive homed and target placed".
-4. New run → speed → Run. Do **5 runs at 100 mm/s and 5 at 150 mm/s** (travel limit 200 mm, stroke 210).
+3. `cd pc-app; python pid_app.py` → Rig… → **Take zero here**; Operation mode **Step response**. The Step test
+   card shows the target's distance at 0 mm (green inside 370–530 mm).
+4. Speed, travel, runs → Start. Do **5 runs at 100 mm/s and 5 at 150 mm/s** (travel 150 mm, stroke 210).
    50 mm/s is not used: the sensor's resting value drifts by ~2 mm, which at 50 mm/s moves τ by ~40 ms.
-   Each run: 1 s standstill, speed step, stops when the speed has settled (+1 s), uploads the control
-   node's recording (10 ms samples, 1 ms timestamps), returns to 0.
-5. Each run: **Fit** (model y = y0 − K·u·(t − τ) after τ; starting point Auto). Check: RMS ≈ 2 mm, residuals
-   without a pattern, τ_p ≈ u/4000 s (the firmware's 2000 mm/s² ramp).
-6. The runs are saved as `pc-app/data/step/<date>/run-<n>-v<u>.json`; Export table (CSV) for the record.
+   Each run: from 0 mm, 1 s standstill, speed step, braking before the travel, upload of the control node's
+   recording (10 ms samples, 1 ms timestamps), back to 0.
+5. Each run is fitted when it ends (y = y0 − K·u·(t − τ) after τ). Check in the chart: the points scatter
+   about the dashed fit without a pattern; τ_p ≈ u/10000 s (the firmware's 5000 mm/s² ramp).
+6. The runs are saved as `pc-app/data/step/<date>/run-<n>-v<u>.json`. **Use for the model** runs the design of
+   section 2 on the ticked runs (tick only those at ≥ 100 mm/s).
 
-The same through the tool API (port 8771, `python api_call.py --port 8771`): `connect`, `target_check`
-(`homed: true` only after a person has homed and placed the target), `new_run {speed}`, `start_run`,
-`run_state`, `fit {id}`, `runs`, `overlay`, `screenshot`.
+The same through the tool API (`python api_call.py`): `rig_zero` (only after a person has homed the drive),
+`step_start {speed, travel, runs}`, `step_state`, `step_use_model`, `screenshot`.
 
 ## 2. Design (control_model.py)
 
@@ -73,7 +73,7 @@ first); each test ends by driving back to 0 in open-loop mode.
 1. Home the drive; fix the target so the distance at the homed position is **about 550 mm**. Tests run at
    450–500 mm, where the step test measured the plant and the sensor is quiet; at 650–750 mm the sensor's
    readings scatter about twice as much (glitches of ±15 mm at 0.54 V).
-2. `python pid_app.py` → COM port → Connect → tick "Drive homed and target placed" (writes the stroke).
+2. `python pid_app.py` → Rig… → **Take zero here** (writes the stroke).
 3. Choose a preset (from `data/model/<date>/variants.json`) or type Kp, Ti, Td; the margins update live.
 4. Per variant: setpoint step 500 → 450 mm, moving target 500 → 400 → 500 mm at 100 mm/s (a moving setpoint
    with a fixed target gives the same error as a moving target), standstill at 500 mm (free run, target
