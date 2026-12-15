@@ -8,8 +8,7 @@ import tempfile
 import numpy as np
 
 import calibration as cal
-from servo_link import (INPUT_INVERSE, INPUT_VOLTAGE, CurveParams, float_to_regs, parse_curve, regs_to_float,
-                        REG_CURVE_COUNT)
+from servo_link import (INPUT_INVERSE, INPUT_VOLTAGE, CurveParams, float_to_regs, parse_curve, regs_to_float)
 from servo_sim import SimServo, sensor_voltage
 
 
@@ -70,10 +69,17 @@ def main():
     assert not warnings, warnings
     print(f"points {len(data.points)}, dwells {len(data.dwells)}, virtual time {sim.clock() / 60:.1f} min")
 
-    # alignment: the shift of each round = its placement error
-    for k, (shift, err) in enumerate(zip(data.shifts_mm, placed)):
-        print(f"round {k}: placement error {err:+.2f} mm, alignment shift {shift:+.2f} mm")
-        assert abs(shift - err) < 1.0, (k, shift, err)
+    # rounds start on ruler lines; placements are trusted, the overlap check sees the placement errors
+    assert all(r.zero_distance(s.away) % s.line_mm == 0 for r in rounds), rounds
+    assert data.shifts_mm == [0.0] * len(rounds)
+    for k in range(1, len(rounds)):
+        m, err = data.mismatch_mm[k], placed[k] - placed[k - 1]
+        print(f"round {k}: placement error vs previous {err:+.2f} mm, overlap check {m:+.2f} mm")
+        assert abs(m - err) < 2.0, (k, m, err)     # the far rounds are flat and noisy
+    # roughly placed rounds (older sweeps): shifting each onto the previous one recovers the placement errors
+    rough = cal.CalibrationData(data.settings, [dict(p) for p in data.points], [dict(w) for w in data.dwells])
+    for k, (shift, err) in enumerate(zip(cal.align_rounds(rough), placed)):
+        assert abs(shift - err) < 2.0, (k, shift, err)
 
     # fit and check against the true sensor model between 25 and 140 cm
     for degree, kind in [(4, INPUT_INVERSE), (6, INPUT_INVERSE), (10, INPUT_INVERSE), (6, INPUT_VOLTAGE)]:
@@ -107,9 +113,14 @@ def main():
     sim2, events2, placed2 = run_sim(s2, direction=-1)
     assert "done" in [k for k, _ in events2], [e for e in events2 if e[0] in ("error", "warning")]
     data2 = [d for k, d in events2 if k == "done"][0]["data"]
-    for shift, err in zip(data2.shifts_mm, placed2):
-        assert abs(shift - err) < 1.0, (shift, err)
-    print(f"towards: rounds {[(r.lo_mm, r.hi_mm) for r in cal.plan_rounds(s2)]}, shifts {np.round(data2.shifts_mm, 2)}")
+    r2 = cal.plan_rounds(s2)
+    assert all(r.hi_mm % s2.line_mm == 0 for r in r2), r2
+    for k in range(1, len(r2)):
+        assert abs(data2.mismatch_mm[k] - (placed2[k] - placed2[k - 1])) < 1.0, (k, data2.mismatch_mm, placed2)
+    print(f"towards: rounds {[(r.lo_mm, r.hi_mm) for r in r2]}, overlap check {np.round(data2.mismatch_mm, 2)}")
+    warned = [d["text"] for k, d in events2 if k == "warning"]
+    big = [k for k in range(1, len(r2)) if abs(placed2[k] - placed2[k - 1]) > cal.OVERLAP_WARN_MM + 1]
+    assert len(warned) >= len(big), (warned, big)
 
     # the PC link watchdog: no request for over 1 s stops calibration mode
     sim3 = SimServo()

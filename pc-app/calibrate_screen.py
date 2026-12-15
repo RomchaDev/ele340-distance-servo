@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt, QTimer
 
 import calibration as cal
 from servo_link import INPUT_VOLTAGE
-from step_app import ACCENT, DANGER, OK, banner, muted
+from ui import ACCENT, DANGER, OK, Banner, button, card, dspin, legend, muted, panel, plot, screen
 
 SAVE_DIR = Path(__file__).resolve().parent / "calibrations"
 AWAY = False                    # the rig: positive LinMot travel moves the sensor towards the target
@@ -26,7 +26,7 @@ def fmt_time(seconds):
 
 
 class CalibrateScreen(QtWidgets.QWidget):
-    def __init__(self, win, card, dspin):
+    def __init__(self, win):
         super().__init__()
         self.win = win
         self.run = None                 # cal.CalibrationRun while sweeping
@@ -34,10 +34,7 @@ class CalibrateScreen(QtWidgets.QWidget):
         self.data = None
         self.fit = None
         self.live = {}                  # round -> ([d], [v])
-        self.setObjectName("root")
-        h = QtWidgets.QHBoxLayout(self)
-        h.setContentsMargins(6, 6, 6, 6)
-        h.setSpacing(6)
+        h = screen(self)
         left = QtWidgets.QWidget()
         left.setFixedWidth(320)
         lv = QtWidgets.QVBoxLayout(left)
@@ -46,7 +43,7 @@ class CalibrateScreen(QtWidgets.QWidget):
 
         c, cl = card("Sweep")
         form = QtWidgets.QFormLayout()
-        self.sp_near = dspin(50, 1400, 200, 10, 0)
+        self.sp_near = dspin(50, 1400, 100, 5, 0)
         self.sp_far = dspin(100, 1500, 1500, 10, 0)
         self.sp_step = dspin(0.5, 20, 1, 0.5, 1)
         for w, name, tip in ((self.sp_near, "Nearest distance [mm]", "Where the target is placed first: measure it "
@@ -61,23 +58,16 @@ class CalibrateScreen(QtWidgets.QWidget):
         self.estimate = muted("")
         self.estimate.setWordWrap(True)
         cl.addWidget(self.estimate)
-        self.instr = QtWidgets.QLabel()
-        self.instr.setObjectName("banner")
-        self.instr.setWordWrap(True)
-        self.instr.setVisible(False)
+        self.instr = Banner()
         cl.addWidget(self.instr)
-        self.btn = QtWidgets.QPushButton("Start")
-        self.btn.setObjectName("primary")
-        self.btn.setMinimumHeight(40)
-        self.btn.clicked.connect(self._primary)
+        self.btn = button("Start", slot=self._primary, kind="primary", height=40)
         cl.addWidget(self.btn)
         row = QtWidgets.QHBoxLayout()
         self.bar = QtWidgets.QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
         row.addWidget(self.bar, 1)
-        self.btn_cancel = QtWidgets.QPushButton("Cancel")
-        self.btn_cancel.clicked.connect(self.cancel)
+        self.btn_cancel = button("Cancel", slot=self.cancel)
         row.addWidget(self.btn_cancel)
         cl.addLayout(row)
         self.bar_text = muted("")
@@ -101,16 +91,11 @@ class CalibrateScreen(QtWidgets.QWidget):
         self.sp_degree.valueChanged.connect(self.refit)
         row.addWidget(self.sp_degree)
         row.addStretch(1)
-        self.btn_open = QtWidgets.QPushButton("Open file…")
-        self.btn_open.setToolTip("A saved calibration (pc-app/calibrations)")
-        self.btn_open.clicked.connect(self._open)
+        self.btn_open = button("Open file…", "A saved calibration (pc-app/calibrations)", self._open)
         row.addWidget(self.btn_open)
         cl.addLayout(row)
-        self.btn_write = QtWidgets.QPushButton("Write to control node")
-        self.btn_write.setObjectName("primary")
-        self.btn_write.setMinimumHeight(36)
-        self.btn_write.setToolTip("Stores the curve in the control node's flash (only while stopped)")
-        self.btn_write.clicked.connect(self._write_clicked)
+        self.btn_write = button("Write to control node", "Stores the curve in the control node's flash (only while "
+                                "stopped)", self._write_clicked, "primary", 36)
         cl.addWidget(self.btn_write)
         self.node_curve = muted("")
         self.node_curve.setTextFormat(Qt.RichText)
@@ -119,31 +104,22 @@ class CalibrateScreen(QtWidgets.QWidget):
         lv.addStretch(1)
         h.addWidget(left)
 
-        plots = QtWidgets.QFrame()
-        plots.setObjectName("panel")
-        pl = QtWidgets.QVBoxLayout(plots)
-        pl.setContentsMargins(6, 6, 6, 6)
+        plots, pl = panel()
         split = QtWidgets.QSplitter(Qt.Vertical)
-        self.p_v, self.p_e = pg.PlotWidget(), pg.PlotWidget()
-        for p, lab in ((self.p_v, "voltage [V]"), (self.p_e, "curve error [mm]")):
-            p.showGrid(x=True, y=True, alpha=0.15)
-            p.setLabel("left", lab)
-            p.getAxis("left").enableAutoSIPrefix(False)
-            p.getAxis("left").setWidth(52)
+        self.p_v, self.p_e = plot("voltage [V]"), plot("curve error [mm]", "distance [mm]")
+        for p in (self.p_v, self.p_e):
             split.addWidget(p)
-        self.p_e.setLabel("bottom", "distance [mm]")
         self.p_e.setXLink(self.p_v)
         split.setSizes([500, 220])
-        self.p_v.addLegend(offset=(-8, 8), labelTextSize="8pt", brush=pg.mkBrush(255, 255, 255, 215),
-                           pen=pg.mkPen("#e3e7ee"))
+        legend(self.p_v)
         pl.addWidget(split)
         h.addWidget(plots, 1)
 
         self.redraw = QTimer(self)
         self.redraw.setInterval(500)
         self.redraw.timeout.connect(self._draw_live)
-        win.link.cal_event.connect(self._on_event)
-        win.link.status.connect(self._on_status)
+        win.worker.cal_event.connect(self._on_event)
+        win.worker.status.connect(self._on_status)
         self._update_estimate()
         self._draw()
         self._update_buttons()
@@ -154,7 +130,7 @@ class CalibrateScreen(QtWidgets.QWidget):
         return self.run is not None
 
     def settings(self):
-        s = cal.Settings(stroke_mm=float(self.win.sp_stroke.value()), start_mm=self.sp_near.value(),
+        s = cal.Settings(stroke_mm=float(self.win.stroke), start_mm=self.sp_near.value(),
                          end_mm=self.sp_far.value(), step_mm=self.sp_step.value(), away=AWAY)
         s.check()
         return s
@@ -177,23 +153,23 @@ class CalibrateScreen(QtWidgets.QWidget):
             try:
                 self.start()
             except (RuntimeError, ValueError) as e:
-                self.win._message("warn", str(e))
+                self.win.message("warn", str(e))
 
     def start(self):
         w = self.win
         why = ("the control node is not connected" if not w.connected_port else
-               "the servo is running" if w.op_running or w.running else
-               "the link is busy" if w.link.busy else None)
+               "the servo is running" if w.operate.running or w.step.running else
+               "the link is busy" if w.worker.busy else None)
         if why:
             raise RuntimeError(f"cannot calibrate: {why}")
         s = self.settings()
         self.data, self.fit, self.live = None, None, {}
-        self.run = cal.CalibrationRun(None, s, w.link.emit_cal)
+        self.run = cal.CalibrationRun(None, s, w.worker.emit_cal)
         self.bar.setValue(0)
         self.bar_text.setText("")
         self._draw()
-        w.link.request("calibrate", self.run)
-        w._message("info", f"Calibration started: {s.start_mm:.0f}-{s.end_mm:.0f} mm, step {s.step_mm:g} mm")
+        w.worker.request("calibrate", self.run)
+        w.message("info", f"Calibration started: {s.start_mm:.0f}-{s.end_mm:.0f} mm, step {s.step_mm:g} mm")
         self.redraw.start()
         self._update_buttons()
 
@@ -202,13 +178,7 @@ class CalibrateScreen(QtWidgets.QWidget):
             self.run.cancel.set()
 
     def _set_instr(self, text, kind="info"):
-        if not text:
-            self.instr.setVisible(False)
-            return
-        css, txt = banner(text, kind)
-        self.instr.setStyleSheet(css)
-        self.instr.setText(txt)
-        self.instr.setVisible(True)
+        self.instr.show_text(text, kind)
 
     def _on_event(self, kind, d):
         if kind == "instruction":
@@ -223,7 +193,7 @@ class CalibrateScreen(QtWidgets.QWidget):
             vs.append(d["voltage_v"])
         elif kind == "warning":
             self._set_instr(d["text"], "warn")
-            self.win._message("warn", d["text"])
+            self.win.message("warn", d["text"])
         elif kind in ("done", "cancelled", "error"):
             self.run, self.waiting = None, False
             self.redraw.stop()
@@ -234,19 +204,19 @@ class CalibrateScreen(QtWidgets.QWidget):
                 self.bar.setValue(1000)
                 self.bar_text.setText("done")
                 self.refit()
-                self.win._message("info", f"Calibration done: {len(self.data.points)} points, {path.name}")
+                self.win.message("info", f"Calibration done: {len(self.data.points)} points, {path.name}")
             elif kind == "cancelled":
                 self._set_instr("Cancelled: the LinMot is stopped.", "warn")
-                self.win._message("warn", "Calibration cancelled")
+                self.win.message("warn", "Calibration cancelled")
             else:
                 self._set_instr(d["text"], "error")
-                self.win._message("error", f"Calibration: {d['text']}")
+                self.win.message("error", f"Calibration: {d['text']}")
         elif kind == "written":
             if d["ok"]:
                 path = self._save(self.fit)
-                self.win._message("info", f"Curve stored in the control node; copy {path.name}")
+                self.win.message("info", f"Curve stored in the control node; copy {path.name}")
             else:
-                self.win._message("error", f"Curve not stored: {d['error']}")
+                self.win.message("error", f"Curve not stored: {d['error']}")
         self._update_buttons()
 
     def _update_buttons(self):
@@ -277,7 +247,7 @@ class CalibrateScreen(QtWidgets.QWidget):
             self.fit = cal.fit_curve(self.data, self.sp_degree.value(), INPUT, lo, hi)
         except ValueError as e:
             self.fit = None
-            self.win._message("error", f"Fit: {e}")
+            self.win.message("error", f"Fit: {e}")
         self._draw()
         self._update_buttons()
 
@@ -286,14 +256,14 @@ class CalibrateScreen(QtWidgets.QWidget):
             raise RuntimeError("no curve: run or open a calibration first")
         if self.win.live_status.get("state") != 0:
             raise RuntimeError("the control node stores the curve only while stopped")
-        self.win.link.request("write_curve", self.fit.curve)
+        self.win.worker.request("write_curve", self.fit.curve)
         return True
 
     def _write_clicked(self):
         try:
             self.write()
         except RuntimeError as e:
-            self.win._message("warn", str(e))
+            self.win.message("warn", str(e))
 
     def _open(self):
         path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Open calibration", str(SAVE_DIR), "Calibration (*.json)")

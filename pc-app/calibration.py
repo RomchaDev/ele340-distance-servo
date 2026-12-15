@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
-from servo_link import (CAL_END_MARGIN_MM, COMMAND_CALIBRATE, COMMAND_STOP, INPUT_INVERSE, INPUT_VOLTAGE,
+from servo_link import (CAL_END_MARGIN_MM, COMMAND_CALIBRATE, COMMAND_STOP, INPUT_INVERSE,
                         SAMPLE_PERIOD_S, CurveParams)
 
 CAL_SPEED_MM_S = 20.0       # calibration.c
@@ -20,10 +20,11 @@ STATE_ESTOP, STATE_CALIBRATING = 2, 3
 @dataclass
 class Settings:
     stroke_mm: float = 290.0        # usable LinMot stroke, from the slider label and the frame
-    start_mm: float = 200.0         # nearest distance sensor-target (measured carefully: the absolute reference)
+    start_mm: float = 200.0         # nearest distance sensor-target
     end_mm: float = 1500.0          # farthest distance
     step_mm: float = 1.0
-    overlap_mm: float = 30.0        # between rounds, for the alignment
+    overlap_mm: float = 5.0         # least overlap between rounds: a check that neighbouring rounds agree
+    line_mm: float = 100.0          # spacing of the drawn lines on the ruler: every round starts on one
     settle_s: float = 0.15          # after each move, before reading
     readings_per_step: int = 6      # 10 ms readings per step (the sensor updates every 28-48 ms)
     overlap_readings: int = 40      # per step inside an overlap (~10 sensor updates): the alignment needs less noise
@@ -34,11 +35,18 @@ class Settings:
     def usable_stroke(self):
         return self.stroke_mm - CAL_END_MARGIN_MM
 
+    def spacing(self):
+        """Distance between the placements of two rounds: whole ruler lines, leaving at least the overlap."""
+        return np.floor((self.usable_stroke() - self.overlap_mm) / self.line_mm + 1e-9) * self.line_mm
+
+    def overlap(self):
+        return self.usable_stroke() - self.spacing()
+
     def check(self):
         if self.end_mm <= self.start_mm:
             raise ValueError("The end distance must be larger than the start distance.")
-        if self.usable_stroke() <= self.overlap_mm + 10 * self.step_mm:
-            raise ValueError("The stroke is too short for this overlap.")
+        if self.spacing() < self.line_mm:
+            raise ValueError("The stroke is too short to reach from one ruler line to the next with this overlap.")
         if self.step_mm <= 0 or self.readings_per_step < 1 or self.dwell_every < 1:
             raise ValueError("Step, readings per step and dwell interval must be positive.")
 
@@ -57,17 +65,25 @@ class Round:
 
 
 def plan_rounds(s):
+    """Rounds whose placement (the target's distance with the LinMot at 0 mm) is on a drawn ruler line, one
+    spacing apart, near first. Each round takes its absolute distance from its own placement, so an error
+    in one round does not carry into the next; the overlap only checks that neighbours agree."""
     s.check()
-    rounds, lo = [], s.start_mm
+    u, step, line = s.usable_stroke(), s.spacing(), s.line_mm
+    rounds = []
+    if s.away:                          # placement at the round's near end
+        lo = np.ceil(s.start_mm / line - 1e-9) * line
+        while True:
+            rounds.append(Round(float(lo), float(lo + u)))
+            if lo + u >= s.end_mm - 1e-6:
+                return rounds
+            lo += step
+    hi = np.floor((s.start_mm + u) / line + 1e-9) * line   # placement at the round's far end
     while True:
-        hi = min(lo + s.usable_stroke(), s.end_mm)
-        rounds.append(Round(lo, hi))
+        rounds.append(Round(float(hi - u), float(hi)))
         if hi >= s.end_mm - 1e-6:
-            break
-        lo = hi - s.overlap_mm
-    if not s.away:                      # the LinMot start is the far end of each round: begin far away
-        rounds.reverse()
-    return rounds
+            return rounds
+        hi += step
 
 
 def step_count(r, s):
@@ -75,7 +91,11 @@ def step_count(r, s):
 
 
 def in_overlap(k, n_rounds, travel, r, s):
-    return (k > 0 and travel <= s.overlap_mm) or (k < n_rounds - 1 and travel >= r.travel_mm - s.overlap_mm)
+    ov = s.overlap()
+    start_end, end_end = travel <= ov, travel >= r.travel_mm - ov
+    if not s.away:                      # travel brings the target closer: the previous (nearer) round is at the end
+        start_end, end_end = end_end, start_end
+    return (k > 0 and start_end) or (k < n_rounds - 1 and end_end)
 
 
 def step_cost_s(s, readings):
@@ -100,7 +120,8 @@ class CalibrationData:
     settings: Settings
     points: list = field(default_factory=list)     # dict: round, travel_mm, distance_mm, voltage_v, std_v, n
     dwells: list = field(default_factory=list)     # dict: + min_v, max_v
-    shifts_mm: list = field(default_factory=list)  # alignment shift per round
+    shifts_mm: list = field(default_factory=list)  # shift applied per round (0: placements trusted)
+    mismatch_mm: list = field(default_factory=list)  # per round: how far it lies off the previous one
     date: str = ""
     note: str = ""
 
@@ -146,7 +167,7 @@ class CalibrationRun:
             raise Cancelled()
         st = self.link.read_status()
         if need_calibrating and st.state != STATE_CALIBRATING:
-            why = "the emergency stop is active" if st.state == STATE_ESTOP else \
+            why = "the stop button SW1 is pressed" if st.state == STATE_ESTOP else \
                   "the control node left calibration mode (PC link lost for 1 s, or the USER button)"
             raise RuntimeError(f"Calibration stopped: {why}.")
         return st
@@ -211,12 +232,12 @@ class CalibrationRun:
         first = self.rounds[0].zero_distance(s.away)
         self._wait_user(
             "1. Home the drive (Home button): the slider stops at its 0 mm, 10 mm from the end stop.\n"
-            f"2. Place the target {first:.0f} mm from the sensor. Measure carefully: this is the absolute "
-            "reference of the whole curve.\nThen press Continue.", need_calibrating=False)
+            f"2. Place the target exactly {place_text(first, s)}: every round takes its distance from "
+            "its placement.\nThen press Continue.", need_calibrating=False)
         self.link.user_placed_target(first)
         self.link.set_stroke(s.stroke_mm)
         self.link.set_command(COMMAND_CALIBRATE)
-        self._status()                      # raises if the control node refused (e-stop, stroke)
+        self._status()                      # raises if the control node refused (stop button, stroke)
         self.t_start = self.link.clock()
 
         for k, r in enumerate(self.rounds):
@@ -224,8 +245,8 @@ class CalibrationRun:
             if k > 0:
                 self._wait_user(
                     f"Round {k + 1} of {len(self.rounds)}: the LinMot is back at its start.\n"
-                    f"Move the target to {d0:.0f} mm from the sensor (roughly is enough: the overlap "
-                    "with the last round corrects it). Then press Continue.", need_calibrating=True)
+                    f"Move the target exactly {place_text(d0, s)}. Then press Continue.",
+                    need_calibrating=True)
                 self.link.user_placed_target(d0)
             for i in range(step_count(r, s)):
                 travel = i * s.step_mm
@@ -250,7 +271,13 @@ class CalibrationRun:
             self._progress(r.travel_mm / CAL_SPEED_MM_S + 1.0)
 
         self.link.set_command(COMMAND_STOP)
-        data.shifts_mm = align_rounds(data)
+        data.mismatch_mm = align_rounds(data, apply=False)
+        data.shifts_mm = [0.0] * len(self.rounds)
+        for k, m in enumerate(data.mismatch_mm):
+            if abs(m) > OVERLAP_WARN_MM:
+                self.emit("warning", text=f"Round {k + 1} lies {m:+.0f} mm off round {k} where they overlap. "
+                          f"Check the placement {place_text(self.rounds[k].zero_distance(s.away), s)} "
+                          "and repeat the sweep, or something besides the target was in the beam.")
         return data
 
     def _check_direction(self, points):
@@ -266,6 +293,7 @@ class CalibrationRun:
 # ---------------------------------------------------------------- after the sweep
 CLIP_MARGIN_V = 0.02        # points closer than this to the lowest voltage count as clipped (amplifier floor)
 MIN_ALIGN_SLOPE = 2e-5      # V/mm; a flatter overlap cannot tell the distance, so the round keeps its placement
+OVERLAP_WARN_MM = 10.0      # neighbouring rounds further apart than this: a placement or the beam was off
 
 
 def clip_floor_v(data):
@@ -281,13 +309,34 @@ def usable_d_max(data):
     return float(above.max()) if above.size else float(d.max())
 
 
-def align_rounds(data):
-    """Shifts each round so that its overlap with the previous round lies on it; returns the shifts [mm].
+def place_text(d, s):
+    """'on the 50 cm line (500 mm from the sensor)', or the distance alone off the lines."""
+    if abs(d / s.line_mm - round(d / s.line_mm)) < 1e-6:
+        return f"on the {d / 10:.0f} cm line ({d:.0f} mm from the sensor)"
+    return f"{d:.0f} mm from the sensor"
+
+
+def _overlap_shift(pd, pv, cd, cv, prev_in, cur_in):
+    """Mean distance error of the new round's points cur_in, read on a line V(d) through prev_in."""
+    if prev_in.sum() < 5 or cur_in.sum() < 5:
+        return None
+    a, b = np.polyfit(pd[prev_in], pv[prev_in], 1)              # V = a d + b
+    if abs(a) <= MIN_ALIGN_SLOPE:
+        return None
+    return float(np.mean((cv[cur_in] - b) / a - cd[cur_in]))
+
+
+def align_rounds(data, apply=True):
+    """How far each round lies off the previous one in their overlap [mm]; with apply, each round is also
+    shifted onto the previous one (for sweeps whose rounds were placed roughly).
     The same distance gives the same voltage in both rounds, so the shift is the placement error.
-    A straight line through the previous round's overlap (short enough to be straight) turns each
-    voltage of the new round into a distance; averaging over the overlap keeps the noise down.
-    Clipped points (at the amplifier's floor) say nothing about the distance and are left out; a round
-    without a usable overlap keeps its hand placement (shift 0)."""
+    Two passes. The first uses only voltages both rounds measured, so it works even when a placement
+    error has shortened the overlap: a straight line V(d) through the previous round's points in that
+    band turns the new round's voltages in it into distances. The second repeats this over the overlap
+    in distance that the first pass found, where both rounds cover the same stretch and the line is
+    not biased by points picked out by their noise. Clipped points (at the amplifier's floor) say
+    nothing about the distance and are left out; a round without a usable overlap keeps its hand
+    placement (shift 0)."""
     floor = clip_floor_v(data)
     shifts = [0.0]
     rounds = sorted({p["round"] for p in data.points})
@@ -296,22 +345,23 @@ def align_rounds(data):
         cur = [p for p in data.points if p["round"] == k]
         use = [p for p in cur if p["voltage_v"] > floor]
         shift = 0.0
-        if use:
-            cd = np.array([p["distance_mm"] for p in use])
-            cv = np.array([p["voltage_v"] for p in use])
-            po = [p for p in prev if cd.min() <= p["distance_mm"] <= cd.max()]  # previous round's part of the overlap
-            if len(po) >= 5:
-                pd = np.array([p["distance_mm"] for p in po])
-                pv = np.array([p["voltage_v"] for p in po])
-                a, b = np.polyfit(pd, pv, 1)                        # V = a d + b
-                ov = (cd >= pd.min()) & (cd <= pd.max())
-                if ov.sum() >= 5 and abs(a) > MIN_ALIGN_SLOPE:
-                    shift = float(np.mean((cv[ov] - b) / a - cd[ov]))
-        for p in cur:
-            p["distance_mm"] += shift
-        for w in data.dwells:
-            if w["round"] == k:
-                w["distance_mm"] += shift
+        if prev and use:
+            pd, pv = (np.array([p[f] for p in prev]) for f in ("distance_mm", "voltage_v"))
+            cd, cv = (np.array([p[f] for p in use]) for f in ("distance_mm", "voltage_v"))
+            lo, hi = max(pv.min(), cv.min()), min(pv.max(), cv.max())
+            shift = _overlap_shift(pd, pv, cd, cv, (pv >= lo) & (pv <= hi), (cv >= lo) & (cv <= hi))
+            if shift is not None:
+                sd = cd + shift
+                lo, hi = max(pd.min(), sd.min()), min(pd.max(), sd.max())
+                second = _overlap_shift(pd, pv, sd, cv, (pd >= lo) & (pd <= hi), (sd >= lo) & (sd <= hi))
+                shift += second or 0.0
+            shift = shift or 0.0
+        if apply:
+            for p in cur:
+                p["distance_mm"] += shift
+            for w in data.dwells:
+                if w["round"] == k:
+                    w["distance_mm"] += shift
         shifts.append(shift)
     return shifts
 
@@ -357,7 +407,7 @@ def noise_table(data, curve=None):
 def save(path, data, fit=None):
     doc = {"format": "ele340-calibration-1", "date": data.date, "note": data.note,
            "settings": asdict(data.settings), "points": data.points, "dwells": data.dwells,
-           "shifts_mm": data.shifts_mm}
+           "shifts_mm": data.shifts_mm, "mismatch_mm": data.mismatch_mm}
     if fit is not None:
         doc["fit"] = {**fit.curve.to_dict(), "rms_mm": fit.rms_mm, "max_mm": fit.max_mm, "d_range": fit.d_range}
     with open(path, "w", encoding="utf-8") as f:
@@ -368,6 +418,6 @@ def load(path):
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
     data = CalibrationData(Settings(**doc["settings"]), doc["points"], doc["dwells"], doc.get("shifts_mm", []),
-                           doc.get("date", ""), doc.get("note", ""))
+                           doc.get("mismatch_mm", []), doc.get("date", ""), doc.get("note", ""))
     curve = CurveParams.from_dict(doc["fit"]) if "fit" in doc else None
     return data, curve
