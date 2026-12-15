@@ -13,7 +13,7 @@ ramps to its command at MAX_ACCEL_MM_S2 (max MAX_SPEED_MM_S) and brakes for the 
 y0 + target motion - K p; the Sharp sensor reads it every 28.7-47.9 ms and holds the value, the frames reach the
 control node after a pure delay (the measured dead time minus the hold's mean age, as control_model.simulate) with
 frame noise and a slow drift. Open loop (command 4) runs at the test speed; running (command 1) runs the firmware's PID
-(control_model.simulate's algorithm) once per frame. The recorder (registers 64-187) stores one sample per frame like
+(control_model.simulate's algorithm) once per frame. The recorder (registers 107-230) stores one sample per frame like
 the firmware: [t ms, distance 0.1 mm, voltage 0.1 mV, LinMot 0.1 mm, speed command mm/s], into a ring of the last
 800 samples; REC_COUNT counts all samples (16 bit, wraps), a window index is the absolute sample number, and a sample
 that is not available reads as t_ms = 0xFFFF and zeros.
@@ -153,7 +153,7 @@ class SimServo:
         self._virtual = 0.0
         self._rng = random.Random(seed)
         self._nrng = np.random.default_rng(seed)
-        self._srng = random.Random(seed + 101)      # sensor reading times (separate: the placements stay as before)
+        self._srng = random.Random(seed + 101)      # sensor reading times, apart from the placements
         self._placement_error = placement_error_mm
         self._target_distance = float(target_distance_mm)   # true distance at physical position 0
         self._placements = 0
@@ -355,8 +355,8 @@ class SimServo:
             if (u_try > MAX_SPEED_MM_S and e > 0) or (u_try < -MAX_SPEED_MM_S and e < 0):
                 ui = ui1
             ui = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, ui))
-        c = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ui + ud + ff))   # Slew_Step: below 60 mm/s at most
-        cl = 0.0 if first else getattr(self, "_corr", 0.0)                 # 1000 mm/s^2
+        c = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, up + ui + ud + ff))
+        cl = 0.0 if first else getattr(self, "_corr", 0.0)     # Slew_Step: 1000 mm/s^2 below 60 mm/s
         step = 1000.0 * ts
         self._corr = c if abs(c) >= 60.0 else max(cl - step, min(cl + step, c))
         self.u = max(-MAX_SPEED_MM_S, min(MAX_SPEED_MM_S, self._corr + ffr))
@@ -625,7 +625,7 @@ class SimServo:
             self.curve = CurveParams.from_dict(curve.to_dict())
         return self.curve
 
-    # ---------------------------------------------------------------- recorder (registers 64-187)
+    # ---------------------------------------------------------------- recorder
     def _stamp_event(self):
         if self._rec_on:
             ms = int(round((self.clock() - self._rec_t0) * 1000)) & 0xFFFF

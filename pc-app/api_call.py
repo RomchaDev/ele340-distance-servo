@@ -5,7 +5,7 @@
     python api_call.py op_controller '{"controller": 2}'
     python api_call.py --follow                 press Continue whenever the calibration asks, until it ends (for the
                                                 simulator; on the rig a person must place the target first)
-    python api_call.py --port 8771 runs         another app: step_app.py serves on 8771
+    python api_call.py --port 8774 status       another instance (e.g. the simulator)
 """
 import json
 import sys

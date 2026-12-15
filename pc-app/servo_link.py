@@ -16,10 +16,10 @@ SLAVE_ADDRESS = 1
 # Register map; keep in step with modbus_registers.h
 REG_SETPOINT = 0
 REG_COMMAND = 1             # 0 stop, 1 run, 3 calibrate, 4 open loop (step test)
-REG_CONTROLLER = 2          # selected controller, 1..CTRL_SLOTS; only one in the list
+REG_CONTROLLER = 2          # selected controller, 1..CTRL_SLOTS
 REG_DISTANCE = 3            # [mm]
 REG_DEVIATION = 4
-REG_STATE = 5               # 0 stopped, 1 running, 2 e-stop, 3 calibrating, 4 open loop
+REG_STATE = 5               # 0 stopped, 1 running, 2 stop button SW1, 3 calibrating, 4 open loop
 REG_ERRORS = 9              # active errors and warnings, one bit each (ERRORS)
 REG_VOLTAGE = 17            # [0.1 mV] at PB1
 REG_SAMPLE_COUNT = 18       # +1 per voltage frame, wraps at 65536
@@ -70,8 +70,8 @@ ERRORS = {
     ERR_NO_CURVE: ("No calibration curve", SEV_BLOCK,
                    "Calibrate the sensor on the Calibrate screen and write the curve to the control node."),
     ERR_NO_ZERO: ("No zero taken", SEV_BLOCK,
-                  "Home the drive, then tick 'Drive homed, target fixed' or hold the sensor node's USER button 3 s."),
-    ERR_ESTOP: ("Emergency stop", SEV_BLOCK, "SW1 is pressed: release it, then start again."),
+                  "Home the drive, then Rig… → Take zero here, or hold the sensor node's USER button 3 s."),
+    ERR_ESTOP: ("Stop button SW1 pressed", SEV_BLOCK, "Release SW1, then start again."),
     ERR_SENSOR_LINK: ("Sensor node disconnected", SEV_BLOCK,
                       "No data from the sensor node: check its power and the RS-422 cable."),
     ERR_DRIVE: ("Drive not following", SEV_BLOCK,
@@ -103,7 +103,7 @@ ERR_BLOCKING = sum(b for b, e in ERRORS.items() if e[1] == SEV_BLOCK)
 
 def error_names(mask, severities=(SEV_BLOCK, SEV_HOLD, SEV_WARN)):
     return [ERRORS[b][0] for b in ERRORS if mask & b and ERRORS[b][1] in severities]
-STATE_NAMES = {0: "stopped", 1: "running", 2: "emergency stop", 3: "calibrating", 4: "open loop"}
+STATE_NAMES = {0: "stopped", 1: "running", 2: "stop button", 3: "calibrating", 4: "open loop"}
 MAX_SPEED_MM_S = 500.0      # linmot.h: LINMOT_MAX_SPEED_MM_S
 MAX_ACCEL_MM_S2 = 5000.0    # linmot.h: LINMOT_MAX_ACCEL_MM_S2
 INPUT_VOLTAGE, INPUT_INVERSE = 0, 1
@@ -138,6 +138,7 @@ class Status:
     stroke_mm: int
     curve_count: int
     controller: int = 1
+    setpoint_mm: int = 0
 
     @property
     def state_name(self):
@@ -200,9 +201,9 @@ def parse_setup(cid, r):
 
 
 def setup_name(s):
-    """The list shows a setup by its parts and Kp, e.g. "1: Kalman + Smith, Kp 8"."""
+    """A setup by its parts and Kp, e.g. "1: Kalman + Smith, Kp 8" (without the id if it has none)."""
     kind = ("Kalman" if s["kalman"] else "Low-pass") + (" + Smith" if s["smith"] else "")
-    return f"{s['id']}: {kind}, Kp {s['Kp']:g}"
+    return (f"{s['id']}: " if s.get("id") else "") + f"{kind}, Kp {s['Kp']:g}"
 
 
 def setup_tip(s):
@@ -218,7 +219,7 @@ def parse_status(r):
                   errors=r[REG_ERRORS], voltage_v=r[REG_VOLTAGE] / 10000.0,
                   sample_count=r[REG_SAMPLE_COUNT], linmot_mm=signed16(r[REG_LINMOT_POSITION]) / 10.0,
                   cal_target_mm=r[REG_CAL_TARGET] / 10.0, stroke_mm=r[REG_STROKE], curve_count=r[REG_CURVE_COUNT],
-                  controller=r[REG_CONTROLLER])
+                  controller=r[REG_CONTROLLER], setpoint_mm=r[REG_SETPOINT])
 
 
 def parse_fast(r):

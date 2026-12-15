@@ -104,6 +104,31 @@ def fit(t, y, u, p0=None, t_max=None):
             "n": int(len(t)), "u": float(u)}
 
 
+DELAY_GRID_S = np.arange(0.0, 0.2, 0.002)
+
+
+def delay_fit(t, y, p):
+    """Delay after the pulses: the commanded LinMot position p (the pulse count) shifted later by tau and matched
+    to the reading y over the whole run (start, ramp, braking, stop), with a free gain and offset; the tau on a
+    2 ms grid with the least squared error. Timing comes from the shape of the motion, mainly its two corners, so a
+    slope error of the curve goes into K and does not move tau. Returns tau [s], K, y0 [mm] and rms [mm]."""
+    t, y, p = (np.asarray(a, dtype=float) for a in (t, y, p))
+    ok = np.isfinite(y) & np.isfinite(p)
+    t, y, p = t[ok], y[ok], p[ok]
+    if len(t) < 8:
+        raise ValueError("too few points to fit")
+    best = None
+    for tau in DELAY_GRID_S:
+        pd = np.interp(t - tau, t, p, left=p[0], right=p[-1])     # where the slider was tau ago
+        A = np.c_[np.ones_like(pd), pd]
+        coef, *_ = np.linalg.lstsq(A, y, rcond=None)              # y = y0 - K p(t - tau)
+        sse = float(np.sum((y - A @ coef) ** 2))
+        if best is None or sse < best[0]:
+            best = (sse, float(tau), float(-coef[1]), float(coef[0]))
+    sse, tau, K, y0 = best
+    return {"tau": tau, "K": K, "y0": y0, "rms": float(np.sqrt(sse / len(t)))}
+
+
 def fit_linmot(t, p, u, t_max=None):
     """The same model for the commanded LinMot motion (the firmware's pulse count, K = 1): its tau_p is the
     firmware's acceleration ramp (about u / (2 * a), a = 5000 mm/s^2), which happens before the drive moves."""

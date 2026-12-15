@@ -65,6 +65,18 @@ def main():
     poll_t = np.arange(30) * 0.005 + 0.0013
     first, tf = sf.frame_times(poll_t, counts)
     check("frame times across the counter wrap", len(first) == 15 and np.allclose(np.diff(tf), 0.010))
+    # delay over the whole run: commanded motion with acceleration, ramp, braking and stop; the sensor holds each
+    # value for 38 ms; a slope error of the curve (K 0.9) must not move the delay
+    rng = np.random.default_rng(5)
+    t = np.arange(-1.0, 2.0, 0.010)
+    v = np.clip(np.minimum(5000 * t, 100.0), 0, None) * (t < 1.5)            # 100 mm/s, stop at 1.5 s
+    p = np.cumsum(v) * 0.010
+    for K, tau, noise in [(1.0, 0.034, 0.5), (0.9, 0.066, 3.0), (1.05, 0.120, 8.0)]:
+        held = np.floor(t / 0.038) * 0.038                                     # sample and hold
+        y = 600.0 - K * np.interp(held - tau, t, p, left=0.0) + rng.normal(0, noise, len(t))
+        r = sf.delay_fit(t, y, p)
+        check(f"delay fit, K {K}, {noise} mm noise", abs(r["tau"] - tau - 0.019) < 0.008 + 0.001 * noise and abs(r["K"] - K) < 0.02,
+              f"tau {1000 * r['tau']:.0f} ms (true {1000 * tau:.0f} + half a hold), K {r['K']:.3f}")
     print("all step_fit tests passed")
 
 

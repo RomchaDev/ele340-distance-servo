@@ -7,10 +7,9 @@ from PySide6 import QtGui, QtWidgets
 from PySide6.QtCore import Qt
 
 from servo_link import ERR_SETUP, ERRORS, SEV_BLOCK, SEV_HOLD, SEV_WARN
-from step_app import DANGER, MUTED, muted
+from ui import DANGER, MUTED, WARN, muted
 
-WARN_COLOUR = "#ea580c"
-SEV_TEXT = {SEV_BLOCK: "blocks running", SEV_HOLD: "holds the slider", SEV_WARN: "warning"}
+SEV_TEXT = {SEV_BLOCK: "blocks running", SEV_HOLD: "holds the platform", SEV_WARN: "warning"}
 # The PC's own problems: key -> (name, severity, what to do)
 PC_ERRORS = {"pc:link": ("Connection to the control node lost", SEV_BLOCK,
                          "The serial link to the control node dropped: check the USB cable; the app reconnects by "
@@ -106,7 +105,7 @@ class ErrorsDialog(QtWidgets.QDialog):
         for key, name, sev, what, active, t in es:
             when = "active" + (f" since {t}" if t else "") if active else f"occurred {t}, cleared"
             it = QtWidgets.QListWidgetItem(f"{name}   ·   {when}   ·   {SEV_TEXT[sev]}\n{what}")
-            colour = DANGER if sev in (SEV_BLOCK, SEV_HOLD) else WARN_COLOUR
+            colour = DANGER if sev in (SEV_BLOCK, SEV_HOLD) else WARN
             it.setForeground(QtGui.QColor(colour if active else MUTED))
             self.list.addItem(it)
         n = sum(1 for e in es if e[4])

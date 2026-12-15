@@ -100,8 +100,7 @@ FIELDS = {"step": [("rise_s", "rise time 10-90 %", "ms", 1000.0), ("overshoot_pc
 
 
 # ---------------------------------------------------------------- quantitative targets (report: P1-P6)
-# The single source for both screens of pid_app.py, its comparison table and its files, at a desired distance of
-# 450-550 mm. test: the run type whose metric is rated ("model": computed from the gains by the plant model);
+# The single source for Operate, Compare and the measurement files, at a desired distance of 450-550 mm. test: the run type whose metric is rated ("model": computed from the gains by the plant model);
 # tip: the one-line definition shown as tooltip.
 RATED_MM = (450.0, 550.0)
 TARGETS = [

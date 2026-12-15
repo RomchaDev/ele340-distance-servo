@@ -6,131 +6,90 @@ Python 3.10+ on the PC connected to the control node's USB (FT232R, Modbus RTU, 
 
 | File | What |
 |---|---|
+| `pid_app.py` | The servo's PC app (PySide6 + pyqtgraph): `python pid_app.py` (`--sim` for the simulator); see below. Tool API on port 8773. |
+| `operate_screen.py`, `compare_screen.py`, `step_screen.py`, `calibrate_screen.py` | The four operation modes. |
+| `measurements.py` | The data Operate and Compare share: the plant model (P4, P6) and one measurement per controller, saved at once. |
+| `worker.py` | The thread that owns the serial link: status polling, Operate runs, step runs, the controller list, calibration. |
+| `setup_widgets.py`, `errors_window.py`, `ui.py` | Controller settings form and dialog; the errors window; look and small widgets. |
 | `bringup.py` | Before the first calibration: `python bringup.py COM5` (or `--sim`). Single LinMot moves and live status, to check the sensor link, the LinMot direction and the um per pulse; voltage noise and how often the sensor value changes. Type `h` for the commands. |
-| `api_server.py` | Local tool API of the apps (MCP-shaped): while `pid_app.py` runs, `GET http://127.0.0.1:8773/tools` lists its tools and `POST /tools/<name>` with JSON arguments calls one (status, op_start, op_controller, cal_start, cal_continue, cal_write, ...). The app stays the only owner of the serial port. A future MCP server forwards tools/list and tools/call to these two endpoints. |
-| `api_call.py` | Command-line client for the API: `python api_call.py` lists the tools, `python api_call.py status`, `python api_call.py readings '{"n": 200}'`; `--port 8771 ...` talks to `step_app.py`. |
-| `step_app.py` | Open-loop step response of the plant (PySide6 + pyqtgraph): `python step_app.py` (`--sim` for the simulator). Measures, fits K and τ, compares runs; see below. Tool API on port 8771. |
-| `pid_app.py` | The main app (PySide6 + pyqtgraph): `python pid_app.py` (`--sim` for the simulator). **Operate**: run the servo, choose, edit, add and delete controllers in the node's list, Measure against the targets. **Compare** (`compare_screen.py`): the selected controller's settings, Measure, and the measured controllers side by side. **Calibrate** (`calibrate_screen.py`): the sensor sweep, the curve and storing it in the control node. Tool API on port 8773. |
-| `pid_metrics.py` | Metrics of the closed-loop tests (no GUI); `test_pid_metrics.py` checks them with synthetic responses. |
-| `control_model.py` | Controller design from the step runs: SIMC gains and variants, stability margins, pole-placement comparison, simulation of the firmware's PID. `python control_model.py --runs data/step/<date>`; procedure in `docs/control-tuning-procedure.md`. |
-| `step_fit.py` | Plant model of the step test, the fit (scipy `curve_fit`), settle detection and stroke check (no GUI). |
-| `test_step_fit.py` | Checks `step_fit.py` with synthetic step responses: `python test_step_fit.py`. |
-| `calibration.py` | The sweep, round alignment, noise, curve fit and calibration files (no GUI). |
-| `servo_link.py` | Modbus link to the control node, the register map and the ring recorder's readers (`upload_recording`, `RecStream`) (keep in step with `firmware/control-node/comm/modbus_registers.h`). |
-| `servo_sim.py` | Simulated control node, LinMot and Sharp sensor with the same interface: the stroke write takes the zero, open-loop mode (command 4), running mode (command 1) with the firmware's PID, the recorder; the plant of the rig (K 1.017, dead time 48 ms with the sensor's hold, frame noise and drift, from `control_model.py`). |
-| `test_calibration.py` | Runs a whole calibration against the simulator in virtual time and checks the result: `python test_calibration.py`. |
+| `api_server.py`, `api_call.py` | Local tool API: while `pid_app.py` runs, `GET http://127.0.0.1:8773/tools` lists its tools and `POST /tools/<name>` with JSON arguments calls one; the app stays the only owner of the serial port. `python api_call.py` lists the tools, `python api_call.py status` calls one. |
+| `pid_metrics.py` | The targets P1-P6 and the metrics of a step (no GUI); `test_pid_metrics.py` checks them. |
+| `control_model.py` | Controller design from the step runs: SIMC gains and variants, stability margins, simulation of the firmware's controllers. `python control_model.py --runs data/step/<date>`; procedure in `docs/control-tuning-procedure.md`. |
+| `step_fit.py` | Plant model of the step test and its fit (scipy `curve_fit`) (no GUI); `test_step_fit.py` checks it. |
+| `calibration.py` | The sweep, round alignment, noise, curve fit and calibration files (no GUI); `test_calibration.py` runs a whole calibration against the simulator. |
+| `servo_link.py` | Modbus link to the control node, the register map, the error ids and the recorder's readers (keep in step with `firmware/control-node/comm/modbus_registers.h`). |
+| `servo_sim.py` | Simulated control node, LinMot and Sharp sensor with the same interface (zero, open loop, running mode with the firmware's controllers, recorder, error bits); the plant comes from the model. |
 | `comm_test.py` | PC side of the communication test (TestComm firmware). |
 
 Calibration procedure and background: [docs/sensor-calibration.md](../docs/sensor-calibration.md). Calibration data are saved to `calibrations/` after every sweep and with the curve after it was written to the control node; keep them, they restore a curve after the flash was erased.
 
 Tip: the FT232R driver waits up to 16 ms before passing received bytes on (latency timer). Setting it to 1 ms (Device Manager, the COM port, Port Settings, Advanced) makes each Modbus request faster; the calibration also works without.
 
-## Step response (`step_app.py`)
+## Servo app (`pid_app.py`)
 
-Measures the plant P(s) = K e^(−τs) / s (lecture 11-04) from speed command u [mm/s] to measured distance y [mm]
-(plan: [docs/control-design-plan.md](../docs/control-design-plan.md), section 4). Needs the control-node firmware with
-open-loop mode (command 4) and the recorder (registers 62-187).
-
-    python step_app.py            # choose the COM port, Connect
-    python step_app.py --sim      # simulator (K 0.98, dead time 55 ms, lag 15 ms, sensor hold 38 ms, 2.5 mm noise)
-
-The panel on the right walks through the steps, the current one is highlighted:
-
-0. **Set up the rig**: press Home on the drive, put the target about 400-500 mm in front of the sensor (the dot turns
-   green), keep a hand near SW1, tick "Drive homed and target placed". Ticking writes the stroke, which makes the
-   LinMot's position the zero with soft limits 0 to stroke − 5 mm (the control node accepts it only while stopped);
-   the runs do not write it again. Untick and tick after homing again.
-1. **New run**.
-2. **Speed and travel**: the speed step u (10-200 mm/s), the travel limit and the stroke. The stroke check shows how much
-   travel the run needs (ramp, dead time, the hold time at constant speed, braking) and blocks Run with the maximum
-   usable speed if it does not fit.
-3. **Run**: command 4 (needs the stroke from step 0), the control node starts recording (one sample per 10 ms frame: time, distance, voltage, LinMot
-   position, speed), 1 s baseline, the speed step (the firmware stamps its exact time), then the app polls live until
-   the distance falls at a constant speed for the hold time and measures on for up to 1 s more. Then speed 0, the
-   recording is uploaded, the LinMot returns to 0 mm and the mode is left. If the travel ends first, the app says the
-   stroke was too short for this speed. **STOP** (top right) sends command 0 at any time.
-4. **Fit**: the equation is shown (y = y₀ for t < τ, y₀ − K u (t − τ) for t ≥ τ); the starting point (K, τ, y₀) comes
-   from the data (Auto) and can be edited; Fit runs least squares on the recorded points up to the stop command
-   (t = 0 when the control node received the step).
-5. **Results**: K, τ and y₀ with ±1σ, RMS residual, R², points, and the same fit of the firmware's pulse count: τ_p holds
-   the firmware's 2000 mm/s² ramp (about u / 4000 s), so τ − τ_p is what happens after the pulses (drive, sensor,
-   filter, ADC, RS-422).
-
-Every run is saved to `data/step/<date>/run-<n>-v<speed>.json` (recording, live polls, settings, fit) and today's runs
-are loaded at start; Open loads older ones. Click a run to see it; tick several to overlay them (y − y₀ over t). The
-comparison table (mean ± std below it) exports to CSV, the plots to PNG. Checkboxes show or hide the measured points,
-the fitted curve, the residuals, the LinMot motion and the speed plot.
-
-Tool API (`python api_call.py --port 8771` lists them): status, ports, connect, disconnect, stop, target_check (homed),
-new_run (speed, travel_limit, ...), start_run, run_state, runs, run_data, fit (id, K, tau, y0), select,
-overlay (ids), show, save, load, export_table, export_plot, screenshot (path, part), log, quit. `start_run` moves the
-rig: only with a person at it.
-
-τ is the lecture's dead time: where the ramp's line crosses y₀. A short lag of the drive or the sensor (a few tens of
-ms) cannot be told apart from a dead time with the sensor's ~2.5 mm noise and 10 ms frames (on the rig, free fits gave
-any lag from 0 to 88 ms), so the model has none and the lag ends up in τ. Run files with an older fit (with a time
-constant T) are fitted again when they are loaded.
-
-## Servo app (`pid_app.py`): Operate, Compare and Calibrate
-
-The PC application of the servo. The servo also runs without it (firmware README, "Operator panel").
+The servo also runs without it (firmware README, "Operator panel").
 
     python pid_app.py             # opens maximised; connects to the control node by itself
-    python pid_app.py --sim       # simulator with the rig's plant (K 1.08, dead time, sensor noise and steps)
-    python pid_app.py --size 1280x720
+    python pid_app.py --sim       # simulator with the model's plant
+    python pid_app.py --size 1280x720 --data D:/servo-data
 
-- **Top bar**: Operate / Compare / Calibrate, the control node's port (the app connects to the control node's FTDI
-  USB-serial adapter, VID 0403, whenever it is plugged in, and retries every 1.5 s), state, distance, LinMot position,
-  and the setup: stroke,
-  "Drive homed, target fixed" (press Home and fix the target first; ticking writes the stroke, which makes the
-  LinMot's position the zero) and the reachable setpoints (mean distance of the last second with the LinMot at 0 mm).
+`--data` is the folder for operate logs, measurements, step runs and models (default `pc-app/data`).
 
-**Operate** runs the servo until Stop. Inputs: desired distance (300-1000 mm; a change while running is sent at
-once), the controller (a dropdown of the list stored in the control node, shown as id, parts and Kp, e.g. "1:
-Kalman + Smith, Kp 8"; a choice is sent at once, also while running; Edit, Add and Delete open a dialog with the parts
-Kalman filter / Smith predictor and the gains, only while stopped; the app keeps no copy of the list) and Start/Stop; Start needs
-the written stroke, the sensor link and no e-stop. It shows rolling charts of the last 30 s (distance and setpoint; speed command)
-and the targets P1-P6 with limit and the last measured value (Measure, below). The banner shows the control node's most severe active error with what to do (blocking ones red, holding ones orange:
-too close, too far, out of reach); a refused or stopped run names the blocking errors; messages go to the status bar.
-**Errors:** the State badge turns red while an error that blocks running or holds is active or occurred since the last
-Clear, orange for warnings only; a click opens the errors window (`errors_window.py`): every id by name, active ones
-first with the time first seen, then "occurred hh:mm:ss, cleared" until Clear (which also clears the node's latched
-register 231), plus the PC's own entries (connection lost). The ids, names and texts are `ERRORS` in `servo_link.py`
-(docs/error-handling.md). Every
-Start-Stop session is logged to
+**Top bar:** "Operation mode" (Operate, Compare, Step response, Calibrate; switching only while nothing runs), the
+control node's port (the app connects to its FTDI adapter, VID 0403, whenever it is plugged in), state, distance and
+LinMot position, and **Rig…**: the stroke and "Take zero here (drive homed)", which writes the stroke and makes the
+LinMot's position the zero (only while stopped; the sensor node's USER button, held 3 s, does the same). The State
+badge turns red while an error that blocks running or holds is active or occurred since the last Clear, orange for
+warnings only; a click opens the errors window (`errors_window.py`): every id by name, active ones first, then
+"occurred hh:mm:ss, cleared" until Clear (which also clears the node's latched register 231), plus the PC's own entries.
+The ids and texts are `ERRORS` in `servo_link.py` (docs/error-handling.md).
+
+**Operate** runs the servo until Stop: desired distance (300-1000 mm, sent at once while running), the controller (the
+list stored in the control node, e.g. "1: Kalman + Smith, Kp 8"; a choice is sent at once, also while running; Edit,
+Add and Delete only while stopped; the app keeps no copy of the list and refuses a controller that repeats another's
+settings) and Start/Stop. Start is refused with the blocking errors named. A start on the control node's USER
+button puts the app into the same running state (at the node's setpoint, Operate shown); a stop there ends it normally. Charts of the last 30 s (distance and
+setpoint; speed command); the banner shows the most severe active error with what to do. Every session is logged to
 `data/operate/<date>/session-<HH-MM-SS>.csv` (t_s, setpoint_mm, distance_mm, deviation_mm, linmot_mm, speed_cmd_mm_s,
-state, errors) from the recorder stream, so the times are the control node's. Stop leaves the slider where it is;
-"Return to start" drives it back to 0 mm.
+state, errors; control node times). Stop leaves the slider where it is; "Return to start" drives it back to 0 mm. The
+collapsible **Targets** card shows P1-P6 of the selected controller and Measure.
 
-**Quantitative targets P1-P6** (report; one table, `TARGETS` in `pid_metrics.py`), all at a desired distance of 450-550 mm: P1 rise time ≤ 0.3 s, P3 settling ≤ 1 s (50 mm step);
-P2 overshoot ≤ 5 mm (after a 50 mm step or after a moving target stops); P4 steady lag ≤ 8 mm behind a target at a
-constant 30 mm/s and ≤ 25 mm at 100 mm/s; P5 steady-state error ≤ 3 mm (step test) and speed jitter ≤ 10 mm/s (free
-run, target still); P6 phase margin ≥ 45° at the design delay and ≥ 30° at the largest delay (`tau_worst` in
-variants.json: largest raw τ + Ts/2), for the flagship (Smith part) at the residual delay (7.5 / 27.5 ms),
-and the worst amplification of target motion ≤ 1.4 (`control_model.target_peak`). P4 and P6 come from
-the gains: P4 from a simulation of a target at a constant 30 and 100 mm/s at 500 mm (sensor noise and output steps,
-mean error over the last 1 s of a 3 s move), P6 from the margins. **Measure** (Operate) opens a dialog that shows the
-target's distance from the sensor with the slider at 0 mm; Measure is enabled at 520-665 mm (so that 450 and 500 mm are
-reachable). The servo then holds 500 mm for 10 s with the target still
-(P5 from 3 s on), steps to 450 mm and back to 500 mm, 4 s each, and stops (about 21 s, logged like any session). P1-P3
-are the worse of the two steps, from the own travel (exact for a fixed target, no sensor noise); P4 and P6 come from the
-model with the gains in the firmware. A target moved by hand is not measured: the hand's speed and stops cannot be
-repeated. Each target's definition is its tooltip.
+**Targets P1-P6** (`TARGETS` in `pid_metrics.py`, at 450-550 mm): P1 rise time ≤ 0.3 s, P2 overshoot ≤ 5 mm, P3
+settling ≤ 1 s, P4 steady lag ≤ 8 mm behind a target at 30 mm/s and ≤ 25 mm at 100 mm/s, P5 steady error ≤ 3 mm and
+speed jitter ≤ 10 mm/s, P6 phase margin ≥ 45° at the design delay and ≥ 30° at the largest, target amplification ≤ 1.4.
+**Measure** works at any target distance from 380 to 1050 mm (slider at 0 mm): the servo holds 50 mm short of the
+target (at least 350 mm) for 13 s (P5 from the last 10 s), steps 50 mm closer and back, 4 s each, and stops (about
+21 s). Every run is also appended to `runs.jsonl` in the measurements folder (settings, hold distance, results and
+the model's P4/P6). P1-P3 are the worse of the two steps, from
+the own travel (exact for a fixed target); P4 and P6 come from the model with the controller's gains, so they show also
+without a measurement. Each target's definition is its tooltip.
 
-**Compare** measures the controllers and puts them side by side. Left: the controller dropdown (the node's list, as
-on Operate), its settings inline (parts and gains; Save writes them into the selected controller, Save as new adds
-them to the list and selects it, Revert goes back to the firmware's; only while stopped), and Measure (the same
-sequence and dialog as on Operate, for the selected controller). Below, the measurements: the latest one of each
-controller id (measuring again replaces it), each with a checkbox that shows or hides it in the chart and the table;
-Clear forgets them all. Right: the two steps of each shown measurement (distance from the own travel, setpoint dashed;
-speed command) and a table with the targets P1-P6 as rows and a column per shown controller (✓/✗). Rig measurements
-are kept in `data/compare/measurements.json`, simulator ones only while the app runs.
+**Measurements** (`measurements.py`): one per controller, saved after every Measure to
+`data/measurements/<settings>.json` (e.g. `kalman-smith_kp8_ti0_td0_sa300.json`; the simulator's in
+`measurements/simulator/`). Measuring again replaces it. Operate and Compare show the same data.
+
+**Compare:** the controller dropdown, its settings inline (Save writes them into the selected controller, Save as new
+adds them to the list; both only while stopped and not when the settings equal another controller's; Revert), Measure
+(as on Operate), and the stored measurements with a checkbox each; Clear deletes them. Right: the two steps of each
+ticked measurement (distance from the own travel, setpoint dashed; speed command) and the targets as rows with a column
+per controller (✓/✗).
+
+**Step response** measures the plant P(s) = K e^(−τs)/s from speed command u to distance y (docs/control-design-plan.md,
+section 4). With the target 370-530 mm from the sensor (slider at 0 mm): speed, travel and the number of runs, Start.
+Each run starts at 0 mm (command 4, open loop): the control node records every 10 ms frame, 1 s still, the speed step
+(its time stamped by the firmware), braking before the travel, back to 0 mm. Each run is fitted (y = y₀ for t < τ,
+y₀ − K u (t − τ) after) on the points up to the stop, and the pulse count likewise (τ_p, the firmware's acceleration
+ramp), so τ − τ_p is the delay after the pulses. Runs are saved to `data/step/<date>/run-<n>-v<speed>.json`; Open adds
+saved ones. The chart overlays the ticked runs (distance change over t, each fit dashed, the mean in black); the Plant
+card shows K and τ (after the pulses) as mean ± std. **Use for the model** (3 runs or more) runs
+`control_model.design` into `data/model/<date>/`: P4, P6 and the simulator (at the next connect) then use it.
 
 **Calibrate** runs the sensor calibration (docs/sensor-calibration.md): nearest and farthest distance and the step,
 Start, then Continue after each instruction; the curve and its error over the distance; Write to control node.
 
-Tool API (`python api_call.py` lists them): status, ports, connect, disconnect, stop, setup_check (homed, stroke),
-screen (operate|compare|calibrate), op_start (setpoint), op_stop, op_setpoint, op_home, op_state, op_controller (id), op_measure,
-setups, setup_write (id, kalman, smith, Kp, Ti, Td, Tf, sigma_a, select), setup_delete (id), compare_state, compare_show (id, on), errors, errors_clear, errors_window, cal_state, cal_start, cal_continue, cal_cancel, cal_load, cal_fit, cal_write, sim_target (mm) and
-sim_target_motion (on, amplitude, period) for the simulator, window (w, h), screenshot (path, part: window|operate_plot|compare), log, quit. op_start,
-op_measure and cal_continue move the rig: only with a person at it.
+**Tool API** (`python api_call.py` lists them): status, ports, connect, disconnect, stop, rig_zero (stroke), mode,
+op_start, op_stop, op_setpoint, op_home, op_state, op_measure, op_controller, setups, setup_write, setup_delete,
+measurements, compare_state, compare_form, compare_show, step_state, step_start, step_open, step_clear,
+step_use_model, errors, errors_clear, errors_window, cal_state, cal_start, cal_continue, cal_cancel, cal_load, cal_fit,
+cal_write, sim_target and sim_target_motion (simulator), window, screenshot, log, quit. op_start, op_measure,
+step_start and cal_continue move the rig: only with a person at it.

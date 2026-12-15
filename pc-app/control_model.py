@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Controller 1 (REG_CONTROLLER = 1): the PID with the predictor of predictor.c, its constants and the delays its
 # loop still sees: the hold of the output (Ts/2) + the drive's lag (2.5 ms: 0.38 mm at 150 mm/s on the LinMot scope),
 # and that + 20 ms (the largest measured deviation of the dead time from its mean) as the largest.
-EST = dict(K=1.08, tau=0.070, ff=True, dead=3.0, vdead=8.0, r_rate=400.0, r_acc=3000.0,
+EST = dict(K=1.00, tau=0.070, ff=True, dead=3.0, vdead=8.0, r_rate=400.0, r_acc=3000.0,
            kalman=dict(n=7, sigma_a=300.0, r_scale=4.0, gate=3.0, adapt=(1.0, 15.0), vcap=30.0),
            dead_q=0.5, vdead_q=1.0, kp_small=0.5, soft_still=True, e_big=10.0, e_fast=20.0, kp_fast=2.0, c_acc=1000.0,
            c_acc_v=60.0)  # = predictor.c + kalman2_filter.c
@@ -49,13 +49,13 @@ SHAPE = dict(plain=True, dead=3.0, dead_q=0.5, kp_small=0.5, e_big=10.0, e_fast=
              c_acc_v=60.0)
 # Controller 3 (stage 2): as 2, on the Kalman filter's estimate instead of the low-pass (no Smith, no projection,
 # no feed-forward).
-KAL_ONLY = dict({k: v for k, v in SHAPE.items() if k != "plain"}, dead_r=True, K=1.08, tau=0.070, smith=False,
+KAL_ONLY = dict({k: v for k, v in SHAPE.items() if k != "plain"}, dead_r=True, K=1.00, tau=0.070, smith=False,
                 proj=False)
 # Stage 3: + Smith (the own travel the reading does not show yet): controller 4 on the Kalman estimate, 5 on the
 # low-passed reading (the delayed own position through the same low-pass).
 KAL_SMITH = dict(KAL_ONLY, smith=True)
 KAL_SMITH_PROF = dict(KAL_SMITH, r_rate=400.0, r_acc=3000.0)   # controller 7: the flagship without the prediction
-LP_SMITH = dict(SHAPE, smith=True, K=1.08, n_delay=7)
+LP_SMITH = dict(SHAPE, smith=True, K=1.00, n_delay=7)
 TAU_RES_DESIGN = TS / 2 + 0.0025
 TAU_RES_WORST = TAU_RES_DESIGN + 0.020
 COLORS = dict(Fast="#17becf", Calm="#bcbd22", A="#1f77b4", B="#ff7f0e", C="#2ca02c", D="#d62728", E="#9467bd", F="#8c564b", P="#7f7f7f", Pred="#000000")
@@ -564,7 +564,7 @@ def selftest():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--runs", help="folder with run-*.json from step_app.py (default: the newest)")
+    ap.add_argument("--runs", help="folder with run-*.json (pid_app.py, Step response; default: the newest)")
     ap.add_argument("--min-speed", type=float, default=100.0, help="use runs at >= this speed [mm/s]")
     ap.add_argument("--K", type=float); ap.add_argument("--tau", type=float, help="dead time after the pulses [s]")
     ap.add_argument("--tau-std", type=float, default=0.0); ap.add_argument("--tau-max-raw", type=float)
