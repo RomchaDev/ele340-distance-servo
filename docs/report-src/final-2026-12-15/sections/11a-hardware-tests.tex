@@ -10,7 +10,8 @@ InfiniiVision MSO-X~3012T with $\times$10 probes, and further captures are in Ap
 The tests are grouped in test series, as described in Section~\ref{sec:test-strategy}. Each series has a
 table with its details, as the platform tests in Appendix~\ref{app:platform}, followed by the procedure,
 the results, the analysis and the verdict. The equipment common to all series is listed once in
-Table~\ref{tab:sys-equipment}.
+Table~\ref{tab:sys-equipment}, and Table~\ref{tab:sys-cover} in Appendix~\ref{app:sys-cover} names, for each
+function of the functional specification, the series that verify it.
 
 \begin{table}[H]
 \centering
@@ -44,8 +45,7 @@ its date and result. The final series FT1--FT8 were run on the last days before 
 \begin{table}[H]
 \centering
 \small
-\caption{Test series of the distance servo. Passed: the series met its goal; planned: to be run on
-15.--16.12.2026.}
+\caption{Test series of the distance servo. Passed: the series met its goal.}
 \label{tab:sys-series}
 \begin{tabular}{@{}llllr@{}}
 \toprule
@@ -59,14 +59,15 @@ ST2 & Sensor calibration and output steps & 17. and 26.11.2026 & passed & \ref{s
 ST3 & Plant identification & 19.--20.11.2026 & passed & \ref{sec:sys-ident} \\
 ST4 & Closed loop & 19.11.--11.12.2026 & passed & \ref{sec:sys-closed} \\
 ST5 & Error indication without motion & 11.12.2026 & passed & \ref{sec:sys-errind} \\
-FT1 & Recalibration on the scale lines & 14.--15.12.2026 & planned & \ref{sec:sys-final-cal} \\
-FT2 & Plant identification at five distances & 15.12.2026 & planned & \ref{sec:sys-final-step} \\
-FT3 & Controller tuning at three distances & 15.12.2026 & planned & \ref{sec:sys-final-tune} \\
-FT4 & Final comparison at three distances & 15.12.2026 & planned & \ref{sec:sys-final-measure} \\
-FT5 & Error indication and panel while running & 14.12.2026 & passed & \ref{sec:sys-final-errors} \\
-FT6 & Distance reading against the scale & 15.12.2026 & planned & \ref{sec:sys-final-ruler} \\
-FT7 & Holding against the scale & 15.12.2026 & planned & \ref{sec:sys-final-hold} \\
-FT8 & Long run & 16.12.2026 & planned & \ref{sec:sys-final-long} \\
+FT1 & Recalibration on the scale lines & 15.12.2026 & passed & \ref{sec:sys-final-cal} \\
+FT2 & Plant identification at five distances & 15.12.2026 & passed & \ref{sec:sys-final-step} \\
+FT3 & Controller tuning at three distances & 15.12.2026 & passed & \ref{sec:sys-final-tune} \\
+FT4 & Final comparison at three distances & 15.12.2026 & passed & \ref{sec:sys-final-measure} \\
+FT5 & Error indication and panel while running & 14.--15.12.2026 & passed & \ref{sec:sys-final-errors} \\
+FT6 & Distance reading against the scale & 15.12.2026 & passed & \ref{sec:sys-final-ruler} \\
+FT7 & Holding against the scale & 15.12.2026 & passed & \ref{sec:sys-final-hold} \\
+FT8 & Long run & 15.12.2026 & passed & \ref{sec:sys-final-long} \\
+FT9 & Operator panel, indication, PC application & 15.12.2026 & passed & \ref{sec:sys-final-panel} \\
 \bottomrule
 \end{tabular}
 \end{table}

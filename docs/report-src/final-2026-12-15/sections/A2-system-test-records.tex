@@ -1,40 +1,96 @@
 \section{Test Records}\label{app:sys}
 
-This appendix lists the logs of the test series in Sections~\ref{sec:hw-tests} and~\ref{sec:sys} and
-holds the oscilloscope screenshots that support them. All screenshots are from the Keysight MSO-X~3012T with \(\times\)10
-probes; the panel titles were added afterwards. The scripts that drove the oscilloscope and the LinMot drive are
-in the project repository (\texttt{docs/tests/system}).
+This appendix maps every function of the functional specification to the test series that verify it,
+lists the logs of all series, holds the oscilloscope captures of the hardware tests and gives the records
+of series FT9, which checks the operator panel, the indication and the PC application case by case. All
+screenshots are from the Keysight MSO-X~3012T with \(\times\)10 probes; the panel titles were added
+afterwards. The scripts that drove the oscilloscope, the LinMot drive and the test series are in the
+project repository (\texttt{docs/tests/system}).
+
+\subsection{Requirement Coverage}\label{app:sys-cover}
+
+Table~\ref{tab:sys-cover} names, for each function of Section~\ref{sec:functions}, the series that verify
+it. The series are listed in Table~\ref{tab:sys-series}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Functions of the functional specification and the test series that verify them.}
+\label{tab:sys-cover}
+\begin{tabular}{@{}lp{0.47\linewidth}p{0.36\linewidth}@{}}
+\toprule
+Function & Content & Verified by \\ \midrule
+F1 & \raggedright Distance measurement & \raggedright ST2, FT1, FT6 \tabularnewline
+F2 & \raggedright Voltage to distance with a calibration curve & \raggedright ST2, FT1, FT6, FT9 \tabularnewline
+F3 & \raggedright Filtering of the measurement & \raggedright ST4, FT3, FT4 \tabularnewline
+F4 & \raggedright Acceleration of the movable platform & \raggedright FT9 \tabularnewline
+F5s & \raggedright Estimate between sensor updates (Kalman filter) & \raggedright ST4, FT3, FT4 \tabularnewline
+F6, F7 & \raggedright Deviation and control signal at a constant interval & \raggedright ST4, FT3, FT4, FT7 \tabularnewline
+F8 & \raggedright Speed and direction command to the motor & \raggedright HT1 \tabularnewline
+F9 & \raggedright Limits of speed and acceleration & \raggedright FT9 (speed); acceleration by design
+(Section~\ref{sec:fw-linmot}) \tabularnewline
+F10s & \raggedright Switching between controllers & \raggedright FT3, FT4, FT9 \tabularnewline
+F11 & \raggedright Link from the moving to the stationary part & \raggedright HT2, ST2 \tabularnewline
+F12 & \raggedright Link from the stationary to the moving part & \raggedright HT2, ST5, FT5, FT9 \tabularnewline
+F13 & \raggedright Exchange with the PC application & \raggedright HT2, ST4, FT9 \tabularnewline
+F14 & \raggedright Desired distance set in the PC application & \raggedright ST4, FT7 \tabularnewline
+F15 & \raggedright Display of desired and actual distance and deviation & \raggedright ST4, FT9 \tabularnewline
+F16 & \raggedright Start and stop from the PC application & \raggedright ST4, FT9 \tabularnewline
+F17 & \raggedright Stop button SW1 in any state & \raggedright ST1, FT5, FT9 \tabularnewline
+F18 & \raggedright Detection of lost or out-of-range readings and lost links & \raggedright ST1, ST5, FT5 \tabularnewline
+F19 & \raggedright Stop on faults that meet the shutdown criteria & \raggedright ST1, FT5, FT8 \tabularnewline
+F20 & \raggedright State, links, faults and warnings on the LEDs of both nodes & \raggedright ST5, FT5, FT9 \tabularnewline
+F21 & \raggedright Status and faults reported to the PC application & \raggedright ST5, FT5, FT8, FT9 \tabularnewline
+F22 & \raggedright Test points & \raggedright HT4; assembly (Appendix~\ref{app:asm-records}) \tabularnewline
+F23 & \raggedright Real-time plot in the PC application & \raggedright ST4, FT9 \tabularnewline
+F24 & \raggedright Log to file & \raggedright All series with logs (Table~\ref{tab:sys-logs}) \tabularnewline
+F25s & \raggedright Summary of tracking performance & \raggedright ST4, FT3, FT4 (Measure) \tabularnewline
+F26, F27 & \raggedright Division and reliability of the supply & \raggedright HT3, HT4 \tabularnewline
+F28 & \raggedright Mechanical envelope & \raggedright Assembled system (Section~\ref{sec:sys-setup}) \tabularnewline
+F29s & \raggedright Replaceable modules & \raggedright By design (Section~\ref{sec:sysdesign}) \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Logs}\label{app:sys-logs}
 
-The PC application logs every session; the paths in Table~\ref{tab:sys-logs} are relative to the folder
-\texttt{pc-app} of the project repository.
+The PC application logs every session. In Table~\ref{tab:sys-logs}, paths starting with
+\texttt{docs/} are relative to the project repository, all others to its folder \texttt{pc-app}.
 
 \begin{table}[H]
 \centering
 \small
 \caption{Logs of the test series.}
 \label{tab:sys-logs}
-\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.80\linewidth}@{}}
 \toprule
 Series & Logs \\ \midrule
-HT2 & Oscilloscope captures \texttt{docs/images/rs422-link/} \\
-HT4 & Oscilloscope captures \texttt{docs/images/ripple-system/}, \texttt{docs/images/ripple-bench/} \\
-ST1 & \texttt{docs/tests/system/logs/} (\texttt{errtest.py}) \\
-ST2 & \texttt{calibrations/calibration-20261117-*.json}; output steps
-\texttt{data/sensor-steps/2026-11-26/sweep-A..D.csv} \\
-ST3 & \texttt{data/step/2026-11-19/}, \texttt{data/step/2026-11-20/}: one file per run with the recording
+HT2 & Oscilloscope captures \path{docs/images/rs422-link/} \\
+HT4 & Oscilloscope captures \path{docs/images/ripple-system/}, \path{docs/images/ripple-bench/} \\
+ST1 & \path{docs/tests/system/logs/} (\path{errtest.py}) \\
+ST2 & \path{calibrations/calibration-20261117-*.json}; output steps
+\path{data/sensor-steps/2026-11-26/sweep-A..D.csv} \\
+ST3 & \path{data/step/2026-11-19/}, \path{data/step/2026-11-20/}: one file per run with the recording
 and the fit \\
-ST4 & \texttt{data/pid/2026-11-19/} (SIMC settings); \texttt{data/operate/2026-11-24/} to
-\texttt{2026-12-11/}: one CSV file per session (time, setpoint, distance, platform position, speed command,
-state, errors); \texttt{data/measurements/}: the latest Measure of each controller \\
-ST5 & Errors window of the PC application; \texttt{data/operate/2026-12-11/} \\
-FT1--FT7 & \todo{paths of the final logs} \\
+ST4 & \path{data/pid/2026-11-19/} (SIMC settings); \path{data/operate/2026-11-24/} to
+\path{2026-12-11/}: one CSV file per session (time, setpoint, distance, platform position, speed command,
+state, errors); \path{data/measurements/}: the latest Measure of each controller \\
+ST5 & Errors window of the PC application; \path{data/operate/2026-12-11/} \\
+FT1 & \path{calibrations/calibration-20261215-*.json} \\
+FT2 & \path{data/step/2026-12-15/}; \path{docs/tests/system/logs/steps-2026-12-15.jsonl} \\
+FT3, FT4 & \path{docs/tests/system/logs/series-2026-12-15.jsonl}; \path{data/operate/2026-12-15/};
+hand tests \path{docs/tests/system/logs/hand-tune-2026-12-15/} \\
+FT5 & \path{docs/tests/system/logs/ft5-2026-12-14.txt} (recording of the state and the error ids) \\
+FT6, FT7 & \path{docs/tests/system/logs/ruler-2026-12-15.jsonl}, \path{hold-2026-12-15.jsonl} \\
+FT8 & \path{docs/tests/system/logs/long-2026-12-15.jsonl}; \path{data/operate/2026-12-15/} \\
+FT9 & \path{docs/tests/system/logs/ft9-2026-12-15.txt} (recording of the state, the controller and the error ids) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{RS-422 Link}
+\subsection{Oscilloscope Captures of the Hardware Tests}\label{app:sys-scope}
+
+\subsubsection{RS-422 Link}
 
 Series HT2 (Section~\ref{sec:hw-comm}) measured the link in both directions.
 Figure~\ref{fig:sys-rs422-s2c} shows the direction from the sensor node to the control node, and
@@ -62,7 +118,7 @@ stays at \SI{0.2}{V} with only crosstalk from the frame. The grid labels belong 
 \label{fig:sys-rs422-fault}
 \end{figure}
 
-\subsection{Buck Converter at Full Load}
+\subsubsection{Buck Converter at Full Load}
 
 Figure~\ref{fig:sys-buck} shows the switch node of the sensor node's buck converter in the assembled
 system (series HT4).
@@ -77,7 +133,7 @@ the inductor current never reaches zero (continuous conduction mode).}
 \label{fig:sys-buck}
 \end{figure}
 
-\subsection{Supply Ripple}
+\subsubsection{Supply Ripple}
 
 The method and the results of series HT4 are given in Section~\ref{sec:sys-ripple} and
 Table~\ref{tab:sys-ripple}. Figures~\ref{fig:sys-ripple-sensor} to~\ref{fig:sys-ripple-bench-analog}
@@ -126,3 +182,182 @@ on the digital-side ground pin (board~1 of the control node: TG2; board~2 of the
 \caption{Analog rails of both boards alone on the bench, ground clip on TP16.}
 \label{fig:sys-ripple-bench-analog}
 \end{figure}
+
+\subsection{FT9 -- Operator Panel, Indication and PC Application}\label{app:sys-ft9}
+
+Series FT9 checks every function of the operator panel, the LEDs of both nodes, the indication in the PC
+application and the controller list and curve handling that the series of Section~\ref{sec:sys} do not
+cover, and the corner cases of operating the servo with and without the PC. Each case has a yes/no
+result. The cases that earlier series already cover are not repeated; Table~\ref{tab:sys-cover} names
+them.
+
+\testtable{
+Test series & FT9\\
+Test name & Operator panel, LEDs, indication in the PC application, controller list and curve handling\\
+Date & 15.12.2026\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Verify that every button gesture, LED state and indication works as designed, that the PC
+application and the nodes always show the same state, and that the servo can be operated without the
+PC\\
+Verifies & F2, F4, F9, F10s, F12, F13, F15--F17, F20, F21, F23\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target and a hand as the target\\
+Setup & Section~\ref{sec:sys-setup}; flagship controller; drive homed and zero taken unless a case says
+otherwise; the PC application recording every change of the state, the controller and the error ids with
+its time\\
+Settings & Setpoint \SI{500}{mm}\\
+Software & PC application (Section~\ref{sec:pc-apps})\\
+Firmware & Normal firmware of both nodes as of 15.12.2026\\
+}
+
+\textbf{Procedure.} The cases run in the order of the tables, except the reset of the control node,
+which runs last because the drive must be homed again after it. For each case, perform the action and
+compare the platform, the LEDs (Tables~\ref{tab:fw-leds} and~\ref{tab:fw-panel}) and the PC application
+with the expected reaction.
+
+\newcommand{\ftcase}[4]{#1 & \raggedright #2 & \raggedright #3 & #4 \tabularnewline}
+\newenvironment{fttable}[2]{\begin{table}[H]\centering\small\caption{#1}\label{#2}%
+\begin{tabular}{@{}p{0.05\linewidth}p{0.385\linewidth}p{0.385\linewidth}p{0.08\linewidth}@{}}\toprule
+Case & Action & Expected & Result \\ \midrule}{\bottomrule\end{tabular}\end{table}}
+
+\subsubsection{Stop Button SW1}
+
+\begin{fttable}{FT9, stop button SW1 (Section~\ref{sec:fw-estop}). SW1 while running and during a
+calibration is covered by ST1 and FT5.}{tab:ft9-sw1}
+\ftcase{A1}{Press SW1 while stopped, then release it}{``Stop button SW1 pressed'' while held, LD3
+blinking, no motion; cleared on release}{\passed}
+\ftcase{A2}{Hold SW1; Start in the PC application and with the USER button of the control node}{Both
+refused, the PC application names SW1 as the reason; LD3 keeps blinking}{\passed}
+\ftcase{A3}{Press SW1 during a step response (open loop)}{Motion stops at once, the step run is aborted
+with the reason shown}{\passed}
+\end{fttable}
+
+\subsubsection{LEDs of the Control Node}
+
+\begin{fttable}{FT9, LEDs of the control node (Table~\ref{tab:fw-leds}). LD10 on for ``Drive not
+following'' is covered by FT5.}{tab:ft9-leds-ctrl}
+\ftcase{B1}{Stopped; running; SW1 pressed}{LD3 off; on; blinking}{\passed}
+\ftcase{B2}{Calibration sweep and step response running}{LD3 on}{\passed}
+\ftcase{B3}{Target in range; target out of the beam; DA15 cable pulled}{LD6 on; blinking; off}{\passed}
+\ftcase{B4}{PC application connected; closed}{LD4 on; off within about \SI{1}{s}}{\passed}
+\ftcase{B5}{After a reset, before and after the zero is taken}{LD10 blinking; off}{\passed}
+\ftcase{B6}{DA15 cable pulled for \SI{1}{s}; corrupt requests sent to the control node}{LD8 blinking for
+about \SI{1}{s} after each}{\passed}
+\ftcase{B7}{Missed deadline}{LD8 on}{--}
+\end{fttable}
+
+Case B7 cannot be caused since the deadline fix of series FT8: no operation waits \SI{5}{ms} or longer in
+normal use. Before the fix the warning was active while running, as FT8 reports.
+
+\subsubsection{LEDs of the Sensor Node}
+
+\begin{fttable}{FT9, LEDs of the sensor node (Table~\ref{tab:fw-panel}). Controllers 1--3 selected with
+the button and the LEDs going off during a reset of the control node are covered by FT5.}{tab:ft9-leds-sens}
+\ftcase{H1}{Two temporary controllers added in slots 4 and 5 and selected, then deleted}{LD9 (blue), then
+LD8 (orange); after the deletion the selection falls back to another controller and its LED is
+on}{\passed}
+\ftcase{H2}{USER button held for \SI{2}{s}, then for \SI{3}{s} or longer}{Only the selected LED; all five
+LEDs on from \SI{3}{s}}{\passed}
+\ftcase{H3}{DA15 cable pulled, then plugged in}{LD6 and the controller LED off within \SI{150}{ms}; back
+when the link returns}{\passed}
+\ftcase{H4}{USER button clicked while the DA15 cable is pulled}{No change of the controller after the link
+returns}{\passed}
+\end{fttable}
+
+\subsubsection{Indication in the PC Application}
+
+\begin{fttable}{FT9, indication in the PC application (Section~\ref{sec:pc-apps}). Each error id by name,
+latching and Clear are covered by ST5 and FT5.}{tab:ft9-pc}
+\ftcase{C1}{No error; a holding or blocking error; a warning only}{State indicator in its normal colour;
+red; orange}{\passed}
+\ftcase{C2}{Click on the state indicator}{Errors window with the active and the latched errors, each with
+its time, class and what to do}{\passed}
+\ftcase{C3}{Corrupt bytes sent to the control node on the PC link}{``Errors on the PC link'' latched, LD8
+blinking}{\passed}
+\ftcase{C4}{Accelerometer fault of the sensor node; invalid controller list in flash}{``Sensor node
+fault''; ``Controller list reset to presets''}{--}
+\ftcase{C5}{Running: setpoint, distance and deviation}{Shown and plotted in real time}{\passed}
+\end{fttable}
+
+Case C4 needs a hardware fault or an erased controller list, so it was run on the simulator only, where
+both ids appear by name.
+
+\subsubsection{PC Application and Nodes in Step}
+
+\begin{fttable}{FT9, PC application and nodes in step. The controller changed with the sensor node's
+button is covered by FT5, the setpoint changed while running by FT7.}{tab:ft9-sync}
+\ftcase{D1}{Start, then Stop in the PC application}{Servo runs, then stops; LD3 follows}{\passed}
+\ftcase{D2}{Start, then stop with the USER button of the control node}{The PC application switches to
+running (Stop button, plot, log file), then to stopped without an error}{\passed}
+\ftcase{D3}{Controller changed in the PC application, stopped and running}{The LED of the sensor node
+follows}{\passed}
+\ftcase{D4}{Zero taken in the PC application}{``No zero taken'' clears; LD10 off}{\passed}
+\end{fttable}
+
+\subsubsection{Button Gestures and Refusals}
+
+\begin{fttable}{FT9, button gestures and refused actions (Table~\ref{tab:fw-panel}).}{tab:ft9-buttons}
+\ftcase{E1}{USER button of the control node held for \SI{2}{s}}{Nothing}{\passed}
+\ftcase{E2}{USER button of the sensor node held for \SI{2}{s}}{Nothing}{\passed}
+\ftcase{E3}{USER button of the sensor node held for \SI{3}{s} while running}{Zero refused, the servo keeps
+running}{\passed}
+\ftcase{E4}{USER button of the control node with no zero taken}{No start; LD10 keeps blinking}{\passed}
+\ftcase{E5}{Start with the target out of the beam, then bring it back}{Starts and holds; follows when the
+target is back}{\passed}
+\end{fttable}
+
+\subsubsection{Operation Without the PC and Lost Nodes}
+
+\begin{fttable}{FT9, operation without the PC and lost nodes. The USB cable pulled while running is
+covered by FT5.}{tab:ft9-nopc}
+\ftcase{F1}{PC application closed: take the zero with the button, select a controller, start, follow a
+hand, stop}{All works; LD4 off}{\passed}
+\ftcase{F2}{PC application started while the servo runs from the button}{Connects and shows running, the
+selected controller and the latched errors}{\passed}
+\ftcase{F3}{PC application closed while running}{The servo keeps running; LD4 off}{\passed}
+\ftcase{F4}{Reset of the sensor node while running}{Stop, ``Sensor node disconnected''; stays stopped when
+the sensor node is back}{\passed}
+\ftcase{F5}{Reset of the control node while running}{Motion stops; after the restart ``No zero taken'',
+LD10 blinking; the drive must be homed again}{\passed}
+\end{fttable}
+
+\subsubsection{Controller List}
+
+\begin{fttable}{FT9, controller list edited from the PC application.}{tab:ft9-list}
+\ftcase{I1}{Add a controller (Operate: Add; Compare: Save as new)}{Appears in both selections and in the
+control node}{\passed}
+\ftcase{I2}{Add settings equal to an existing controller}{OK and Save as new disabled, ``Same settings as
+controller \textit{n}''}{\passed}
+\ftcase{I3}{Edit $K_p$, $T_i$, $T_d$, $T_f$, $\sigma_A$, Kalman filter and Smith predictor while
+stopped}{The control node reads back the new values; the next run uses them}{\passed}
+\ftcase{I4}{Edit, add or delete while running}{Refused: ``Stop the servo to change the list''}{\passed}
+\ftcase{I5}{Delete a controller that is not selected; delete the selected one}{Removed from both
+selections and the control node; the selection falls back to another controller}{\passed}
+\ftcase{I6}{Fill all five slots, then Add}{Refused: ``the list is full''}{\passed}
+\ftcase{I7}{Reset of the control node after the changes (case F5)}{The list is kept as edited}{\passed}
+\end{fttable}
+
+\subsubsection{Calibration Curve and Measured Quantities}
+
+\begin{fttable}{FT9, calibration curve from a file and the remaining measured quantities. Writing the curve
+of a fresh sweep is covered by FT1.}{tab:ft9-curve}
+\ftcase{J1}{Open an older calibration file in Calibrate and write it to the control node}{The control node
+reads back that curve; the distance reading changes accordingly}{\passed}
+\ftcase{J2}{Write a curve while running}{Refused: ``stores the curve only while stopped''}{\passed}
+\ftcase{J3}{Reset of the control node after writing (case F5)}{The curve is kept}{\passed}
+\ftcase{J4}{Cancel a calibration sweep halfway}{The platform stops; the stored curve is
+unchanged}{\passed}
+\ftcase{K1}{Platform moved by hand and by the servo}{The acceleration registers of the control node follow
+the motion}{\passed}
+\ftcase{K2}{Speed command in all logs of 15.12.2026}{Never above \SI{500}{mm/s}}{\passed}
+\end{fttable}
+
+After the series, the curve of FT1 and the three presets were written back, and the reading on the
+\SI{500}{mm} line was checked against the scale.
+
+\textbf{Analysis.} The PC application and the nodes showed the same state in every case, whichever side
+caused the change, so an operator sees the same servo on the LEDs and on the screen. The servo can be set
+up, started and stopped without the PC, and closing or reconnecting the PC application does not disturb a
+run. Every refused action names its reason. Two cases, a missed deadline and the faults that need a broken
+part or an erased list, could not be caused on the rig.
+
+\textbf{Verdict.} \passed{} for every case run.

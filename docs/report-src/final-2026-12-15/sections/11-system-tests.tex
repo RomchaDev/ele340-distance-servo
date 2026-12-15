@@ -262,16 +262,16 @@ servo, the buttons and the LEDs are tested in series FT5 (Section~\ref{sec:sys-f
 % =============================================================================================
 \subsection{Final Tests}\label{sec:sys-final}
 
-The final series were run on 14.--16.12.2026, after the firmware, the controller list and the error
+The final series were run on 14.--15.12.2026, after the firmware, the controller list and the error
 handling were complete. They recalibrate the distance sensor, identify the plant again at five
 distances, tune and compare the three controllers at three distances, test the error indication with
-the servo running, and measure the accuracy of the distance against an independent scale. For the
+the servo running, measure the accuracy of the distance against an independent scale, and check the
+operator panel and the PC application case by case. For the
 series that need a known distance, a paper strip lies on the desk along the beam, with a line every
 \SI{100}{mm} from 200 to \SI{1500}{mm} and its zero at the sensor's front face when the movable platform
 is at the zero. With the platform at the zero, the distance to a target on a line is the line's value;
 elsewhere it is the line's value minus the platform position, which the control node knows from the step
-pulses (one increment of \SI{5}{\micro m} per pulse, Section~\ref{sec:fw-linmot}). A series not run yet
-is marked as planned.
+pulses (one increment of \SI{5}{\micro m} per pulse, Section~\ref{sec:fw-linmot}).
 
 % ---------------------------------------------------------------------------------------------
 \needspace{0.35\textheight}
@@ -661,7 +661,8 @@ least one of the runs misses its target. Final flagship with the large white tar
 runs.}
 \label{tab:sys-ft4}
 \setlength{\tabcolsep}{4pt}
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llrrrrrrr@{}}
 \toprule
 Controller & Line & P1 [s] & P2 [mm] & P3 [s] & P5 & P4 [mm] & P6a & P6c \\ \midrule
 Flagship & 40 & 0.15 & 1.2 (0.0--2.6) & 0.22 & 1.2 / 0.1 & 6.0 / 19.8 & 87 & 1.32 \\
@@ -687,7 +688,7 @@ Hand & 40 & 0.15 & 1.5 (0.3--2.3) & 0.22 & 0.7 (0.3--1.3) / 0.9 & 5.1 / 20.0 & 8
 Hand & 60 & 0.16 & 1.8 (0.0--3.1) & \textbf{0.56 (0.26--1.07)} & 2.6 (2.2--2.9) / 0.3 & 5.1 / 20.0 & 87 & 1.23 \\
 Hand & 90 & 0.15 & 0.7 (0.4--1.2) & 0.21 & \textbf{4.3 (3.1--6.4)} / 0.1 & 5.6 / 19.9 & 87 & \textbf{1.44} \\
 \bottomrule
-\end{tabular*}
+\end{tabular}}
 \end{table}
 
 \textbf{Analysis.} The pattern of series ST4 holds at every distance. The flagship rises in
@@ -983,3 +984,18 @@ following'', because the hand moved with the platform during the drive check (se
 
 \textbf{Verdict.} \passed{} for running ten minutes without a fault; the missed-deadline warning
 was start jitter of the \SI{1}{ms} operations and no longer appears after the change.
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.25\textheight}
+\subsubsection{FT9 -- Operator Panel, Indication and PC Application}\label{sec:sys-final-panel}
+
+Series FT9 checks, case by case, every function of the operator panel and the LEDs of both nodes, the
+indication in the PC application, the editing of the controller list and the curve from the PC
+application, and the corner cases of operating the servo with and without the PC: 45 cases with a yes or
+no result, 43 of them run on the rig, listed with their expected reaction in Appendix~\ref{app:sys-ft9}. The PC application and the
+nodes showed the same state in every case, the servo could be set up, started and stopped without the PC,
+and every refused action named its reason. A missed deadline and the faults that need a broken part or an
+erased controller list could not be caused on the rig.
+
+\textbf{Verdict.} \passed{} for every case run.
+

@@ -1,0 +1,26 @@
+17:40:58 conn=COM7 state=running ctrl=1 active=0 latched=0 [] d=491 p=0.0
+17:42:55 conn=COM7 state=running ctrl=1 active=64 latched=64 ['Target too far or no reading'] d=689 p=2.2
+17:43:03 conn=COM7 state=running ctrl=1 active=0 latched=64 [] d=522 p=0.0
+17:43:07 conn=COM7 state=running ctrl=1 active=128 latched=192 ['Target out of reach'] d=450 p=0.0
+17:43:09 conn=COM7 state=running ctrl=1 active=0 latched=192 [] d=484 p=0.0
+17:43:14 conn=COM7 state=running ctrl=1 active=128 latched=192 ['Target out of reach'] d=442 p=0.0
+17:43:21 conn=COM7 state=running ctrl=1 active=0 latched=192 [] d=491 p=0.0
+17:43:25 conn=COM7 state=running ctrl=1 active=128 latched=192 ['Target out of reach'] d=555 p=205.0
+17:43:27 conn=COM7 state=running ctrl=1 active=0 latched=192 [] d=517 p=205.0
+17:45:51 conn=COM7 state=running ctrl=2 active=0 latched=192 [] d=491 p=0.0
+17:46:08 conn=COM7 state=running ctrl=3 active=0 latched=192 [] d=491 p=0.0
+17:46:13 conn=COM7 state=running ctrl=1 active=0 latched=192 [] d=491 p=0.0
+17:48:19 conn=COM7 state=stop button ctrl=1 active=4 latched=196 ['Stop button SW1 pressed'] d=500 p=48.1
+17:48:20 conn=COM7 state=stopped ctrl=1 active=0 latched=196 [] d=499 p=48.1
+17:48:39 conn=COM7 state=stopped ctrl=2 active=0 latched=196 [] d=493 p=48.1
+17:48:43 conn=COM7 state=stopped ctrl=3 active=0 latched=196 [] d=490 p=48.1
+17:48:44 conn=COM7 state=stopped ctrl=1 active=0 latched=196 [] d=499 p=48.1
+17:48:46 conn=COM7 state=running ctrl=1 active=0 latched=196 [] d=500 p=44.4
+17:49:18 conn=COM7 state=running ctrl=1 active=0 latched=0 [] d=519 p=26.4
+17:49:18 conn=None state=None ctrl=None active=0 latched=0 [] d=None p=None
+17:49:34 conn=COM7 state=running ctrl=1 active=0 latched=196 [] d=500 p=37.3
+17:50:26 conn=COM7 state=running ctrl=1 active=264 latched=460 ['Sensor node disconnected', 'Errors on the sensor link'] d=491 p=0.0
+17:50:27 conn=COM7 state=stopped ctrl=1 active=264 latched=460 ['Sensor node disconnected', 'Errors on the sensor link'] d=491 p=0.0
+17:50:27 conn=COM7 state=stopped ctrl=1 active=8 latched=460 ['Sensor node disconnected'] d=491 p=0.0
+17:50:38 conn=COM7 state=stopped ctrl=1 active=256 latched=4556 ['Errors on the sensor link'] d=525 p=0.0
+17:50:39 conn=COM7 state=stopped ctrl=1 active=0 latched=4556 [] d=528 p=0.0

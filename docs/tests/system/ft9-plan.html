@@ -1,0 +1,112 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>FT9 coverage plan</title>
+<style>body{font-family:Segoe UI,sans-serif;max-width:1100px;margin:24px auto;color:#1b2a4a}
+table{border-collapse:collapse;width:100%;margin:8px 0 22px}th,td{border:1px solid #c8cfdc;padding:5px 8px;vertical-align:top;font-size:14px}
+th{background:#eef2f8;text-align:left}td.c{color:#2e7d32}td.n{color:#b23c17;font-weight:600}td.x{color:#777}
+h2{margin-top:28px;border-bottom:2px solid #1b2a4a}small{color:#555}</style></head><body>
+<h1>FT9 &ndash; coverage of every function, indication and corner case</h1>
+<p><small>Covered = already tested and documented (series named). <b>NEW</b> = to run in FT9. Not testable = needs a fault we cannot cause safely; documented with the reason.
+Arthur reports LEDs; the laptop logs state, controller and errors with times.</small></p>
+
+<h2>A. Stop button SW1 (F17)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>A1</td><td>SW1 while running</td><td>Stop at once, &ldquo;Stop button SW1 pressed&rdquo;, LD3 blinking; stays stopped after release</td><td class="c">FT5, ST1</td></tr>
+<tr><td>A2</td><td>SW1 during calibration and during the step response</td><td>Motion stops, run aborted, error shown</td><td class="c">ST1 (calibration)</td><td></td></tr>
+<tr><td>A3</td><td>SW1 held, Start in the app and with the control node button</td><td>Both refused, reason named in the app; LD3 keeps blinking</td><td class="n">NEW</td></tr>
+<tr><td>A4</td><td>SW1 pressed while stopped</td><td>Error set, LD3 blinking; cleared on release, no motion</td><td class="n">NEW</td></tr>
+<tr><td>A5</td><td>SW1 during a step response (Step screen)</td><td>Motion stops, step run aborted</td><td class="n">NEW</td></tr>
+</table>
+
+<h2>B. LEDs of the control node (F20, Table 21)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>B1</td><td>Stopped / running / SW1</td><td>LD3 off / on / blinking</td><td class="n">NEW (on/blink seen in FT5, not logged as LED)</td></tr>
+<tr><td>B2</td><td>Calibrating, step response (open loop)</td><td>LD3 on</td><td class="n">NEW</td></tr>
+<tr><td>B3</td><td>Sensor link OK / target out of the beam / DA15 pulled</td><td>LD6 on / blinking / off</td><td class="n">NEW (LD6 off seen in FT5)</td></tr>
+<tr><td>B4</td><td>App connected / app closed</td><td>LD4 on / off within about 1 s</td><td class="n">NEW</td></tr>
+<tr><td>B5</td><td>No zero / drive not following</td><td>LD10 blinking / on</td><td class="c">FT5 (on)</td><td></td></tr>
+<tr><td>B6</td><td>Link errors (DA15 pulled briefly, corrupt PC requests)</td><td>LD8 blinking</td><td class="n">NEW</td></tr>
+<tr><td>B7</td><td>Missed deadline</td><td>LD8 on</td><td class="x">Not testable since the fix (no misses left); the warning itself is shown in FT8 and its debugging</td></tr>
+</table>
+
+<h2>B2. LEDs of the sensor node (F20, Table 22)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>H1</td><td>Controllers 1&ndash;3 selected (button and app)</td><td>LD7 green / LD5 orange / LD3 red, only the selected one on</td><td class="c">FT5 (button); app side in D3</td></tr>
+<tr><td>H2</td><td>Controllers 4 and 5: two temporary slots added in the app, selected, then deleted</td><td>LD9 blue / LD8 orange; after the delete the selection falls back and its LED is on</td><td class="n">NEW</td></tr>
+<tr><td>H3</td><td>Sensor node button held: below 3 s and from 3 s on</td><td>Only the selected LED below 3 s; all five on from 3 s</td><td class="n">NEW (zero taken in FT5, LEDs not logged)</td></tr>
+<tr><td>H4</td><td>Control node lost: reset held, DA15 pulled</td><td>LD6 and the controller LED off within 150 ms; back when the link returns</td><td class="c">FT5 (reset)</td><td></td></tr>
+<tr><td>H5</td><td>DA15 pulled</td><td>Same as H4 from the sensor side</td><td class="n">NEW (observed with F5)</td></tr>
+<tr><td>H6</td><td>Sensor node button clicked while the control node is lost</td><td>Nothing changes after the link returns</td><td class="n">NEW</td></tr>
+<tr><td>H7</td><td>Communication test firmware: button on one node toggles LD3 on the other</td><td>As in the communication tests</td><td class="c">Communication tests (tasks 5.1&ndash;5.3)</td></tr>
+</table>
+
+<h2>C. Errors and warnings in the PC application (F21)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>C1</td><td>Each id reaches the errors window by name; latching; Clear</td><td>As Table 20</td><td class="c">ST5, FT5</td></tr>
+<tr><td>C2</td><td>State badge colour: grey/green normal, red for a blocking or holding error, orange for warnings only</td><td>Colours follow the errors</td><td class="n">NEW</td></tr>
+<tr><td>C3</td><td>Clicking the badge opens the errors window; active vs latched shown; time of each entry</td><td>As designed</td><td class="n">NEW (screenshot in FT5 only)</td></tr>
+<tr><td>C4</td><td>PC link errors: corrupt bytes sent on COM7</td><td>&ldquo;Errors on the PC link&rdquo; latched, LD8 blinking</td><td class="n">NEW</td></tr>
+<tr><td>C5</td><td>Target too close (&lt; 180 mm)</td><td>&ldquo;Target too close&rdquo;</td><td class="c">FT5 (partly: folds back, reported as out of reach)</td></tr>
+<tr><td>C6</td><td>No curve stored</td><td>Start refused, LD10 blinking</td><td class="c">ST1</td></tr>
+<tr><td>C7</td><td>Sensor node fault (accelerometer), invalid controller list in flash</td><td>&ldquo;Sensor node fault&rdquo;, &ldquo;Controller list reset to presets&rdquo;</td><td class="x">Not testable on the rig without a hardware fault or erasing the list; shown on the simulator</td></tr>
+</table>
+
+<h2>D. App and hardware stay in step (F12, F13, F16, F20)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>D1</td><td>Start / Stop in the app</td><td>Servo runs / stops; LD3 follows</td><td class="n">NEW</td></tr>
+<tr><td>D2</td><td>Start / Stop with the control node button</td><td>App switches to running (Stop button, plot, log) / stopped, no error</td><td class="n">NEW (start confirmed informally today)</td></tr>
+<tr><td>D3</td><td>Controller changed in the app, stopped and running</td><td>Sensor node LED follows</td><td class="n">NEW</td></tr>
+<tr><td>D4</td><td>Controller changed with the sensor node button</td><td>App selection follows</td><td class="c">FT5</td></tr>
+<tr><td>D5</td><td>Zero taken with the sensor node button / in the app</td><td>&ldquo;No zero&rdquo; clears in both</td><td class="c">FT5 (button)</td></tr>
+<tr><td>D6</td><td>Setpoint changed in the app while running</td><td>Platform moves to the new distance</td><td class="c">FT7</td></tr>
+</table>
+
+<h2>E. Buttons, gestures and refusals (F20)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>E1</td><td>Control node button held longer than 1 s</td><td>Nothing</td><td class="n">NEW</td></tr>
+<tr><td>E2</td><td>Sensor node button held 1&ndash;3 s</td><td>Nothing</td><td class="n">NEW</td></tr>
+<tr><td>E3</td><td>Sensor node button held 3 s while running</td><td>Zero refused, servo keeps running</td><td class="n">NEW</td></tr>
+<tr><td>E4</td><td>Control node button with no zero taken</td><td>No start, LD10 keeps blinking</td><td class="n">NEW</td></tr>
+<tr><td>E5</td><td>Start with the target out of the beam / out of reach</td><td>Starts and holds; follows when the target comes back</td><td class="n">NEW</td></tr>
+</table>
+
+<h2>F. Without the PC and PC corner cases (N7)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>F1</td><td>App closed: zero with the button, pick a controller, start, follow a hand, stop</td><td>All works, LD4 off</td><td class="n">NEW</td></tr>
+<tr><td>F2</td><td>App started while the servo runs from the button</td><td>App connects, shows running, the controller and latched errors</td><td class="n">NEW</td></tr>
+<tr><td>F3</td><td>App closed while running</td><td>Servo keeps running; LD4 off</td><td class="n">NEW</td></tr>
+<tr><td>F4</td><td>USB pulled while running</td><td>Servo keeps running; latched errors after reconnect</td><td class="c">FT5</td></tr>
+<tr><td>F5</td><td>Sensor node reset while running</td><td>Stop, &ldquo;Sensor node disconnected&rdquo;; stays stopped after it is back</td><td class="n">NEW (DA15 pull in FT5 is similar)</td></tr>
+<tr><td>F6</td><td>Control node reset while running</td><td>Motion stops; after restart &ldquo;No zero taken&rdquo;, drive must be re-homed</td><td class="n">NEW (reset while stopped in FT5); run last</td></tr>
+<tr><td>F7</td><td>Power cycle of the control node</td><td>Curve and controller list kept</td><td class="c">FT3/FT4 (kept after every flash)</td></tr>
+</table>
+
+<h2>G. PC application functions (F14&ndash;F16, F23, F24)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>G1</td><td>Set distance, live display of desired, actual, deviation; real-time plot</td><td>As designed</td><td class="c">ST4, FT7 (implicit)</td></tr>
+<tr><td>G2</td><td>Log file written for every run</td><td>CSV per session with all columns</td><td class="c">all FT logs</td></tr>
+
+<tr><td>G4</td><td>Measure, Compare, Calibrate, Step screens</td><td>As used</td><td class="c">FT1&ndash;FT4</td></tr>
+<tr><td>G5</td><td>Calibration cancelled midway</td><td>Platform stops, old curve kept</td><td class="n">NEW</td></tr>
+</table>
+<h2>I. Controller list from the PC application (F13, F16)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>I1</td><td>Add a new controller (Operate &ldquo;Add&rdquo; and Compare &ldquo;Save as new&rdquo;)</td><td>Appears in both dropdowns and in the node; sensor node LED of its slot when selected</td><td class="n">NEW</td></tr>
+<tr><td>I2</td><td>Add or save settings equal to an existing controller</td><td>OK / Save as new disabled, &ldquo;Same settings as controller n&rdquo;</td><td class="n">NEW</td></tr>
+<tr><td>I3</td><td>Edit Kp, Ti, Td, Tf, &sigma;<sub>a</sub>, Kalman and Smith of a controller while stopped</td><td>New values read back from the node; the next run uses them</td><td class="n">NEW (done ad hoc in the &sigma;<sub>a</sub> hand tests)</td></tr>
+<tr><td>I4</td><td>Edit, add or delete while running</td><td>Refused: &ldquo;Stop the servo to change the list&rdquo;</td><td class="n">NEW</td></tr>
+<tr><td>I5</td><td>Delete a controller that is not selected / the selected one</td><td>Gone from the dropdowns and the node; selection falls back to another, its LED on</td><td class="n">NEW</td></tr>
+<tr><td>I6</td><td>Fill all 5 slots, then Add</td><td>Refused: &ldquo;the list is full (5)&rdquo;</td><td class="n">NEW</td></tr>
+<tr><td>I7</td><td>Reset of the control node after changes</td><td>List kept as edited (stored in flash)</td><td class="n">NEW</td></tr>
+<tr><td>I8</td><td>Restore the three presets at the end</td><td>List as before FT9</td><td class="n">NEW (housekeeping)</td></tr>
+</table>
+
+<h2>J. Calibration curve from a file (F13)</h2>
+<table><tr><th>#</th><th>Case</th><th>Expected</th><th>Status</th></tr>
+<tr><td>J1</td><td>Write the curve of a fresh sweep</td><td>Stored, &ldquo;No curve&rdquo; never set</td><td class="c">FT1</td></tr>
+<tr><td>J2</td><td>Open an older calibration file (Calibrate &rarr; Open) and write it</td><td>Node reads back that curve; the distance reading changes accordingly</td><td class="n">NEW</td></tr>
+<tr><td>J3</td><td>Write while running</td><td>Refused: &ldquo;stores the curve only while stopped&rdquo;</td><td class="n">NEW</td></tr>
+<tr><td>J4</td><td>Reset after writing</td><td>Curve kept</td><td class="n">NEW (with I7)</td></tr>
+<tr><td>J5</td><td>Write today's curve back</td><td>Reading as before, checked on a scale line</td><td class="n">NEW (housekeeping)</td></tr>
+</table>
+
+<p><b>Order on the rig</b> (about 55 min): C2&ndash;C4, B4, D1&ndash;D3, H2, H3, B1&ndash;B3, B6, A3&ndash;A5, E1&ndash;E5, I1&ndash;I6, J2, J3, G5, F1&ndash;F3, F5 with H5, H6, then F6 last (it needs re-homing), checking I7 and J4 after it, then I8 and J5.</p>
+</body></html>
