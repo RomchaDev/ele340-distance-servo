@@ -28,10 +28,17 @@ float Pid_Step(Pid *p, float y, float r, const PidGains *g, float ff, const PidS
         p->yf1 = y;
         p->e1 = Deadband(y - s->offset - r, s->dead);
         p->reset = false;
+        p->rest = false;
     }
     float a = tf / (tf + ts);
     float yf = a * p->yf1 + (1.0f - a) * y;
-    float e = Deadband((s->lowpass ? yf : y) - s->offset - r, s->dead);
+    float raw = (s->lowpass ? yf : y) - s->offset - r;
+    // Hysteresis for a still target: the reading flips between two sensor steps (2 dead apart), so a
+    // correction starts only past 2 dead and runs until the error is back inside dead.
+    if (!s->still) p->rest = false;
+    else if (fabsf(raw) <= s->dead) p->rest = true;
+    else if (fabsf(raw) > 2.0f * s->dead) p->rest = false;
+    float e = p->rest ? 0.0f : Deadband(raw, s->dead);
 
     float up = kp * e;
     if (s->still)

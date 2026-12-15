@@ -10,6 +10,7 @@
 typedef struct {
     float ui1, e1, yf1;                     // integral, error and filtered distance of the last sample
     bool reset;                             // the next step starts without a jump or derivative kick
+    bool rest;                              // still target, error inside the deadband: wait for a full step
 } Pid;
 
 typedef struct {

@@ -22,15 +22,18 @@
 #define REACH_ERROR_MM 20.0f
 #define REACH_EDGE_MM  0.5f
 #define REACH_MS       500u
-// Drive not following: from an error of at least DRIVE_ERROR_MM (larger than any tracking lag, so a
-// target that moves with the slider is not taken for a stuck drive), after DRIVE_TRAVEL_MM of travel
+// Drive not following: from an error of at least DRIVE_ERROR_MM, after DRIVE_TRAVEL_MM of travel
 // towards the setpoint and DRIVE_SETTLE_MS (the sensor shows the travel ~70 ms late), the error must
-// have shrunk by DRIVE_MIN_SHARE of K x travel.
+// have shrunk by DRIVE_MIN_SHARE of K x travel. Judged once per run, on a move that starts within
+// DRIVE_START_MS of the start: a target that moves away as fast as the slider follows also leaves the
+// error unchanged, so the check needs a still target, and a drive that ignores the pulses (reset
+// without homing) does so from the first move.
 #define DRIVE_ERROR_MM  40.0f
 #define DRIVE_TRAVEL_MM 30.0f
 #define DRIVE_SETTLE_MS 150u
 #define DRIVE_MIN_SHARE 0.25f
 #define DRIVE_WINDOW_MS 2000u
+#define DRIVE_START_MS  1000u
 
 // The presets, tuned on the rig (docs/control-tuning-procedure.md, section 8).    Kp    Ti    Td    Tf     sigmaA
 static const ControllerSetup PRESETS[CTRL_SLOTS] = {
@@ -63,6 +66,8 @@ typedef enum { CHECK_IDLE, CHECK_ARMED, CHECK_WAIT } CheckStage;
 static CheckStage checkStage;
 static float checkPos, checkErr, checkTravel;
 static uint32_t checkTick;
+static uint32_t startTick;                  // last tick while stopped, so the start of the run
+static bool driveJudged;                    // the check of this run is done
 
 static uint16_t record_crc(const Record *r)
 {
@@ -165,9 +170,14 @@ static bool out_of_reach(float pos, float e)
 static bool drive_following(float pos, float e, bool init)
 {
     uint32_t now = HAL_GetTick();
+    if (driveJudged) return true;
     if (init || (checkStage != CHECK_IDLE && now - checkTick > DRIVE_WINDOW_MS)) checkStage = CHECK_IDLE;
     switch (checkStage) {
     case CHECK_IDLE:
+        if (now - startTick > DRIVE_START_MS) {
+            driveJudged = true;
+            return true;
+        }
         if (fabsf(e) >= DRIVE_ERROR_MM) {
             checkStage = CHECK_ARMED;
             checkPos = pos;
@@ -185,6 +195,7 @@ static bool drive_following(float pos, float e, bool init)
     default:
         if (now - checkTick < DRIVE_SETTLE_MS) return true;
         checkStage = CHECK_IDLE;
+        driveJudged = true;
         return fabsf(checkErr) - fabsf(e) >= DRIVE_MIN_SHARE * PLANT_K * checkTravel;
     }
 }
@@ -210,6 +221,8 @@ Result HandleControlLoop(void)
     App_IsRunning(&running);
     App_IsDistanceTimeout(&timeout);        // a stale distance must not drive the motor (hold)
     if (!running) {
+        startTick = HAL_GetTick();
+        driveJudged = false;
         reachPending = false;
         Errors_Set(ERR_OUT_OF_REACH, false);
     }

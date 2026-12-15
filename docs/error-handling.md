@@ -43,7 +43,7 @@ Every condition the operator may need to act on has its own id: one bit in regis
 - **Latched (register 231):** every bit that was active since the PC last cleared it, except the setup states 0 and 1 (always shown live). A short dropout between two PC polls is not lost. The PC writes a mask to register 231 to clear those bits; bits still active stay set.
 - When the sensor link is lost, the range, sensor-node and return-link bits are cleared: they would be stale.
 
-**Drive not following** (`controller.c`, `drive_following`): the drive ignores pulses after its reset until it is homed again, and a broken pulse cable looks the same. Checked only from an error of at least 40 mm (larger than any tracking lag, so a target moving with the slider is not taken for a stuck drive): once 30 mm of travel were sent towards the setpoint, and 150 ms later (the sensor shows the travel ~70 ms late), the error must have shrunk by at least a quarter of K × that travel; otherwise `ERR_DRIVE` and stop. A check not completed within 2 s is dropped.
+**Drive not following** (`controller.c`, `drive_following`): the drive ignores pulses after its reset until it is homed again, and a broken pulse cable looks the same. Judged once per run, on a move that starts within 1 s of the start (DRIVE_START_MS) from an error of at least 40 mm: a target moving away as fast as the slider follows also leaves the error unchanged (a false stop seen 2026-12-14), so the check needs the still target of a fresh start, and a drive that ignores the pulses does so from the first move. Then: once 30 mm of travel were sent towards the setpoint, and 150 ms later (the sensor shows the travel ~70 ms late), the error must have shrunk by at least a quarter of K × that travel; otherwise `ERR_DRIVE` and stop. A check not completed within 2 s is dropped.
 
 ## Error sources
 
@@ -65,7 +65,7 @@ Every condition the operator may need to act on has its own id: one bit in regis
 | Message could not be queued | both nodes | `RES_ERR_SEND` | – (a frame never queued gets no SEQ, so it is not counted as lost) |
 | Processor called with wrong operation type | processors | `RES_ERR_KIND` | register 16 |
 | Operation not run before its next period | scheduler (SysTick) | `missedCount` per operation | registers 232 + `OP_ID`; bit 10 |
-| E-stop pressed | EXTI interrupt | LinMot stopped at once, servo stopped | register 5; bit 2 |
+| Stop button SW1 pressed | EXTI interrupt | LinMot stopped at once, servo stopped | register 5; bit 2 |
 
 Not reported, on purpose: LinMot status (the drive gives no feedback; "drive not following" infers it), failed sends to the PC (the PC waits for each reply, so the transmit queue is empty when we reply), unknown message types (statistic only), errors during start-up (`Operations_Init` returns the first one to `Core_Start`, which `main()` does not act on; on the sensor node a sensor start failure is also sent as a status bit).
 
@@ -89,7 +89,7 @@ The part of the register map that reports errors; the complete map is in [commun
 
 | Address | Register | Source |
 |---|---|---|
-| 5 | servo state: 0 = stopped, 1 = running, 2 = e-stop, 3 = calibrating, 4 = open loop | application |
+| 5 | servo state: 0 = stopped, 1 = running, 2 = stop button SW1, 3 = calibrating, 4 = open loop | application |
 | 9 | active errors and warnings (bits above) | `errors.c` |
 | 10 | sensor link: lost frames | `StreamStats.lost` |
 | 11 | sensor link: receive errors | `StreamStats.errors` |
@@ -109,7 +109,7 @@ The LEDs are a summary for running without the PC; the PC shows every id by name
 
 | LED | Colour | Pin | On | Blinking | Off |
 |---|---|---|---|---|---|
-| LD3 – run | red | PE9 | running (any mode) | e-stop | stopped |
+| LD3 – run | red | PE9 | running (any mode) | stop button SW1 | stopped |
 | LD6 – sensor | green | PE15 | sensor link OK | holding (too close, too far, out of reach) or sensor node fault | sensor link lost |
 | LD4 – PC | blue | PE8 | PC connected | – | no PC |
 | LD10 – fault | red | PE13 | drive not following | no zero or no curve | – |
