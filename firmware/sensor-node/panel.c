@@ -6,6 +6,7 @@
 #define CLICK_MIN_MS        30u             // shorter: contact bounce
 #define CLICK_MAX_MS        1000u           // a click is shorter; 1-3 s does nothing
 #define HOLD_ZERO_MS        3000u
+#define RELEASE_QUIET_MS    150u            // a press ends once released this long; release bounce stays in the press
 #define REQUEST_SENDS       3u              // each request is sent this often, one per PANEL_PERIOD_MS
 #define CONTROL_LINK_TIMEOUT_MS 150u        // three panel state frames
 
@@ -24,7 +25,9 @@ static PanelState state;
 static uint32_t stateTick;
 static bool haveState;
 static bool wasPressed;
+static bool releasing;                      // released, but not yet for RELEASE_QUIET_MS
 static uint32_t pressTick;
+static uint32_t releaseTick;
 static PanelRequest request;                // number 0 = none yet
 static uint8_t sendsLeft;
 
@@ -64,14 +67,23 @@ static void show(bool linked, uint32_t held)
 Result HandleUserButton(bool pressed)
 {
     uint32_t now = HAL_GetTick();
-    if (pressed && !wasPressed) pressTick = now;
-    uint32_t held = pressed ? now - pressTick : 0u;
-    if (!pressed && wasPressed) {
-        uint32_t ms = now - pressTick;
+    if (pressed) {
+        if (!wasPressed && !releasing) pressTick = now;     // a new press, not release bounce
+        releasing = false;
+    } else if (wasPressed) {
+        releasing = true;
+        releaseTick = now;
+    } else if (releasing && now - releaseTick >= RELEASE_QUIET_MS) {
+        releasing = false;
+        uint32_t ms = releaseTick - pressTick;
         if (ms >= HOLD_ZERO_MS) ask(PANEL_TAKE_ZERO);
         else if (ms >= CLICK_MIN_MS && ms < CLICK_MAX_MS) ask(PANEL_NEXT_CONTROLLER);
+#if defined(FAULT_INJECTION)
+        else if (ms >= CLICK_MAX_MS) Sensor_SetStatusFlag(SENSOR_STATUS_INIT_ERROR, true);   // test build: a sensor node fault
+#endif
     }
     wasPressed = pressed;
+    uint32_t held = pressed || releasing ? (releasing ? releaseTick : now) - pressTick : 0u;
 
     bool linked = haveState && now - stateTick <= CONTROL_LINK_TIMEOUT_MS;
     Result r = Sensor_SetStatusFlag(SENSOR_STATUS_CONTROL_LINK_LOST, !linked && now > CONTROL_LINK_TIMEOUT_MS);
