@@ -1,0 +1,220 @@
+\section{The Interface Board ELE340\_GRSN}\label{sec:grsn}\label{sec:task62}
+
+The interface board ELE340\_GRSN connects the Discovery board at both the sensor node and the control
+node to the rest of the distance servo. It carries the RS-422 link between the nodes, the analog chain
+that filters and amplifies the distance sensor's signal, the stop button and the voltage supply rails
+for all of them. Both nodes use a fully populated ELE340\_GRSN with the same circuit
+(Section~\ref{sec:lay-boards}). They differ in what is connected: the distance sensor (on J3) on the sensor node and the LinMot card (in mikroBUS socket MB3
+of the shield) on the control node. This chapter describes each sub-circuit of the board with the
+current it draws, and shows that the voltage regulators can supply both nodes. The derivation of every
+current is in Appendix~\ref{app:cur}, and the complete schematic is in Appendix~\ref{app:sch}.
+
+Figure~\ref{fig:rail-loads} shows the supply rails and what each of them feeds. The buck converter U1
+makes the \SI{5}{V} rail V5 from a \SI{24}{V} input. From V5, the linear regulator U2 makes the digital
+rail V3.3\_D, and the voltage reference U4 makes the analog rail V3.3\_A and the bias voltage VBIAS
+(\SI{1.65}{V}). The analog circuits have their own rail, so that switching currents of the digital
+circuits do not disturb the distance measurement.
+
+\begin{figure}[H]
+\centering
+\makebox[\textwidth][c]{\includegraphics[width=1.1\textwidth]{figures/cur-rail-loads.png}}
+\caption{Supply rails of ELE340\_GRSN and their loads, with the estimated typical currents in orange
+(S: sensor node, C: control node). The distance sensor (green) is connected only on the sensor node,
+the LinMot card (red) only on the control node. Dots mark junctions.}
+\label{fig:rail-loads}
+\end{figure}
+
+The following subsections present the sub-circuits of ELE340\_GRSN, each with its function and an
+analysis of its current.\label{sec:current-assumptions} Typical values are the currents in normal
+operation, and maximum values the worst case that the supply must deliver over
+\SIrange{0}{70}{\celsius}. Where a datasheet gives no maximum, the maximum is the highest current the
+supply voltage allows. The Discovery board and the shield are estimated to draw \SI{100}{mA} from V5,
+none of it from USB, as given in the project tasks~\cite{course-tasks}. Component tolerances of a few
+percent, and currents below about \SI{1}{\percent} of the total estimated current on the rail they are
+connected to, are left out.
+
+\subsection{Voltage Supply Rails}\label{sec:grsn-supply}
+
+The supply sub-circuits are the buck converter U1 for V5, the linear regulator U2 for V3.3\_D and the
+voltage reference U4 for V3.3\_A and VBIAS. Figure~\ref{fig:sch-supplies} shows their schematics.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sch-buck.png}\\[6pt]
+\includegraphics[width=\linewidth]{figures/sch-ldo-ref.png}
+\caption{Supply sub-circuits of ELE340\_GRSN. Top: \SI{24}{V} input J1, jumper JMP1 and the buck
+converter U1 (LM22670), which makes V5. Bottom: the linear regulator U2 (MC33275), which makes
+V3.3\_D, and the voltage reference U4 (REF2033), which makes V3.3\_A and VBIAS.}
+\label{fig:sch-supplies}
+\end{figure}
+
+\subsubsection{5~V Buck Converter (U1)}\label{sec:grsn-5v}
+On the control node the \SI{24}{V} input comes through J1. The sensor node gets the \SI{24}{V} from
+the control node through the DA15 cable, and jumper JMP1 selects which of the two inputs feeds U1. The
+transient voltage suppressor TVS1 clamps voltage spikes on the input, and C1 and C2 supply the
+current pulses of the converter. U1 (LM22670-5.0~\cite{ds-lm22670}) switches the input onto the
+inductor L1 at about \SI{500}{kHz}. The Schottky diode D1 (MSS1P6~\cite{ds-mss1p6}) carries the inductor current while U1's switch is off, and C4
+smooths the output. A switching converter passes on power rather than current, so it draws less
+current from \SI{24}{V} than it delivers at \SI{5}{V} (Table~\ref{tab:current-summary}). We
+estimated its efficiency at \SI{70}{\percent} from the efficiency graph of the
+datasheet~\cite[Fig.~1, p.~6]{ds-lm22670}, as Appendix~\ref{app:cur-parts} shows.
+
+\subsubsection{Digital 3.3~V Regulator (U2)}\label{sec:grsn-digital}
+U2 (MC33275~\cite{ds-mc33275}) is a linear regulator from V5 to V3.3\_D, which feeds the RS-422
+transceiver and the stop button. It draws its load current plus its own quiescent current (called
+ground current in the datasheet) from V5: \SI{38.8}{mA} typical and \SI{58.6}{mA} maximum.
+
+\subsubsection{Analog Reference (U4)}\label{sec:grsn-analog}
+U4 (REF2033~\cite{ds-ref20xx}) makes V3.3\_A and VBIAS, which is exactly half of V3.3\_A, from V5. A
+voltage reference is far more precise than a regulator: the REF2033 has an initial accuracy of
+\SI{\pm0.05}{\percent}~\cite[p.~1]{ds-ref20xx}. The single-supply analog circuits need VBIAS as the
+middle of their range (Section~\ref{sec:grsn-sensor}). U4 draws \SI{2.46}{mA} typical and
+\SI{4.12}{mA} maximum from V5.
+
+\subsection{RS-422 Interface (U3)}\label{sec:grsn-rs422}
+
+The RS-422 interface connects the UART of the microcontroller to the link between the nodes.
+Figure~\ref{fig:sch-interfaces} shows the transceiver U3 with its terminations and the DA15 connector
+J2, through which the link and the \SI{24}{V} supply of the sensor node leave the board.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.60\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/sch-rs422.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.37\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/sch-da15.png}
+\end{minipage}
+\caption{RS-422 interface of ELE340\_GRSN. Left: transceiver U3 (ADM3488) with the terminations R1 and
+R3 and the series resistors R2 and R4 on the UART lines. Right: DA15 connector J2, which carries the
+two RS-422 pairs and the \SI{24}{V} supply (Vin\_DA15, Vout\_DA15) between the nodes.}
+\label{fig:sch-interfaces}
+\end{figure}
+
+The transceiver U3 (ADM3488~\cite{ds-adm3488}) turns the UART signals from and to the
+microcontroller into RS-422. Each bit is sent as the voltage difference between the two wires of a
+pair, so noise that reaches both wires equally cancels at the receiver. Each direction (RX and TX) has
+its own pair in the DA15 cable. R1 and R3 (\SI{120}{\ohm}) terminate the pairs, so the signal is
+absorbed at each end of the cable instead of reflected. R2 and R4 (\SI{68}{\ohm}) limit the current on
+the UART lines in case of a short circuit or another malfunction; in normal operation they have no
+noticeable effect.
+
+U3 draws a quiescent current of \SI{1.1}{mA} for its driver and receiver together~\cite[Table~2,
+p.~4]{ds-adm3488}. In addition, its driver pushes its output voltage through the terminations at
+both ends of the pair, \SI{60}{\ohm} in total. This line current, about \SI{37}{mA}, is the largest
+load on the V3.3\_D rail: U3 draws \SI{38.1}{mA} typical and \SI{57.5}{mA} maximum from V3.3\_D, on
+both nodes.
+
+\subsection{Analog Chain of the Distance Sensor (U5, U6)}\label{sec:grsn-sensor}
+
+The analog chain filters the distance sensor's output voltage and shifts it into the input range of
+the ADC. Figure~\ref{fig:sch-analog} shows it from the sensor connector J3 to the output SENSOR\_OUT.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sch-analog.png}
+\caption{Analog chain of ELE340\_GRSN: sensor connector J3, protection diodes TVS2--TVS5, RC filter
+R8, R9, C14, switched-capacitor filter U5 (MAX7407) and instrumentation amplifier U6 (LT1789). R10
+is not fitted, so U6 has a gain of 1.}
+\label{fig:sch-analog}
+\end{figure}
+
+The distance sensor is a Sharp GP2Y0A02YK0F infrared distance sensor~\cite{ds-gp2y0a02}. It plugs into
+J3 and is supplied from V5. C13 next to J3 delivers most of the short current pulses of the sensor's
+infrared LED, so V5 sees mainly the average current. The sensor's output voltage passes the protection
+diodes TVS2 and TVS3 (PESD3V3U1UT~\cite{ds-pesd3v3}) and the RC filter R8, R9, C14 to the low-pass filter U5
+(MAX7407~\cite{ds-max7407}). The corner frequency of U5 is set by a clock from the microcontroller
+(timer TIM4, \SI{4}{kHz}, which gives a corner frequency of \SI{40}{Hz}). The instrumentation
+amplifier U6 (LT1789~\cite{ds-lt1789}) subtracts an adjustable reference voltage from the filtered
+signal, so that the sensor's range may better match the ADC input range, and drives the ADC input
+PB1.
+
+VBIAS has two uses here. On the OS pin of U5, it sets the filter's operating point to the middle of
+its supply, so the filter adds no offset. It also feeds the divider R11--RP1--R12, whose trimmer RP1
+sets U6's reference voltage between \SI{0.33}{V} and \SI{0.99}{V}.
+
+The distance sensor draws \SI{33}{mA} typical and \SI{50}{mA} maximum from V5, on the sensor node
+only. U5 and U6 draw \SI{2.07}{mA} typical and \SI{3.62}{mA} maximum from V3.3\_A, and the divider and
+U5's OS pin \SI{0.03}{mA} typical and \SI{0.04}{mA} maximum from VBIAS. The ADC input draws only nanoamperes on average, which is left
+out of the current budget; Appendix~\ref{app:cur-adc} shows that U6 can charge the ADC's sampling
+capacitor within its sampling time.
+
+\subsection{Stop Button (SW1)}\label{sec:grsn-button}
+
+SW1 is the stop button of the control node (the emergency stop of the needs specification).
+Figure~\ref{fig:sch-button} shows its circuit. R6 pulls the signal to \SI{3.3}{V}, and pressing SW1
+pulls it to ground. R5 limits the current into the microcontroller pin PF4, and TVS6 and TVS7 clamp
+electrostatic discharges. The button draws \SI{70}{\micro A} only while it is pressed, which is left
+out of the current budget.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{figures/sch-button.png}
+\caption{Stop button SW1 with the pull-up resistor R6, the series resistor R5 and the protection
+diodes TVS6 and TVS7. BUTTON goes to pin PF4 of the microcontroller.}
+\label{fig:sch-button}
+\end{figure}
+
+\subsection{LinMot Card (Control Node Only)}\label{sec:grsn-linmot}
+
+The LinMot card is a separate board, given in the course~\cite{course-linmot}, in socket MB3 of the
+control node's shield. Figure~\ref{fig:linmot-card} shows its schematic. It converts the step and
+direction signals of the microcontroller into two differential pairs for the LinMot drive, with one
+MAX3084 RS-422 transmitter~\cite{ds-max3084} for each signal. The signals on the pairs are not RS-422
+communication, only step pulses and a direction level carried differentially. R3 and R4 hold the
+inputs low when the microcontroller does not drive them.
+
+\begin{figure}[H]
+\centering
+\makebox[\textwidth][c]{\includegraphics[width=1.12\textwidth]{figures/cur-linmot-card.png}}
+\caption{LinMot card. U1 (MAX3084) transmits the step pulses (MB3 pin 16) and U2 (MAX3084) the
+direction signal (MB3 pin 15) to the LinMot drive through J1. R5 and R6 terminate the two output
+pairs.}
+\label{fig:linmot-card}
+\end{figure}
+
+Each MAX3084 drives a terminated pair like U3, so the card draws \SI{77}{mA} typical and
+\SI{168.6}{mA} maximum from V5.
+
+\subsection{Total Current and Supply Capacity}\label{sec:current-summary}\label{sec:current-estimate}\label{sec:regulator-limits}
+
+Table~\ref{tab:current-summary} adds up the currents of both nodes. The control node draws more,
+because the LinMot card draws more than the distance sensor. Both nodes together are estimated to draw
+\SI{117}{mA} typical and \SI{162}{mA} maximum from the \SI{24}{V} supply. In the assembled system they
+drew about \SI{100}{mA} (Section~\ref{sec:sys-current}), which indicates that the buck converter is
+more efficient than the \SI{70}{\percent} assumed. The Discovery boards may also draw less than the
+estimated \SI{100}{mA}.
+
+\begin{table}[H]
+\centering
+\caption{Estimated current on each rail and the maximum output current of the regulator that supplies
+it (Appendix~\ref{app:cur-limits}). V5 includes the \SI{3.3}{V} rails and the external loads.}
+\label{tab:current-summary}\label{tab:regulator-limits}
+\begin{tabular}{llrrrrrr}
+\toprule
+& & \multicolumn{2}{c}{Sensor node [mA]} & \multicolumn{2}{c}{Control node [mA]} & Limit & Max load \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Rail & Regulator & Typ & Max & Typ & Max & [mA] & [\%] \\
+\midrule
+V3.3\_D & U2 & 38.1 & 57.5 & 38.1 & 57.5 & 300 & 19.2 \\
+V3.3\_A & U4 & 2.07 & 3.62 & 2.07 & 3.62 & 20 & 18.1 \\
+VBIAS & U4 & 0.03 & 0.04 & 0.03 & 0.04 & 20 & 0.2 \\
+V5 & U1 & 174.2 & 212.7 & 218.2 & 331.3 & 3000 & 11.0 \\
+\SI{24}{V} input & -- & 51.9 & 63.3 & 65.0 & 98.6 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+No regulator is loaded above \SI{20}{\percent} of its maximum output current. At maximum load the
+warmest one, U1, is at most \SI{43}{\celsius} above the ambient temperature, far from its limit; the
+calculation is in Appendix~\ref{app:cur-limits}. The regulators can therefore supply both nodes with a
+large margin.
+
+The capacitors around U1, U2 and U4 follow their datasheets in all but three places, none of which
+stops the board from working (Appendix~\ref{app:cur-caps}).\label{sec:capacitors}\label{sec:capacitor-summary}
+First, U1 has no \SI{47}{\micro F} capacitor at its input to damp ringing of the supply cable at
+power-up~\cite[Sec.~8.2.1.2.3, pp.~18--19]{ds-lm22670}; TVS1 limits the ringing instead. Second, the V3.3\_A output of U4 has \SI{10.1}{\micro F},
+\SI{1}{\percent} above the \SI{10}{\micro F} for which stability is
+guaranteed~\cite[Sec.~6.5, p.~6]{ds-ref20xx}, which is within the capacitor tolerance. Third, VBIAS has no bypass capacitor at the output of U4. It is bypassed only by
+C16 (\SI{100}{nF}) at the OS pin of U5, so disturbances that reach VBIAS at the divider R11--RP1--R12
+are filtered less and can add some noise to the distance signal.

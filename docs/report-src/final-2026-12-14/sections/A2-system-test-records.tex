@@ -1,0 +1,118 @@
+\section{Test Records}\label{app:sys}
+
+This appendix lists the logs of the test series in Sections~\ref{sec:hw-tests} and~\ref{sec:sys} and
+holds the oscilloscope screenshots. All screenshots are from the Keysight MSO-X~3012T with \(\times\)10
+probes; the panel titles were added afterwards. The scripts that drove the oscilloscope and the LinMot are
+in the project repository (\texttt{docs/tests/system}).
+
+\subsection{Logs}\label{app:sys-logs}
+
+The PC application logs every session; the paths in Table~\ref{tab:sys-logs} are relative to the folder
+\texttt{pc-app} of the project repository.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Logs of the test series.}
+\label{tab:sys-logs}
+\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\toprule
+Series & Logs \\ \midrule
+H4 & Oscilloscope captures \texttt{docs/images/ripple-system/}, \texttt{docs/images/ripple-bench/} \\
+H2 & Oscilloscope captures \texttt{docs/images/rs422-link/} \\
+S1 & \texttt{docs/tests/system/logs/} (\texttt{errtest.py}) \\
+S2 & \texttt{calibrations/calibration-20261117-*.json}; output steps
+\texttt{data/sensor-steps/2026-11-26/sweep-A..D.csv} \\
+S3 & \texttt{data/step/2026-11-19/}, \texttt{data/step/2026-11-20/}: one file per run with the recording
+and the fit \\
+S4 & \texttt{data/pid/2026-11-19/} (SIMC settings); \texttt{data/operate/2026-11-24/} to
+\texttt{2026-12-11/}: one CSV file per session (time, setpoint, distance, LinMot position, speed command,
+state, errors); \texttt{data/measurements/}: the latest Measure of each controller \\
+S5 & Errors window of the PC application; \texttt{data/operate/2026-12-11/} \\
+F1--F7 & \todo{paths of the final logs} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{RS-422 Link}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-rs422-s2c.png}
+\caption{RS-422 link, sensor node to control node, one button-test frame. (a), (c), (d): at the control
+node, yellow RX+ (TP3), green RX$-$ (TP4), pink RX+~$-$~RX$-$, \SI{1}{V/div}; the side panels of (c) and
+(d) show the fall and rise time. (b): yellow DI on the sensor node (TP8), green RO on the control node
+(TP5), \SI{1}{V/div}. Results in Table~\ref{tab:sys-rs422}.}
+\label{fig:sys-rs422-s2c}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-rs422-fault.png}
+\caption{Locating the open R2 path on the sensor node's board (Section~\ref{sec:sys-comm}), control node to sensor
+node, one button-test frame each, \SI{1}{V/div}, \SI{100}{\micro s/div}. (a) The control node's driver
+outputs TX+ (yellow) and TX$-$ (green) with their difference (pink). (b) The same frame at the sensor
+node's receiver inputs. (c) Sensor node RX+ (yellow) and receiver output RO at TP5 (green), switching
+between \SI{0}{V} and \SI{3.2}{V}. (d) Sensor node RX+ (yellow) and the USART input PD9 (green), which
+stays at \SI{0.2}{V} with only crosstalk from the frame. The grid labels belong to channel~1.}
+\label{fig:sys-rs422-fault}
+\end{figure}
+
+\subsection{Buck Converter at Full Load}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/sys-buck-swnode.png}
+\caption{Switch node of the sensor node's buck converter in the assembled system, \SI{5}{V/div},
+\SI{1}{\micro s/div}: \SI{523}{kHz}, duty cycle \SI{22.2}{\percent}, \SI{24.4}{V} high, \SI{-0.6}{V} low
+(D1 conducting). The voltage stays at D1's forward voltage until the next turn-on, without ringing, so
+the inductor current never reaches zero (continuous conduction mode).}
+\label{fig:sys-buck}
+\end{figure}
+
+\subsection{Supply Ripple}
+
+Method and results in Section~\ref{sec:sys-ripple} and Table~\ref{tab:sys-ripple}. All screenshots at
+\SI{10}{mV/div} around the rail and \SI{1}{\micro s/div}; the panel title gives the band. The spikes are
+on the floor measurements too, so they are picked up by the probe and are not on the rails.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-ripple-sensor.png}
+\caption{Ripple on the sensor node in the assembled system, LinMot standing. Ground clip on
+TG1 for (a)--(c) and on TP16 for (d)--(f).}
+\label{fig:sys-ripple-sensor}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-ripple-control.png}
+\caption{Ripple on the control node in the assembled system, LinMot standing. Ground clip on
+TG2 for (a)--(c) and on TP16 for (d)--(f). The spikes leave the screen at \(\pm\SI{40}{mV}\); the band
+is not affected.}
+\label{fig:sys-ripple-control}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-ripple-moving.png}
+\caption{Analog rails of the sensor node with the LinMot standing and moving between \SI{5}{mm} and
+\SI{55}{mm} at \SI{20}{mm/s} (calibration mode). The PC's USB cable was plugged in for all four
+captures.}
+\label{fig:sys-ripple-moving}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-ripple-bench-digital.png}
+\caption{Digital rails of both boards alone on the bench, \SI{24}{V} into J1, \SI{12}{mA}. Ground clip
+on the digital-side ground pin (control node's board TG2, sensor node's board TG1).}
+\label{fig:sys-ripple-bench-digital}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-ripple-bench-analog.png}
+\caption{Analog rails of both boards alone on the bench, ground clip on TP16.}
+\label{fig:sys-ripple-bench-analog}
+\end{figure}

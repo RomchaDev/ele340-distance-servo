@@ -1,0 +1,310 @@
+% Theory chapter: state estimation with the Kalman filter.
+% Figures: figures/kalman-*.png, made by ../kalman_figures.py. References: references.tex.
+% Notation follows the course compendium [tengesdal]: x-bar a priori, x-hat a posteriori,
+% X covariance, D measurement matrix, V process noise, W measurement noise.
+
+\section{Theory: State Estimation with the Kalman Filter}\label{sec:theory-kalman}
+
+The distance servo controls a quantity it can only see through a noisy and delayed sensor. This
+chapter presents the theory used to deal with that: state estimation with the discrete Kalman
+filter. Sections~\ref{sec:kf-why}--\ref{sec:kf-extensions} give the general theory in the notation
+of the course compendium~\cite{tengesdal}. Section~\ref{sec:kf-servo} shows how it is applied in
+the distance servo and what it gives in simulation.
+
+\subsection{Why Estimate the State}\label{sec:kf-why}
+
+A feedback controller acts on the measured output $y$, not on the true output. When the
+measurement contains noise $w$, the controller passes the noise on to the actuator. With a
+proportional gain $K_p$ the actuator command gets a noise term $K_p w$, and a derivative term makes
+it worse, since it amplifies high frequencies. The usual remedy is a low-pass filter on the
+measurement. A filter strong enough to remove the noise, however, also adds phase lag and slows
+the loop down. A fixed filter has one trade-off between noise and lag for all operating points.
+
+A state estimator uses more information than the measurement alone. It runs a model of the
+process in parallel with the real process, driven by the same known input $u$
+(Fig.~\ref{fig:kf-estimator}). The model predicts what the sensor should show, $\bar{y}$. The
+difference between the real and the predicted measurement,
+\begin{equation}
+  e(t) = y(t) - \bar{y}(t),
+\end{equation}
+is called the \emph{innovation}: the part of the measurement that the model could not predict. The
+estimator corrects the model state with the innovation multiplied by a gain $K$. If $K$ is small,
+the estimate follows the model and the noise is suppressed. If $K$ is large, the estimate follows
+the sensor. In contrast to a fixed low-pass filter, a change caused by the known input is
+followed at once through the model, without waiting for the filter to catch up. The Kalman filter
+is the estimator that chooses $K$ so that the variance of the estimation error is minimised, given
+statistical descriptions of the noise~\cite{kalman1960,tengesdal}.
+
+\reportfigure{kalman-estimator.png}{Structure of a state estimator. The model runs in parallel with
+the process on the same input $u$. The innovation $e$, the difference between the measurement and
+the predicted measurement, corrects the model through the gain $K$.\label{fig:kf-estimator}}
+
+\subsection{Process Model in Discrete Time}\label{sec:kf-model}
+
+The Kalman filter is formulated for a linear, discrete-time model with stochastic disturbances.
+In the compendium's notation~\cite{tengesdal}:
+\begin{align}
+  x(t+1) &= \Phi\, x(t) + \Gamma\, u(t) + \Omega\, v(t), \label{eq:kf-process}\\
+  y(t)   &= D\, x(t) + w(t), \label{eq:kf-measurement}
+\end{align}
+where $x$ is the state vector, $u$ the known input and $y$ the measurement. $\Phi$, $\Gamma$ and
+$\Omega$ are the transition, input and process-noise matrices, and $D$ is the measurement matrix.
+The time index $t$ counts samples of period $T_s$. A continuous model $\dot{x} = Ax + Bu$ is
+discretised exactly by $\Phi = e^{AT_s}$, or approximately by Euler's method, $\Phi \approx I + AT_s$
+and $\Gamma \approx BT_s$, which is accurate when $T_s$ is small compared with the time constants of
+the process.
+
+The two noise sources describe what the model does not know:
+\begin{itemize}
+  \item the \emph{process noise} $v(t)$ covers disturbances and model errors, with covariance
+        $V = E[v v^T]$;
+  \item the \emph{measurement noise} $w(t)$ covers sensor noise, with covariance $W = E[w w^T]$.
+\end{itemize}
+Both are assumed to be white (uncorrelated from sample to sample), zero mean, and uncorrelated with
+each other. Under these assumptions, and if the noise is also Gaussian, the Kalman filter is the
+optimal estimator of all estimators. If the noise is not Gaussian, it is still the best
+\emph{linear} estimator~\cite{simon2006}.
+
+The state can only be estimated if it is \emph{observable} from the measurements. For a system of
+order $n$ this holds when the observability matrix
+\begin{equation}
+  \mathcal{O} = \begin{bmatrix} D \\ D\Phi \\ \vdots \\ D\Phi^{n-1} \end{bmatrix}
+\end{equation}
+has rank $n$~\cite{tengesdal}.
+
+\subsection{Combining Two Uncertain Estimates}\label{sec:kf-combine}
+
+The core of the Kalman filter can be shown with one scalar state. Assume the model has given a
+prediction $\bar{x}$ with variance $\bar{X}$, and the sensor gives a measurement $y = x + w$ with
+variance $W$. The estimate is formed as the prediction plus a correction:
+\begin{equation}
+  \hat{x} = \bar{x} + K\,(y - \bar{x}) = (1-K)\,\bar{x} + K\,y.
+\end{equation}
+The prediction error and the measurement noise are independent, so the variance of the estimation
+error is
+\begin{equation}
+  \hat{X}(K) = (1-K)^2\,\bar{X} + K^2\,W.
+\end{equation}
+Setting $\mathrm{d}\hat{X}/\mathrm{d}K = 0$ gives the gain with the smallest error variance:
+\begin{equation}
+  K = \frac{\bar{X}}{\bar{X} + W}, \qquad
+  \hat{X} = (1-K)\,\bar{X} = \frac{\bar{X}\,W}{\bar{X} + W}. \label{eq:kf-scalar-gain}
+\end{equation}
+Three properties follow directly. The gain lies between 0 and 1. The more uncertain source gets
+the smaller weight: $K \to 1$ when the sensor is much better than the prediction ($W \ll \bar{X}$),
+and $K \to 0$ in the opposite case. And $\hat{X}$ is smaller than both $\bar{X}$ and $W$, so
+combining the two sources always gives a better estimate than either of them alone.
+
+Fig.~\ref{fig:kf-gaussians} illustrates one filter cycle with Gaussian distributions. The estimate
+from the previous sample (std \SI{2}{mm}) is moved \SI{10}{mm} by the model, and its uncertainty grows
+by the process noise to std \SI{2.83}{mm}. A measurement with std \SI{2.5}{mm} shows \SI{116}{mm}.
+Equation~\eqref{eq:kf-scalar-gain} gives $K = 0.561$, an estimate of \SI{113.4}{mm} and a std of
+\SI{1.87}{mm}, lower than both the prediction and the measurement.
+
+\reportfigure{kalman-gaussians.png}{One cycle of a scalar Kalman filter, illustrated with Gaussian
+distributions. The prediction moves the previous estimate by the modelled change and widens it by
+the process noise. The update combines the prediction with the measurement into an estimate that
+is narrower than both.\label{fig:kf-gaussians}}
+
+\subsection{The Kalman Filter Algorithm}\label{sec:kf-algorithm}
+
+For the vector model \eqref{eq:kf-process}--\eqref{eq:kf-measurement} the same idea gives a
+recursive algorithm with two steps per sample~\cite{tengesdal,kalman1960}. The \emph{update}
+(correction) step uses the new measurement:
+\begin{align}
+  K(t)       &= \bar{X}(t)\,D^T \left( D\,\bar{X}(t)\,D^T + W \right)^{-1}, \label{eq:kf-gain}\\
+  \hat{x}(t) &= \bar{x}(t) + K(t)\left( y(t) - D\,\bar{x}(t) \right), \\
+  \hat{X}(t) &= \left( I - K(t) D \right) \bar{X}(t). \label{eq:kf-cov-update}
+\end{align}
+The \emph{prediction} step propagates the estimate and its covariance one sample ahead with the
+model:
+\begin{align}
+  \bar{x}(t+1) &= \Phi\,\hat{x}(t) + \Gamma\,u(t), \\
+  \bar{X}(t+1) &= \Phi\,\hat{X}(t)\,\Phi^T + \Omega\, V\, \Omega^T. \label{eq:kf-cov-predict}
+\end{align}
+The filter is started with an initial guess $\bar{x}(0)$ and a covariance $\bar{X}(0)$ that reflects
+how uncertain this guess is; a large $\bar{X}(0)$ makes the first measurement dominate.
+
+Some practical points:
+\begin{itemize}
+  \item The gain does not depend on the measurements, only on $\Phi$, $D$, $V$ and $W$. For a
+        time-invariant system the covariance and gain converge to constant values. The
+        \emph{stationary Kalman filter} uses this constant gain directly and saves the covariance
+        computation~\cite{tengesdal}.
+  \item Equation~\eqref{eq:kf-cov-update} can lose symmetry and positive definiteness through
+        rounding errors. The Joseph form
+        $\hat{X} = (I-KD)\bar{X}(I-KD)^T + KWK^T$ is numerically safer for larger
+        systems~\cite{tengesdal,simon2006}.
+  \item If the model and the noise covariances are correct, the innovation sequence $e(t)$ is
+        white noise with covariance $D\bar{X}D^T + W$. Testing the innovation for whiteness
+        (for example with its autocorrelation) is therefore a practical check of a filter running
+        on real data~\cite{tengesdal}.
+\end{itemize}
+
+\subsection{Tuning: The Choice of \texorpdfstring{$V$}{V} and \texorpdfstring{$W$}{W}}\label{sec:kf-tuning}
+
+The measurement noise covariance $W$ can usually be measured: hold the process still and compute
+the variance of the measurements. The process noise covariance $V$ is harder, because it describes
+how wrong the model is. In practice $V$ is the tuning parameter of the filter. Only the ratio
+between $V$ and $W$ matters for the gain.
+
+For the scalar random-walk model ($\Phi = D = \Omega = 1$) the stationary solution can be written in
+closed form. Inserting \eqref{eq:kf-scalar-gain} into $\bar{X}(t+1) = \hat{X}(t) + V$ and setting
+$\bar{X}(t+1) = \bar{X}(t)$ gives $\bar{X}^2 - V\bar{X} - VW = 0$, so
+\begin{equation}
+  \bar{X} = \frac{V + \sqrt{V^2 + 4VW}}{2}, \qquad K = \frac{\bar{X}}{\bar{X} + W}. \label{eq:kf-stationary}
+\end{equation}
+Without an input, the stationary filter reduces to $\hat{x}(t) = (1-K)\,\hat{x}(t-1) + K\,y(t)$,
+which is a first-order low-pass filter. Written as $a = 1-K = \tau/(\tau + T_s)$, the same form as
+the derivative filter of the PID controller, its equivalent time constant is
+\begin{equation}
+  \tau_{\mathrm{eq}} = T_s\,\frac{1-K}{K}. \label{eq:kf-tau}
+\end{equation}
+This gives a useful interpretation of $V$: a small $V$ means a slow filter that trusts the model,
+a large $V$ a fast filter that trusts the sensor. Unlike a fixed low-pass filter, the Kalman filter
+chooses this time constant from the noise level, and with a model input it does not add lag to
+changes the model knows about.
+
+\subsection{Extensions}\label{sec:kf-extensions}
+
+\paragraph{Time delay.} A measurement delayed by $n$ samples can be handled by augmenting the state
+with the $n$ previous values, which gives a larger but standard model. When the delay is in a known
+signal path, a simpler solution is to delay the model input by the same number of samples, so that
+the prediction lines up in time with the measurement. The estimate then describes the process as
+the sensor sees it, $n$ samples ago; the current value can be predicted by adding the effect of the
+last $n$ inputs, which is the idea of the Smith predictor.
+
+\paragraph{Augmented state.} An unknown, slowly varying quantity, such as a parameter or a
+disturbance, can be estimated by adding it as an extra state with a random-walk model, the
+\emph{augmented} Kalman filter~\cite{tengesdal}. The filter then estimates the quantity from how the
+innovation behaves over time.
+
+\paragraph{Nonlinear systems and varying noise.} The algorithm in
+Section~\ref{sec:kf-algorithm} allows $W$, $V$ and even $\Phi$ and $D$ to change from sample to
+sample. A nonlinear model can be linearised around the current estimate at each sample, which gives
+the extended Kalman filter (EKF)~\cite{simon2006,grewal}.
+
+\subsection{Application in the Distance Servo}\label{sec:kf-servo}
+
+\paragraph{Model.} The controlled quantity is the distance $d$ between the Sharp sensor on the
+LinMot slider and the target, so the state is scalar, $x = d$. During one sample the slider moves
+$s(t)$ millimetres, measured by the LinMot pulse counter; positive $s$ moves the sensor towards the
+target. With a still target,
+\begin{equation}
+  x(t+1) = x(t) - s(t-n) + v(t), \qquad y(t) = x(t) + w(t),
+\end{equation}
+that is, $\Phi = D = \Omega = 1$ and $\Gamma = -1$ on the delayed input. The travel is used as model
+input instead of the speed command, so the LinMot's own speed ramp and its tracking errors do not
+enter the model. The Sharp GP2Y0A02YK0F updates its output roughly every \SI{38}{ms}~\cite{sharp},
+and the analog chain adds filtering, so the measurement lags the slider. The firmware delays the
+travel by $n = 5$ samples (\SI{50}{ms} at $T_s = \SI{10}{ms}$) to line up the prediction with the
+measurement, as described in Section~\ref{sec:kf-extensions}. The filter therefore removes noise, but
+not the sensor delay; the delay remains part of the loop and is handled by the controller tuning.
+\todo{Confirm $n$ from the dead time $\tau$ found in the step test and update \texttt{KALMAN\_DELAY\_SAMPLES}.}
+
+The movement of the target is not in the model. It enters as process noise $v$, which is why $V$ has
+to be large enough to let the filter follow a moving target.
+
+\paragraph{Measurement noise.} The noise of the Sharp sensor grows strongly with distance, because
+its output voltage flattens out at long range, so the same voltage noise corresponds to more
+millimetres. Fig.~\ref{fig:kf-sensor-noise} shows the standard deviation of the distance measured
+during the standstill pauses of the sensor calibration (Section~\ref{sec:fw-sensor-cal}), converted from volts to millimetres
+with the local slope of the calibration curve. The noise rises from below \SI{1}{mm} at
+\SI{200}{mm} to more than \SI{10}{mm} above \SI{1000}{mm}. The firmware therefore uses a
+distance-dependent $W(d) = \sigma_w^2(d)$, interpolated linearly in the table drawn in the figure, at
+the current measured distance. With the same $V$ the filter thus trusts the sensor at short range
+and the model at long range.
+
+\reportfigure{kalman-sensor-noise.png}{Measurement noise of the distance sensor against distance:
+standard deviation during the standstill pauses of the sensor calibration (points), and the
+table $\sigma_w(d)$ used for $W$ in \texttt{kalman\_filter.c} (line).\label{fig:kf-sensor-noise}}
+
+\paragraph{Gain and equivalent time constant.} Table~\ref{tab:kf-gain} shows the stationary gain
+from \eqref{eq:kf-stationary} and the equivalent time constant from \eqref{eq:kf-tau} with the default
+$V = \SI{0.25}{mm^2}$, that is, a model error of \SI{0.5}{mm} std per sample. At \SI{200}{mm} the
+filter is almost transparent ($\tau_{\mathrm{eq}} \approx \SI{6}{ms}$), while at \SI{1000}{mm} it
+averages over about \SI{0.2}{s} and reduces the noise from \SI{10}{mm} to \SI{2.2}{mm}. In the
+firmware $K$ is computed by the full recursion \eqref{eq:kf-gain}--\eqref{eq:kf-cov-predict}, which
+converges to these values within a few samples.
+
+\begin{table}[H]
+\centering
+\caption{Stationary Kalman gain with $V = \SI{0.25}{mm^2}$ and $T_s = \SI{10}{ms}$.}\label{tab:kf-gain}
+\begin{tabular}{rrrrr}
+\toprule
+Distance [mm] & $\sigma_w$ [mm] & $K$ & $\tau_{\mathrm{eq}}$ [ms] & Std of estimate [mm] \\
+\midrule
+ 200 &  0.5 & 0.618 &   6.2 & 0.39 \\
+ 400 &  1.0 & 0.390 &  15.6 & 0.62 \\
+ 600 &  2.5 & 0.181 &  45.2 & 1.06 \\
+ 800 &  6.0 & 0.080 & 115.1 & 1.70 \\
+1000 & 10.0 & 0.049 & 195.1 & 2.21 \\
+1200 & 18.0 & 0.027 & 355.0 & 2.98 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Implementation.} The filter is in \texttt{controllers/kalman\_filter.c} and runs in the
+estimator operation on every new distance sample, independent of which controller is active. The
+first sample after a start is taken as the estimate ($K = 1$), and the filter restarts if the
+samples stop or the travel in one sample is implausible. $V$ is set from the PC through Modbus
+register 64 (float, \si{mm^2}); the estimate and the current gain can be read in registers 66 and
+67. The PID controller is shared by the controller variants: register 2 selects whether it gets the
+measured distance (0) or the Kalman estimate (2), so the two can be compared on the servo without
+reprogramming it. \todo{Registers 64, 66 and 67 are used by the recorder in the current register map
+(Table~\ref{tab:fw-regs}); assign free registers to the Kalman filter.}
+
+\paragraph{Simulation.} Before the tests on the servo the filter was tested in a closed-loop simulation that
+runs the firmware's own \texttt{pid\_core.c} and \texttt{kalman\_filter.c} on a PC
+(\texttt{firmware/host-tests/\allowbreak controllers\_test.c}). The plant is an integrator from speed to
+distance with the LinMot limits (\SI{200}{mm/s}, \SI{2000}{mm/s^2}), a measurement delay of 5 samples
+and Gaussian noise with $\sigma_w(d)$ from Fig.~\ref{fig:kf-sensor-noise}. The controller is an example
+PI controller tuned with SIMC~\cite{skogestad2003} as in Section~\ref{sec:ctrl-design}
+($K_p = \SI{8.33}{s^{-1}}$, $T_i = \SI{0.48}{s}$). The setpoint steps from \SI{900}{mm} to \SI{700}{mm} at $t = \SI{3}{s}$, and
+the metrics are computed from $t = \SI{7}{s}$, after the step.
+
+\reportfigure{kalman-simulation.png}{Closed-loop simulation of a setpoint step from \SI{900}{mm} to
+\SI{700}{mm} with a still target. Top: measured distance, Kalman estimate, true distance and setpoint.
+Bottom: speed command to the LinMot with the controller on the raw measurement (filter off) and on the
+Kalman estimate (filter on).\label{fig:kf-simulation}}
+
+\begin{table}[H]
+\centering
+\caption{Closed-loop simulation results. Error: RMS of the true distance minus the setpoint.
+Speed: RMS of the speed command to the LinMot.}\label{tab:kf-sim}
+\begin{tabular}{llrrr}
+\toprule
+Target & Controller input & Overshoot [mm] & Error [mm] & Speed [mm/s] \\
+\midrule
+Still  & Measurement           & 7.9 & 1.30 & 37.0 \\
+Still  & Kalman, $V = 0.25$    & 3.8 & 0.79 &  9.1 \\
+Still  & Kalman, $V = 4$       & 3.2 & 1.07 & 19.2 \\
+Moving & Measurement           & --  & 3.57 & 54.9 \\
+Moving & Kalman, $V = 0.25$    & --  & 5.62 & 41.0 \\
+Moving & Kalman, $V = 4$       & --  & 3.89 & 44.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With a still target the filter does what the theory predicts (Fig.~\ref{fig:kf-simulation},
+Table~\ref{tab:kf-sim}). The error of the distance the controller sees drops from \SI{4.3}{mm} to
+\SI{1.2}{mm} RMS, the speed command becomes four times calmer, and the position error is reduced
+because less noise is fed back into the plant. During the step the estimate follows the true
+distance without visible lag, since the movement is known from the travel.
+
+With a target moving back and forth at up to \SI{50}{mm/s}, the default $V$ is too small: the model
+does not know about the target's motion, the filter treats it as noise, and the estimate lags. The
+position error becomes larger than without the filter. A larger $V$ makes the filter faster and
+recovers most of the performance, at the cost of more noise. This is the trade-off of
+Section~\ref{sec:kf-tuning}, and it shows the limit of the one-state model. A better model would add
+the target speed as a second state, $x = [\,d \;\; v_{\mathrm{target}}\,]^T$ with
+\begin{equation}
+  \Phi = \begin{bmatrix} 1 & T_s \\ 0 & 1 \end{bmatrix}, \quad
+  D = \begin{bmatrix} 1 & 0 \end{bmatrix}, \quad
+  \mathcal{O} = \begin{bmatrix} 1 & 0 \\ 1 & T_s \end{bmatrix},
+\end{equation}
+which is observable ($\operatorname{rank}\mathcal{O} = 2$). This augmented filter would follow a
+target moving at constant speed without lag, and is a natural next step.
+
+\todo{Rig results: step response and speed command with register 2 = 0 and = 2, still and moving
+target; chosen $V$; autocorrelation of the innovation as a check of the noise model.}

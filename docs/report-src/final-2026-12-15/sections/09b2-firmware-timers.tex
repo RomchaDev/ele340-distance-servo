@@ -1,0 +1,87 @@
+\section{Timer Output}\label{sec:fw-timer}
+
+Each node outputs a square wave with a \SI{50}{\percent} duty cycle on channel 1 of a timer. On the
+control node, TIM3 outputs the step pulses for the LinMot drive on pin PB4. The pulse frequency sets the
+speed of the linear motor, so the firmware needs to be able to change it while the timer runs. On the
+sensor node, TIM4 outputs the \SI{4}{kHz} clock of the filter U5 (MAX7407) on pin PD12 and also triggers
+the ADC. Both nodes use the same module of the common code, \texttt{firmware/common/timer/pwm\_out}.
+
+\subsection{Generating the Square Wave}\label{sec:fw-timer-pwm}
+
+TIM3 and TIM4 each have a counter CNT, which we set to count up (Section~\ref{sec:fw-cubemx-timers}). CNT
+counts from 0 to the value in the auto-reload register ARR and then starts again at 0, as
+Figure~\ref{fig:fw-timer} shows. CNT advances once every $\text{PSC}+1$ periods of the timer clock
+$f_\text{tim}$, where PSC is the prescaler register. ARR has only 16 bits, so low frequencies need a
+larger PSC.
+
+On every count, channel 1 compares CNT with its compare register CCR1. Two modes of the channel can
+make a square wave~\cite[register TIMx\_CCMR1, bits OC1M]{rm0316}. In \emph{PWM mode 1} the pin is
+high while $\text{CNT} < \text{CCR1}$, so one output period is one counter period, and
+$\text{CCR1} = (\text{ARR}+1)/2$ gives \SI{50}{\percent}:
+\[
+f_\text{pin} = \frac{f_\text{tim}}{(\text{PSC}+1)(\text{ARR}+1)}.
+\]
+The alternative, \emph{toggle mode}, inverts the pin each time CNT equals CCR1, which happens once per
+counter period. With $\text{CCR1} = 0$ the pin is inverted each time the counter restarts at 0, which
+gives \SI{50}{\percent} without computing CCR1, but one output period takes two counter periods. The sensor node
+needs PWM mode: TIM4 starts one ADC conversion each time CNT restarts, and only in PWM mode is that rate
+equal to the filter clock (Section~\ref{sec:fw-sensor}). The control node could use either; it uses PWM
+mode too, so both nodes share one module, at the cost of one more register write per change of
+frequency.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-timer.png}
+\caption{Counter, compare value and output of channel 1 in PWM mode 1 and in toggle mode (CCR1 = 0).
+Values for a higher frequency, written during a period, take effect when the counter restarts
+(Section~\ref{sec:fw-timer-preload}).}
+\label{fig:fw-timer}
+\end{figure}
+
+\subsection{Timer Clock and Frequency Setting}\label{sec:fw-timer-clock}
+
+To set a frequency, the module needs the timer clock $f_\text{tim}$. TIM3 and TIM4 run from the APB1
+clock, and get twice that clock when the APB1 prescaler is not 1~\cite[Fig.~2, p.~17]{ds-stm32f303}.
+APB1 is limited to \SI{36}{MHz}~\cite[Sec.~3.8, p.~16]{ds-stm32f303}, so with our \SI{72}{MHz} system
+clock the APB1 prescaler is 2, APB1 runs at \SI{36}{MHz} and thus $f_\text{tim} = \SI{72}{MHz}$. The
+module reads the APB1 frequency and prescaler and applies the same rule, so it stays correct if the clock
+setup changes.
+
+\noindent\begin{minipage}{\linewidth}
+\texttt{PwmOut\_SetFrequency}, shown in Listing~\ref{lst:fw-pwm-freq}, computes the number of timer
+clock periods in one output period, \texttt{ticks}, which must equal $(\text{PSC}+1)(\text{ARR}+1)$. It
+takes the smallest PSC that keeps ARR within 16 bits and sets CCR1 to half of $\text{ARR}+1$.
+
+\begin{lstlisting}[caption={Setting the frequency (\texttt{pwm\_out.c}, lines 28--38).},label={lst:fw-pwm-freq},firstnumber=28]
+Result PwmOut_SetFrequency(PwmOut *p, float hz)
+{
+    TIM_TypeDef *t = p->htim->Instance;
+    uint32_t ticks = (uint32_t)(timer_clock() / hz + 0.5f); // + 0.5 rounds the result
+    uint32_t psc = (ticks - 1u) / 65536u;  // smallest PSC that keeps ARR in 16 bits
+    uint32_t arr = ticks / (psc + 1u) - 1u; // counter runs 0..ARR, so ARR = counts - 1
+    t->PSC = psc;
+    t->ARR = arr;
+    t->CCR1 = (arr + 1u) / 2u;              // 50 %
+    return RESULT(RES_OK);
+}
+\end{lstlisting}
+\end{minipage}
+
+\subsection{Changing the Frequency While Running}\label{sec:fw-timer-preload}
+
+If a new ARR or CCR1 took effect in the middle of a period, that period would be cut short or stretched;
+with a new ARR below the current CNT, the counter would even run on to 65535 first. With the preload
+bits ARPE (for ARR) and OC1PE (for CCR1) set, new values wait until the counter restarts, as
+Figure~\ref{fig:fw-timer} shows; PSC always works this way. \texttt{PwmOut\_Init} sets both bits itself,
+because the frequency change relies on them.
+
+\subsection{Starting and Stopping}\label{sec:fw-timer-start}
+
+Each restart of the counter is an \emph{update event}, which loads the waiting PSC, ARR and CCR1 and, on
+the sensor node, triggers the ADC. A stopped counter does not restart, so \texttt{PwmOut\_Start}
+generates an update event in software (bit UG), which loads the values and resets CNT, and then starts
+the counter, so the first pulse is a full one. \texttt{PwmOut\_Stop} stops the counter and forces the pin
+low at once. Since the interrupt of the stop button SW1 calls it too (Section~\ref{sec:fw-estop}), it
+does nothing if the output was never initialized, as in the test builds.
+
+The output is tested in Section~\ref{sec:fw-timer-test}.

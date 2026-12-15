@@ -1,0 +1,68 @@
+\subsection{Acceleration Logger}
+
+Task 5.2~\cite[Sec.~5.2, p.~7]{course-tasks} runs the acceleration logger, a Python program given in the
+course (\texttt{P3.zip}). The logger tells the microcontroller to start sending accelerometer data when
+the user enters \texttt{k} and to stop at \texttt{s}, then writes the data to a file and plots them. The
+data travel through USART2 and the USB-UART converter FT232RL on the shield
+(Figure~\ref{fig:connection}). The task asks whether the logging works as expected.
+
+\subsubsection{Test T5 -- Acceleration Logging over UART}
+
+Test T5 checks the whole chain, from the accelerometer to the plots on the PC.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Test number & T5\\
+Test name & Acceleration logging over UART\\
+Date & 05.09.2026\\
+Performed by & Ivan Krasilnyi, Artem Nykyforov\\
+Goal & Verify that the Python logger starts and stops logging on command, receives accelerometer data from the microcontroller, writes it to file, and plots it\\
+Equipment & See Table~\ref{tab:equipment}\\
+Connection scheme & See Figure~\ref{fig:connection}. Both USB cables connected; no oscilloscope probe\\
+Instrument settings & Serial interface: port COM6, \SI{115200}{\bit\per\second}, 8 data bits, no parity, 1 stop bit\\
+Software tools & See Table~\ref{tab:equipment}\\
+Program files & \texttt{Lokalt styresystem.zip}, unmodified. \texttt{main\_aks\_xyz\_loggar.py} with the port on line 94 set to \texttt{COM6}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Procedure}
+\begin{enumerate}[nosep]
+\item Connect both USB cables and run the program from Test T1 on the microcontroller.
+\item Identify the COM port assigned to the FT232RL on the shield.
+\item Enter this port number on line 94 of \texttt{main\_aks\_xyz\_loggar.py}.
+\item Start the Python program from the \texttt{P3} folder.
+\item Enter \texttt{k} to start logging.
+\item Move and tilt the board in different directions for approximately \SI{12}{\second}.
+\item Enter \texttt{s} to stop logging.
+\item Inspect the generated plots and the log file.
+\end{enumerate}
+
+\textbf{Results}
+
+The logger saved the data in the log file and plotted them in six panels, shown in
+Figure~\ref{fig:acceleration-logger}: the acceleration along the $x$, $y$ and $z$ axes, the absolute
+acceleration, the pitch angle and the roll angle.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{figures/Oppgave52.png}
+    \caption{Plots made by the acceleration logger in Test T5 while the board was moved for about
+    \SI{12}{s}, with the logger's Norwegian labels. From the top: the acceleration along the $x$, $y$
+    and $z$ axes and the absolute acceleration (\emph{aks\_abs}) in g, then the pitch angle
+    (\emph{Stampvinkel}, about the $y$ axis) and the roll angle (\emph{Rullvinkel}, about the $x$ axis)
+    in degrees, against time in seconds (\emph{Tid}).}
+    \label{fig:acceleration-logger}
+\end{figure}
+
+\textbf{Analysis and conclusion}
+
+At the start and at the end of the log, with the board at rest, $a_x$ and $a_y$ are \SI{0}{g}, and $a_z$
+and the absolute acceleration are \SI{1}{g}, the gravity on a board lying flat. In between, the curves
+follow the movements and return to these values when the board is held still. The complete chain thus
+works: the microcontroller samples the accelerometer and sends the data through USART2 and the FT232RL
+to the PC, and the Python program receives, stores and plots them.
+
+\passed{} -- logging starts and stops on command, and the logged data behave as expected.

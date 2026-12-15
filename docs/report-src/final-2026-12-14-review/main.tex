@@ -1,0 +1,137 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{microtype,xcolor,graphicx,booktabs,tabularx,longtable,array,amsmath,amssymb,siunitx,listings,enumitem,fancyhdr,caption,float}
+\usepackage{pdfpages}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{2em}
+
+\definecolor{uisblue}{HTML}{005B82}
+\definecolor{todogray}{HTML}{666666}
+\definecolor{codegray}{HTML}{F4F6F7}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\setlength{\headheight}{14pt}
+\setcounter{tocdepth}{2}
+
+% Fill in these fields.
+\newcommand{\groupnumber}{XX}
+\newcommand{\students}{Ivan Krasilnyi, Artem Nykyforov, Roman Kozlov, Artur Vasylkov}
+\newcommand{\testdate}{DD.MM.2026}
+\newcommand{\cubever}{STM32CubeIDE 2.2.0}
+\newcommand{\pythonver}{Python 3.14.6 / Visual Studio Code}
+\newcommand{\board}{STM32F3 Discovery with ELE340 shield board}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{ELE340 -- Distance Servo}
+\rhead{}
+\cfoot{\thepage}
+
+\lstset{language=C,backgroundcolor=\color{codegray},basicstyle=\ttfamily\small,
+keywordstyle=\color{uisblue}\bfseries,commentstyle=\color{todogray},numbers=left,
+numberstyle=\tiny\color{todogray},frame=single,breaklines=true,
+showstringspaces=false,columns=fullflexible,keepspaces=true}
+
+% Every top-level section starts on a new page, except the first one after a part title.
+\newif\ifafterpart
+\newcommand{\sectionbreak}{\ifafterpart\global\afterpartfalse\else\clearpage\fi}
+\newcommand{\reportpart}[1]{\clearpage\part{#1}\global\afterparttrue}
+% Table captions above the table, figure captions below the figure.
+\captionsetup[table]{position=top}
+
+\newcommand{\todo}[1]{\textcolor{todogray}{\textit{[FILL IN: #1]}}}
+\newcommand{\testtable}[1]{%
+  \begin{table}[H]\centering\small
+  \begin{tabularx}{\linewidth}{>{\bfseries}lX}\toprule #1\bottomrule\end{tabularx}\end{table}}
+\newcommand{\passed}{\textcolor{green!50!black}{\textbf{Passed}}}
+\newcommand{\failed}{\textcolor{red!70!black}{\textbf{Failed}}}
+\newcommand{\planned}{\textcolor{todogray}{\textbf{Planned}}}
+\newcommand{\reportfigure}[3][0.88\linewidth]{%
+  \begin{figure}[H]\centering
+  \IfFileExists{figures/#2}{\includegraphics[width=#1,height=.38\textheight,keepaspectratio]{figures/#2}}{%
+  \fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+  \texttt{figures} folder:\\[4pt]\texttt{\detokenize{#2}}}}}
+  \caption{#3}\end{figure}}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{22mm}
+{\Large University of Stavanger\par}
+\vspace{16mm}
+{\color{uisblue}\rule{\linewidth}{1.2pt}\par}
+\vspace{8mm}
+{\Huge\bfseries Distance Servo Project Report\par}
+\vspace{4mm}
+{\Large ELE340 Electronics Development and System Design\par}
+\vspace{8mm}
+{\color{uisblue}\rule{\linewidth}{1.2pt}\par}
+\vfill
+{\large Group E\par}
+\vspace{4mm}
+{\large \students\par}
+\vspace{8mm}
+{\large December 2026\par}
+\vfill
+\end{titlepage}
+\input{sections/00-summary}
+
+\tableofcontents
+\newpage
+
+\input{sections/00-innledning}
+
+\reportpart{Specifications}\label{part:specs}
+\input{sections/00a-behovsspesifikasjon}
+\input{sections/00b-funksjonsspesifikasjon}
+\input{sections/00c-systemdesign}
+\input{sections/00d-targets}
+
+\reportpart{Theory}\label{part:theory}
+\input{sections/03-theory-kalman2}
+
+\reportpart{Hardware}\label{part:hardware}
+\input{sections/05-grsn-board}
+\input{sections/09-oppgave-6.4}
+\input{sections/10-oppgave-6.6}
+
+\reportpart{Firmware}\label{part:firmware}
+\input{sections/09a-firmware-architecture}
+\input{sections/09b-firmware-communication}
+\input{sections/09b2-firmware-timers}
+\input{sections/09b3-firmware-sensor}
+\input{sections/09b4-firmware-linmot}
+\input{sections/09c-firmware-errors}
+\input{sections/09d-firmware-cubemx}
+\input{sections/09f-pc-apps}
+
+\reportpart{Control System}\label{part:control}
+\input{sections/14-control}
+
+\reportpart{System Tests}\label{part:tests}
+\input{sections/11a-hardware-tests}
+\input{sections/11-system-tests}
+
+\reportpart{Discussion}\label{part:discussion}
+\input{sections/12-ai-workflow}
+\input{sections/13-conclusion}
+
+\input{sections/references}
+
+\clearpage
+\appendix
+\input{sections/A0a-schematic}
+\input{sections/A0-current-details}
+\input{sections/A0b-footprint-corrections}
+\input{sections/A1-assembly-records}
+\input{sections/A5-firmware-details}
+\input{sections/A6-control-details}
+\input{sections/A2-system-test-records}
+\input{sections/A3-platform-tests}
+
+\end{document}

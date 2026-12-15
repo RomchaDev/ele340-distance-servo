@@ -1,0 +1,172 @@
+\section{The Interface Board ELE340\_GRSN}\label{sec:grsn}\label{sec:task62}
+
+ELE340\_GRSN connects the Discovery board to the rest of the system: it carries the RS-422 link between
+the nodes, the filter and amplifier for the distance sensor, the emergency-stop button and the supply
+rails for all of them. Both nodes use identical, fully populated boards. They differ only in what is
+connected: the distance sensor (J3) on the sensor node and the LinMot card (mikroBUS socket MB3 of the
+shield) on the control node. This chapter describes each part of the board with the current it draws,
+and shows that the regulators can supply both nodes. The derivation of every current is in
+Appendix~\ref{app:cur}; the complete schematic is in Appendix~\ref{app:sch}.
+
+Figure~\ref{fig:rail-loads} shows the supply rails and what each of them feeds. The buck converter U1
+makes the \SI{5}{V} rail V5 from the \SI{24}{V} input. From V5, the linear regulator U2 makes the
+digital rail V3.3\_D and the reference U4 makes the analog rail V3.3\_A and the bias voltage VBIAS
+(\SI{1.65}{V}). The analog circuits have their own rail, so that switching currents of the digital
+circuits do not disturb the distance measurement.
+
+\begin{figure}[H]
+\centering
+\makebox[\textwidth][c]{\includegraphics[width=1.1\textwidth]{figures/cur-rail-loads.png}}
+\caption{Supply rails of ELE340\_GRSN and their loads, with the estimated typical currents (orange).
+The distance sensor (green) is connected only on the sensor node, the LinMot card (red) only on the
+control node.}
+\label{fig:rail-loads}
+\end{figure}
+
+\paragraph{Basis for the estimates.}\label{sec:current-assumptions} Typical values are the currents in
+normal operation, maximum values the worst case the supply must deliver over \SIrange{0}{70}{\celsius}.
+Where a datasheet gives no maximum, the maximum is the highest current the supply voltage allows.
+The Discovery board and the shield draw \SI{100}{mA} from V5 (project documentation), none of it from
+USB. Component tolerances (a few percent) and currents below about \SI{1}{\percent} of their rail are
+left out.
+
+\subsection{Supply}\label{sec:grsn-supply}
+
+\begin{figure}[H]
+\centering
+\IfFileExists{figures/sch_buck.pdf}{\includegraphics[width=0.75\linewidth]{figures/sch_buck.pdf}}{\fbox{Missing: sch\_buck.pdf}}\\[4pt]
+\IfFileExists{figures/sch_ldo_ref.pdf}{\includegraphics[width=0.88\linewidth]{figures/sch_ldo_ref.pdf}}{\fbox{Missing: sch\_ldo\_ref.pdf}}
+\caption{Supplies. Top: \SI{24}{V} input and buck converter U1 (V5). Bottom: linear regulator U2
+(V3.3\_D) and reference U4 (V3.3\_A, VBIAS).}
+\label{fig:sch-supplies}
+\end{figure}
+
+\paragraph{5~V buck converter (U1).}\label{sec:grsn-5v} The \SI{24}{V} input comes through J1, or on the
+sensor node through the DA15 cable, selected with JMP1. TVS1 clamps voltage spikes on the input, and C1
+and C2 supply the current pulses of the converter. U1 (LM22670-5.0) switches the input onto the
+inductor L1 at about \SI{500}{kHz}; D1 carries the inductor current while U1's switch is off, and C4
+smooths the output. A switching converter passes on power rather than current, so it draws less from
+\SI{24}{V} than it delivers at \SI{5}{V} (Table~\ref{tab:current-summary}).
+
+\paragraph{Digital 3.3~V regulator (U2).}\label{sec:grsn-digital} U2 (MC33275) is a linear regulator
+from V5 to V3.3\_D, which feeds the RS-422 transceiver and the button. It draws its load current plus
+its own ground current from V5: \SI{38.8}{mA} typ, \SI{58.6}{mA} max.
+
+\paragraph{Analog reference (U4).}\label{sec:grsn-analog} U4 (REF2033) makes V3.3\_A and VBIAS, exactly
+half of V3.3\_A, from V5. A reference is far more precise than a regulator (\SI{\pm0.05}{\percent}), and
+the single-supply analog circuits need VBIAS as the middle of their range
+(Section~\ref{sec:grsn-sensor}). U4 draws \SI{2.46}{mA} typ, \SI{4.12}{mA} max from V5.
+
+\subsection{RS-422 Interface (U3)}\label{sec:grsn-rs422}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.30\linewidth}
+\centering
+\IfFileExists{figures/sch_button_da15.pdf}{\includegraphics[width=\linewidth]{figures/sch_button_da15.pdf}}{\fbox{Missing}}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.68\linewidth}
+\centering
+\IfFileExists{figures/sch_interfaces.pdf}{\includegraphics[width=\linewidth]{figures/sch_interfaces.pdf}}{\fbox{Missing}}
+\end{minipage}
+\caption{Digital side. Left: push button SW1 and DA15 connector J2. Right: RS-422 transceiver U3 and
+the mikroBUS headers MB1 and MB2, which plug into the shield.}
+\label{fig:sch-interfaces}
+\end{figure}
+
+The transceiver U3 (ADM3488) turns the UART signals of the microcontroller into RS-422: each bit is sent
+as the voltage difference between the two wires of a pair, so noise that reaches both wires equally
+cancels at the receiver. Each direction has its own pair in the DA15 cable. R1 and R3 (\SI{120}{\ohm})
+terminate the pairs, so the signal is absorbed at the end of the cable instead of reflected. R2 and R4
+(\SI{68}{\ohm}) limit the current on the UART lines.
+
+\paragraph{Current.} Besides its own \SI{1.1}{mA}, U3's driver pushes its output voltage through the
+terminations at both ends of the pair, \SI{60}{\ohm} in total. This line current, about \SI{37}{mA},
+is the largest load on the board: U3 draws \SI{38.1}{mA} typ, \SI{57.5}{mA} max from V3.3\_D, on both
+nodes.
+
+\subsection{Distance-Sensor Signal Conditioning (U5, U6)}\label{sec:grsn-sensor}
+
+\reportfigure[\linewidth]{sch_analog.pdf}{Analog chain: sensor connector J3, protection, RC filter,
+switched-capacitor filter U5 and amplifier U6. R10 is not fitted, so U6 has a gain of
+1.\label{fig:sch-analog}}
+
+The Sharp sensor plugs into J3 and is supplied from V5. C13 next to J3 delivers the short current pulses
+of the sensor's LED, so V5 only sees the average current. The sensor's output voltage passes the
+protection diodes TVS2 and TVS3 and the RC filter R8, R9, C14 to the low-pass filter U5 (MAX7407), whose
+corner frequency is set by a clock from the microcontroller (TIM4, \SI{4}{kHz}, corner \SI{40}{Hz}).
+The instrumentation amplifier U6 (LT1789) subtracts an adjustable reference voltage from the filtered
+signal, which shifts the sensor's range into the ADC input range, and drives the ADC input PB1.
+
+VBIAS has two uses here. On the OS pin of U5, it sets the filter's operating point to the middle of its
+supply, so the filter adds no offset. It also feeds the divider R11--RP1--R12, whose trimmer RP1 sets
+U6's reference voltage between \SI{0.33}{V} and \SI{0.99}{V}.
+
+\paragraph{Current.} The sensor draws \SI{33}{mA} typ, \SI{50}{mA} max from V5 (sensor node only). U5
+and U6 draw \SI{2.07}{mA} typ, \SI{3.62}{mA} max from V3.3\_A, and the divider and U5's OS pin
+\SI{0.04}{mA} from VBIAS. The ADC input adds only nanoamperes on average; Appendix~\ref{app:cur-adc}
+shows that U6 can charge the ADC's sampling capacitor within its sampling time.
+
+\subsection{Push Button (SW1)}\label{sec:grsn-button}
+
+SW1 (Figure~\ref{fig:sch-interfaces}, left) is the emergency stop of the control node. R6 pulls the
+signal to \SI{3.3}{V}; pressing SW1 pulls it to ground. R5 limits the current into the microcontroller
+pin PF4, and TVS6 and TVS7 clamp electrostatic discharges. The button draws \SI{70}{\micro A} only
+while pressed, which is left out.
+
+\subsection{LinMot Card (Control Node Only)}\label{sec:grsn-linmot}
+
+\begin{figure}[H]
+\centering
+\makebox[\textwidth][c]{\includegraphics[width=1.12\textwidth]{figures/cur-linmot-card.png}}
+\caption{LinMot card. U1 transmits the step pulses (MB3 pin 16) and U2 the direction signal (MB3 pin 15)
+to the LinMot drive through J1. R5 and R6 terminate the two output pairs.}
+\label{fig:linmot-card}
+\end{figure}
+
+The LinMot card is a separate board in socket MB3 of the shield. It turns the step and direction
+signals of the microcontroller into two RS-422 pairs for the LinMot drive, with one MAX3084 transmitter
+for each signal. R3 and R4 hold the inputs low when the microcontroller does not drive them.
+
+\paragraph{Current.} Each MAX3084 drives a terminated pair like U3, so the card draws \SI{77}{mA} typ,
+\SI{168.6}{mA} max from V5.
+
+\subsection{Total Current and Supply Capacity}\label{sec:current-summary}\label{sec:current-estimate}\label{sec:regulator-limits}
+
+Table~\ref{tab:current-summary} adds up the currents of both nodes. The control node draws more,
+because the LinMot card draws more than the sensor. Both nodes together draw \SI{117}{mA} typ,
+\SI{162}{mA} max from the \SI{24}{V} supply; in the assembled system they drew about \SI{100}{mA}
+(Section~\ref{sec:sys-current}), since the buck converter is more efficient than the
+\SI{70}{\percent} assumed.
+
+\begin{table}[H]
+\centering
+\caption{Estimated current on each rail and the maximum output current of the regulator that supplies
+it (Appendix~\ref{app:cur-limits}). V5 includes the \SI{3.3}{V} rails and the external loads.}
+\label{tab:current-summary}\label{tab:regulator-limits}
+\begin{tabular}{llrrrrrr}
+\toprule
+& & \multicolumn{2}{c}{Sensor node [mA]} & \multicolumn{2}{c}{Control node [mA]} & Limit & Max load \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Rail & Regulator & Typ & Max & Typ & Max & [mA] & [\%] \\
+\midrule
+V3.3\_D & U2 & 38.1 & 57.5 & 38.1 & 57.5 & 300 & 19.2 \\
+V3.3\_A & U4 & 2.07 & 3.62 & 2.07 & 3.62 & 20 & 18.1 \\
+VBIAS & U4 & 0.03 & 0.04 & 0.03 & 0.04 & 20 & 0.2 \\
+V5 & U1 & 174.2 & 212.7 & 218.2 & 331.3 & 3000 & 11.0 \\
+\SI{24}{V} input & -- & 51.9 & 63.3 & 65.0 & 98.6 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+No regulator is loaded above \SI{20}{\percent} of its maximum output current, and at maximum load the
+warmest one, U1, is at most \SI{43}{\celsius} above the ambient temperature, far from its limit. The
+regulators can therefore supply both nodes with a large margin.
+
+\paragraph{Capacitors.}\label{sec:capacitors}\label{sec:capacitor-summary} The capacitors around U1, U2
+and U4 follow their datasheets in all but three places, none of which stops the board from working
+(Appendix~\ref{app:cur-caps}). U1 has no \SI{47}{\micro F} capacitor at its input to damp ringing of the
+supply cable at power-up, which TVS1 limits instead. The V3.3\_A output of U4 has \SI{10.1}{\micro F},
+\SI{1}{\percent} above the \SI{10}{\micro F} for which stability is guaranteed, within the capacitor
+tolerance. VBIAS has no bypass capacitor, so high-frequency disturbances on it are not filtered and can
+add some noise to the distance signal.

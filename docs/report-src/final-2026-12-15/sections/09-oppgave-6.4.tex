@@ -1,0 +1,162 @@
+\section{Board Design and Layout}\label{sec:task64}\label{sec:task61}
+
+This section describes how we turned the circuit of ELE340\_GRSN into a board that could be milled
+and soldered by hand. We drew the schematic in KiCad~10~\cite{sw-kicad} from the circuit draft and the
+component list given in the course~\cite{course-schematic,course-components}, adapted the footprints,
+and drew the layout on two copper layers. The boards were milled on the lab's LPKF milling machine and
+soldered by hand (Section~\ref{sec:task66}). We drew two layouts from the same schematic, one for each
+node (Section~\ref{sec:lay-boards}).
+
+\subsection{Schematic}\label{sec:lay-schematic}
+
+Our redrawn schematic is attached in Appendix~\ref{app:sch}. It follows the draft: signals run from
+left to right, voltage supplies from the top and ground to the bottom. Each sub-circuit of
+Section~\ref{sec:grsn} is drawn as a separate group of symbols. Five components had no symbol in the
+KiCad library, so we drew their symbols ourselves, with the pin numbers from the datasheet of the exact
+part number. Three choices go beyond the draft. First, the analog ground AGND is joined to GND at one
+point, pin~2 of J3, so KiCad treats both as one net; keeping the analog and digital return currents
+apart is left to the layout (rule PL6 in Section~\ref{sec:lay-routing}). Second, R10 is not fitted,
+because the component list gives its value as ``inf''. U6 therefore has a gain of 1, and the footprint
+of R10 stays on the board, so the gain can be raised later. Third, all unused pins carry no-connect
+flags. The pins NC, RT/SYNC and EN of U1 stay open as in the draft, so U1 runs at its internal
+switching frequency of \SI{500}{kHz}.
+
+The electrical rules check (ERC) of KiCad gave no errors and one expected warning, because GND and AGND
+are one net. A clean ERC only shows that the schematic is consistent with itself, so we also compared it
+with the draft, sub-circuit by sub-circuit.
+
+\subsection{Footprints}\label{sec:lay-footprints}
+
+A footprint is the copper pattern that a component is soldered to. Footprints for standard packages
+(1206, SOIC-8) come from the KiCad library. For the components that the component
+list~\cite{course-components} marks ``see datasheet'', we drew the footprints from their datasheets.
+Table~\ref{tab:lay-fp} lists how we adapted all footprints to the milling machine and to hand
+soldering. The holes on our boards are not plated, so the copper ring around each hole holds the
+soldered joint and must be at least \SI{0.5}{mm} wide. Each pad also extends about \SI{1}{mm} beyond the
+lead of the component, so that it is easy to reach with the soldering iron.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Footprints of ELE340\_GRSN: where they come from and what we changed.}
+\label{tab:lay-fp}
+\begin{tabular}{@{}p{0.30\linewidth}p{0.12\linewidth}p{0.52\linewidth}@{}}
+\toprule
+Components & Source & Change \tabularnewline
+\midrule
+\raggedright Resistors, capacitors (1206, 1210) & KiCad & \raggedright pads lengthened to \SI{1.7}{mm} \tabularnewline
+\raggedright U3, U5, U6 (SOIC-8) & KiCad & \raggedright pads \num{2.5}~$\times$~\SI{1.0}{mm} \tabularnewline
+\raggedright U1 (SO PowerPAD-8) & KiCad & \raggedright \SI{1.0}{mm} hole under the chip, so its thermal pad
+can be soldered from the bottom \tabularnewline
+\raggedright U2, D1, TVS2--TVS7 & KiCad & \raggedright larger pads \tabularnewline
+\raggedright JMP1--JMP3, MB1, MB2 & KiCad, own & \raggedright oval \num{3.0}~$\times$~\SI{2.0}{mm} pads for a
+\SI{0.5}{mm} ring around the \SI{1.0}{mm} hole \tabularnewline
+\raggedright D-sub J2 & KiCad & \raggedright body moved \SI{0.38}{mm} to fit our connector \tabularnewline
+\raggedright Test pins, J1, J3, SW1, L1 & own & \raggedright not in the KiCad library \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+To check the footprints, we printed the layout at a scale of 1:1 and laid the real components on the
+print. Two mistakes were found in this way and corrected: the distance between the mikroBUS headers
+MB1 and MB2, and the pad distance of the inductor L1. Appendix~\ref{app:lay-fp} describes both.
+
+\subsection{Design Rules}\label{sec:layout}
+
+The track widths, via sizes and hole sizes of a milled board must match the tools of the milling
+machine~\cite[p.~1]{stokka2021}. We employed the following design rules, adapted to our milling
+machine and to hand soldering (Figure~\ref{fig:lay-rules}):
+\begin{enumerate}[label=DR\arabic*,nosep]
+\item tracks \SI{1.0}{mm} wide by default, because wide tracks survive resoldering and have less
+resistance;
+\item tracks \SI{0.6}{mm} wide only where \SI{1.0}{mm} does not fit, at the pins of the SOIC packages
+and in the analog chain;
+\item tracks \SI{1.5}{mm} wide where the currents are largest: the \SI{24}{V} input, the switch node of
+the buck converter and the main V5 track;
+\item at least \SI{0.3}{mm} between copper of different nets, because the milling machine cuts a groove
+of \SIrange{0.2}{0.25}{mm};
+\item vias with a \SI{1.0}{mm} hole in a \SI{3.0}{mm} pad, because each via is a wire soldered on both
+sides of the board;
+\item only the hole sizes \SI{1.0}{mm}, \SI{1.3}{mm} and \SI{1.5}{mm} from the lab's drill list.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/lay-design-rules.png}
+\caption{Design rules DR1--DR6, drawn to scale. Red: copper, beige: board, gray: wire, light gray:
+solder.}
+\label{fig:lay-rules}
+\end{figure}
+
+\subsection{Component Placement}\label{sec:lay-placement}
+
+The board is \SI{80}{mm} $\times$ \SI{100}{mm}. For placement of components we first placed the
+headers MB1 and MB2 and the spacers H1 and H2, as their placement decides how the interface board locks
+into the Discovery shield. The other components were placed in groups by sub-circuit, each with its
+capacitors, protection diodes and test points, according to the following rules
+(Figure~\ref{fig:lay-placement}):
+\begin{enumerate}[label=PL\arabic*,nosep]
+\item The buck converter is in one corner, with C1, C2, U1 and D1 close together, so that the loop that
+carries the switched current is small~\cite[Sec.~10.1, p.~20]{ds-lm22670}.
+\item The analog chain (J3, U4, U5 and U6) is in the opposite corner, placed far from the buck
+converter.
+\item The track of the filter clock from MB2 to U5 is short, about \SI{9}{mm}, and does not cross the
+analog signal.
+\item The RS-422 transceiver may be placed near the buck converter. Its differential signal rejects noise
+that reaches both wires of a pair, and the converter switches at \SI{500}{kHz}, far above the highest
+signal frequency of the link, \SI{57.6}{kHz}.
+\item Each protection diode is placed near the input it protects, so that it clamps a disturbance where
+it enters, and each decoupling capacitor is placed near its IC.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\linewidth]{figures/lay-stage-placement.png}
+\caption{Board 1 after placement, front edge at the top. The dashed boxes and the orange line (the
+filter clock) mark rules PL1--PL4. Yellow rings: protection diodes, cyan rings: decoupling capacitors
+(PL5).}
+\label{fig:lay-placement}
+\end{figure}
+
+\subsection{Routing}\label{sec:lay-routing}
+
+The voltage rails and signals were routed with the following rules in mind:
+\begin{enumerate}[label=PL\arabic*,resume,nosep]
+\item Ground paths are short. The bottom layer is a ground plane, and each sub-circuit group connects
+to ground within its own area, so that the return currents of the buck converter, the digital circuits
+and the analog circuits are mostly separated.
+\item Most tracks are on the top layer, so that the ground plane stays whole.
+\item The test pins are used to change layers, since they are soldered on both sides anyway.
+\end{enumerate}
+Where a track on the bottom layer cuts the ground plane, the return current would have to go around
+it. Seven of the 13 vias are therefore ground vias that connect ground areas on the top layer to the
+plane and shorten such return paths. For example, a via next to U4 shortens the return path from U4 to
+the ground pin of U1 from \SI{93}{mm} to \SI{39}{mm}.
+
+Three additional compromises were made to keep the layout simple. First, some gaps between pads are
+below the \SI{1}{mm} we aimed for, the smallest being \SI{0.76}{mm}. They can still be milled, and a
+solder bridge across them would be found by the visual inspection after each soldering stage
+(Section~\ref{sec:task66}). Second, a few tracks on the bottom layer cut the ground plane, but every
+ground area still connects to the main plane. Third, the two wires of each RS-422 pair differ in length
+by up to \SI{61}{mm}, because J2 covers its pins on the top layer. The resulting delay of about
+\SI{0.4}{ns} is negligible compared with the driver's transition time of at least
+\SI{400}{ns}~\cite[Table~4, p.~5]{ds-adm3488}. The design rules check (DRC) of KiCad found no errors and
+no unconnected pads.
+
+\subsection{Two Board Layouts}\label{sec:lay-boards}
+
+The sections above describe board~1. Board~2 was laid out separately from the same schematic, with its
+own placement and routing. Figure~\ref{fig:lay-j3} shows both. The difference that matters for the
+system is the position of the sensor connector J3. The sensor cable reaches the board at its front
+edge, where the spacers H1 and H2 are. On board~1 the buck converter takes that edge, and J3 is
+\SI{48}{mm} from it. On board~2, J3 is \SI{14}{mm} from the front edge. Board~2 is therefore used on the
+sensor node, and board~1 on the control node, which does not use J3.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/lay-sensor-socket.png}
+\caption{The two routed boards at the same scale, front edge at the top. Red: top copper, blue: bottom
+copper. Green box: sensor connector J3 with its distance to the front edge. Dashed navy box: the buck
+converter. (a) Board~1, used on the control node. (b) Board~2, used on the sensor node.}
+\label{fig:lay-j3}
+\end{figure}

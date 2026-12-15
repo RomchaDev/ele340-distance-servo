@@ -1,0 +1,60 @@
+\section{Conclusion}\label{sec:conclusion}
+
+This section sums up what the finished distance servo does, measured against the quantitative targets
+of Section~\ref{sec:targets}, and the limitations that remain.
+
+\subsection{What the Distance Servo Does}
+
+The distance servo keeps the distance sensor at a set distance from a target, and all its modules work
+together in the assembled system. The flagship controller, which combines a Kalman filter that uses the
+movable platform's own motion with a Smith predictor and a proportional gain of $K_p = \SI{8}{s^{-1}}$,
+meets every quantitative target except P2 for fast stops of the target. A \SI{50}{mm} setpoint step rises
+in \SI{0.14}{s} without overshoot and settles in \SI{0.22}{s}. The platform stands still in front of a
+fixed target, and it lags a target that moves at 30 and \SI{100}{mm/s} by 6.1 and \SI{18.2}{mm} in
+simulation, and by a median of 5.1 and \SI{12.4}{mm} at 15--50 and 50--\SI{100}{mm/s} in hand tests
+(Section~\ref{sec:ctrl-demo}). Without the Kalman filter the lag is two to three times larger in the hand
+tests up to \SI{100}{mm/s}, and without the Smith predictor the steps overshoot
+by up to \SI{8.7}{mm} (Section~\ref{sec:sys-closed}). The three controllers are stored in the control node and can be switched while the
+servo runs.
+
+The calibration curve converts the sensor voltage into a distance with an RMS error of \SI{5.1}{mm}; it
+is fitted from 176 to \SI{1150}{mm}, and the firmware accepts 180 to \SI{1150}{mm}. A new
+sensor voltage reaches the control node every \SI{10}{ms} (Section~\ref{sec:fw-sensor}). The accuracy against a ruler is measured in test series~FT2
+(Section~\ref{sec:sys-final-ruler}): \todo{result of FT2}.
+
+Both nodes run from one \SI{24}{V} supply and together draw about \SI{100}{mA}, less than estimated. No
+regulator is loaded above \SI{20}{\percent} of its maximum output current, and the ripple on every rail is
+below what the probe resolves (Sections~\ref{sec:grsn} and~\ref{sec:hw-tests}). The RS-422 link between
+the nodes meets the datasheet values in both directions and delivers 100 voltage frames per second
+without losses or receive errors (Section~\ref{sec:sys-comm}).
+
+The stop button SW1 stops the linear motor at once. A lost sensor link, a missing zero or calibration
+curve and a drive that does not follow block running, and a target that is too close, too far or out of
+reach makes the platform hold its position until the reading is valid again. Every such condition
+reaches the PC application with its own identifier, and the LEDs of both nodes show the state without a
+PC (Section~\ref{sec:fw-errors}). The servo also runs without the PC: the USER button of the control node
+starts and stops it, and the USER button of the sensor node selects the controller and takes the zero.
+The PC application calibrates the sensor, identifies the plant, and measures and compares the
+controllers (Section~\ref{sec:pc-apps}).
+
+\subsection{Limitations}
+
+The distance sensor limits the servo most. It updates its output only every \SIrange{28}{48}{ms}, and
+its output moves in steps of about \SI{20}{mV}, which is \SI{7}{mm} at \SI{450}{mm} and over \SI{20}{mm}
+beyond \SI{850}{mm} (Section~\ref{sec:fw-sensor-steps}). The resolution at long distances is therefore
+coarse, and the deadbands of the controller grow with the distance. Together with the LinMot drive, the
+sensor gives a dead time of about \SI{70}{ms}. No controller can detect that a target has stopped
+earlier than this, so the flagship overshoots fast stops above \SI{350}{mm/s} by up to
+\SI{13}{mm} (Section~\ref{sec:ctrl-demo}). Below about \SI{17}{cm} the sensor voltage is clipped, and
+below about \SI{9}{cm} it falls again, so a very close target can read as a farther one; with setpoints
+of at least \SI{300}{mm} the controller then moves the sensor away from the target. The reading also
+depends on the target's surface: a blue box read 150--\SI{500}{mm} too far for 0.1--\SI{0.2}{s}, and the
+platform followed the wrong reading (Section~\ref{sec:ctrl-limits}).
+
+The control node limits the linear motor to \SI{500}{mm/s} and \SI{5}{m/s^2}, and the stroke is
+\SI{210}{mm}. A faster or farther target outruns the servo, which then holds at the soft limit. The LinMot
+drive gives no feedback, so a drive fault can only be inferred when the distance does not change as
+commanded (Section~\ref{sec:fw-errors}). When the PC link is lost during a calibration or an open-loop
+test, the linear motor keeps moving until the PC timeout of \SI{1}{s} has passed
+(Section~\ref{sec:sys-errors}). Finally, VBIAS has no bypass capacitor at the output of the voltage
+reference U4, so disturbances on it are filtered less (Section~\ref{sec:capacitors}).

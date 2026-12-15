@@ -1,0 +1,177 @@
+\section{Current Consumption and Supply Capacity}
+\label{sec:task62}
+
+This chapter shows that the supply of ELE340\_GRSN can feed each node: it estimates the maximum
+current on every supply rail of both nodes, compares it with the current the regulators can deliver,
+and checks the capacitors around the regulators against their datasheets. The parts of the board and
+their functions are described in Section~\ref{sec:grsn}. This chapter gives the overview and the
+results; the estimate for every part is in Appendix~\ref{app:cur}.
+
+\subsection{Supply Rails and Their Loads}
+\label{sec:functional-division}
+\label{sec:grsn-overview}
+
+The sensor node and the control node use identical, fully populated boards. They differ only in what is
+connected to them: the distance sensor (J3) on the sensor node and the LinMot card (mikroBUS slot MB3)
+on the control node. All currents on the board itself are therefore the same on both nodes; only the
+total on V5 differs. Figure~\ref{fig:rail-loads} shows how the rails are generated and what each rail
+supplies.
+
+\begin{figure}[H]
+\centering
+\makebox[\textwidth][c]{\includegraphics[width=1.1\textwidth]{figures/cur-rail-loads.png}}
+\caption{Supply rails of ELE340\_GRSN and the components connected to them.
+The switching regulator U1 (LM22670) generates the \SI{5}{V} rail V5 from
+the \SI{24}{V} input. From V5, the linear regulator U2 (MC33275) generates
+the digital \SI{3.3}{V} rail V3.3\_D, and the voltage reference U4
+(REF2033) generates the analogue \SI{3.3}{V} rail V3.3\_A and the
+\SI{1.65}{V} bias voltage VBIAS. The distance sensor (green) is connected
+only on the sensor node, the LinMot card (red) only on the control node.
+The orange values are the typical currents estimated in
+Appendix~\ref{app:cur-parts}.}
+\label{fig:rail-loads}
+\end{figure}
+
+What draws current on each rail:
+\begin{itemize}
+\item \textbf{V3.3\_D}: the RS-422 transceiver U3 (ADM3488). Besides its own supply current, its
+driver pushes the line current through the two \SI{120}{\ohm} terminations of the pair, one on each
+board. This line current, about \SI{37}{mA}, is the largest load on the board. The push button draws
+current only while pressed and is negligible.
+\item \textbf{V3.3\_A and VBIAS}: the filter U5 (MAX7407), the amplifier U6 (LT1789) and the divider
+that sets U6's reference voltage, a few milliamperes in total. The ADC input that U6 drives adds only
+nanoamperes on average (Appendix~\ref{app:cur-adc}).
+\item \textbf{V5}: the Discovery board with the shield, the distance sensor on the sensor node, the
+LinMot card on the control node, whose two RS-422 drivers each drive a terminated pair, and the input
+currents of U2 and U4.
+\item \textbf{\SI{24}{V} input}: U1 converts power, not current, so it draws less current from
+\SI{24}{V} than it delivers at \SI{5}{V}.
+\end{itemize}
+
+\subsection{Basis for the Estimates}
+\label{sec:current-assumptions}
+
+\begin{itemize}
+\item \textbf{Discovery board and shield.} Together they draw
+\SI{100}{mA} from V5 (value given in the project documentation), and USB supplies none of it.
+\item \textbf{Typical and maximum values.} The typical value is the current
+in normal operation. The maximum value is the worst case that the supply
+must be able to deliver; it is compared with the regulator limits in
+Section~\ref{sec:regulator-limits}. Where no guaranteed maximum exists, the maximum is estimated
+as the highest physically possible current, which is usually limited by the
+supply voltage of the component.
+\item \textbf{Component tolerances} are not included. Capacitors draw no DC
+current, so their tolerance has no effect on the current. Resistor and
+supply-voltage tolerances change the currents by only a few percent. This
+is small compared with the uncertainty of the values read from graphs and
+of some datasheet values, and does not change the overall result.
+\item \textbf{Very small currents} (microamperes or less), for example into
+logic inputs or signal pins, are named where they occur. They are left out
+of the totals when they are negligible compared with the other currents on
+the same rail.
+\item \textbf{Temperature range} \SIrange{0}{70}{\celsius}, the range of the amplifier U6
+(LT1789CS8-1); maximum values that depend on temperature are taken over this range.
+\end{itemize}
+
+\subsection{Estimated Current per Rail}
+\label{sec:current-summary}
+\label{sec:current-estimate}
+
+Table~\ref{tab:current-summary} gives the result for both nodes.
+
+\begin{table}[H]
+\centering
+\caption{Estimated current on each supply rail (Appendix~\ref{app:cur-parts}). V5 includes the
+currents of the \SI{3.3}{V} rails. The \SI{24}{V} current is lower than the V5 current because the
+switching regulator U1 converts power, not current (Section~\ref{sec:5v-supply}).}
+\label{tab:current-summary}
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{Sensor node [mA]} & \multicolumn{2}{c}{Control node [mA]} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Rail & Typical & Max & Typical & Max \\
+\midrule
+V3.3\_D & 38.1 & 57.5 & 38.1 & 57.5 \\
+V3.3\_A & 2.07 & 3.62 & 2.07 & 3.62 \\
+VBIAS & 0.03 & 0.04 & 0.03 & 0.04 \\
+V5 & 174.2 & 212.7 & 218.2 & 331.3 \\
+\SI{24}{V} input & 51.9 & 63.3 & 65.0 & 98.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The control node draws more than the sensor node because the LinMot card
+(\SI{77}{mA} typ) draws more than the distance sensor (\SI{33}{mA} typ). On the
+board itself, the largest load is the RS-422 line current (\SI{37}{mA} typ).
+Both boards together draw \SI{116.9}{mA} typ and \SI{161.9}{mA} max from the \SI{24}{V} supply. In
+the assembled system, both nodes together drew about \SI{100}{mA} (Section~\ref{sec:sys-current}),
+below the typical estimate, because the buck converter U1 is more efficient than the
+\SI{70}{\percent} assumed.
+
+\subsection{Regulator Current Limits}
+\label{sec:regulator-limits}
+
+Table~\ref{tab:regulator-limits} compares the maximum load of each regulator output with the highest
+output current its datasheet allows (Appendix~\ref{app:cur-limits}). The maximum loads are used,
+because they are the worst case the regulators must handle. No current is taken from USB; if USB does
+supply part of the Discovery board, the load on V5 only becomes smaller.
+
+\begin{table}[H]
+\centering
+\caption{Maximum load of each regulator output compared with the maximum
+output current from the datasheets
+(Sections~\ref{sec:u1-limit}--\ref{sec:u4-limit}). The loads are the
+maximum values from Table~\ref{tab:current-summary}. The last column is
+the higher of the two nodes.}
+\label{tab:regulator-limits}
+\begin{tabular}{llrrrr}
+\toprule
+& & & \multicolumn{2}{c}{Max load [mA]} & \\
+\cmidrule(lr){4-5}
+Regulator & Output & Limit [mA] & Sensor node & Control node & Max load [\%] \\
+\midrule
+U1 (LM22670) & V5 & 3000 & 212.7 & 331.3 & 11.0 \\
+U2 (MC33275) & V3.3\_D & 300 & 57.5 & 57.5 & 19.2 \\
+U4 (REF2033) & V3.3\_A & 20 & 3.62 & 3.62 & 18.1 \\
+& VBIAS & 20 & 0.04 & 0.04 & 0.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/cur-regulator-utilisation.png}
+\caption{Load current of each regulator output as a percentage of its
+maximum output current. Dark bars: maximum load; light bars: typical
+load, both from Table~\ref{tab:current-summary}. U2 and U4 carry the same
+load on both nodes.}
+\label{fig:regulator-utilisation}
+\end{figure}
+
+No regulator output is loaded above \SI{20}{\percent} of its maximum output current on either node.
+The heat each regulator produces at maximum load raises its junction temperature by at most
+\SI{43}{\celsius} (U1), so none of them reaches its maximum temperature
+(Appendix~\ref{app:cur-limits}). The regulators on the board can therefore supply both nodes with a
+large margin.
+\label{sec:regulator-conclusion}
+
+\subsection{Capacitors Around the Regulators}
+\label{sec:capacitors}
+\label{sec:capacitor-summary}
+
+The capacitors at the inputs and outputs of U1, U2 and U4 were compared with the setups recommended in
+their datasheets (Appendix~\ref{app:cur-caps}). The board deviates in three places, none of which
+prevents it from working:
+\begin{itemize}
+\item \textbf{U1 input}: no \SI{47}{\micro\farad} or \SI{100}{\micro\farad} capacitor, which the
+datasheet recommends to damp ringing of the supply cable at power-up. The suppressor diode TVS1 limits
+such spikes.
+\item \textbf{U4, V3.3\_A output}: \SI{10.1}{\micro\farad}, \SI{1}{\percent} above the
+\SI{10}{\micro\farad} for which stability is guaranteed, which is within the capacitor tolerance.
+\item \textbf{U4, VBIAS output}: the recommended \SI{0.1}{\micro\farad} capacitor is missing. This
+does not affect stability, but high-frequency disturbances on VBIAS are not filtered and can add some
+noise to the distance signal.
+\end{itemize}
+The output capacitor of U1 (\SI{10}{\micro\farad}) is smaller than the typical
+\SI{100}{\micro\farad} but matches the value the datasheet's stability rule gives for the
+\SI{100}{\micro\henry} inductor L1. U2 follows the recommendations.

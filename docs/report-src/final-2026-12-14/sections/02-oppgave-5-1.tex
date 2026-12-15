@@ -1,0 +1,413 @@
+\subsection{Local Control System on the Discovery Board}
+
+\subsubsection{Test T1 -- Building and running the program}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Test number & T1\\
+Test name & Building and running the program\\
+Date & 05.09.2026\\
+Performed by & Ivan Krasilnyi, Artem Nykyforov\\
+Goal & Verify that the framework builds without errors, is written to Flash memory, and runs on the microcontroller\\
+Equipment & See Table~\ref{tab:equipment}\\
+Connection scheme & See Figure~\ref{fig:connection}. ST-LINK USB only; no oscilloscope probe\\
+Instrument settings & Not applicable\\
+Software tools & See Table~\ref{tab:equipment}\\
+Program files & \texttt{Lokalt styresystem.zip}, imported unmodified\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Procedure}
+\begin{enumerate}[nosep]
+\item Import the archive into STM32CubeIDE with \texttt{File $\rightarrow$ Import $\rightarrow$ Existing Projects into Workspace $\rightarrow$ Select archive file}.
+\item Build the project with \texttt{Build All}.
+\item Connect the ST-LINK USB cable.
+\item Run the program with \texttt{Run As $\rightarrow$ STM32 C/C++ Application}.
+\item Observe the compass LEDs.
+\end{enumerate}
+
+\textbf{Results}
+
+The project built with 0 errors. The message \texttt{Download verified successfully} confirmed that the program was written to Flash memory. After startup, the compass LEDs changed pattern at a constant rate.
+
+\textbf{Analysis and conclusion}
+
+A constant LED update rate shows that both the SysTick interrupt and the main loop are running. \textcolor{green!50!black}{\textbf{Passed}} -- the program builds, downloads, and executes as expected.
+
+\subsubsection{Test T2 -- PWM signal on PA1}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Test number & T2\\
+Test name & PWM signal on PA1\\
+Date & 05.09.2026\\
+Performed by & Ivan Krasilnyi, Artem Nykyforov\\
+Goal & Measure the period and the high time of the PWM signal on PA1, and verify them against the calculated values \SI{1}{\micro\second} and \SI{0.25}{\micro\second} (duty cycle 25\%)\\
+Equipment & See Table~\ref{tab:equipment}\\
+Connection scheme & See Figure~\ref{fig:connection}. Probe tip on \textbf{PA1}, probe ground clip on \textbf{GND}\\
+Instrument settings & Oscilloscope: channel 1 at \SI{1.00}{\volt} per division, DC coupling, timebase \SI{200}{\nano\second} per division. Edge trigger on channel 1, rising slope, level \SI{675}{\milli\volt} for the period measurement and \SI{838}{\milli\volt} for the high-time measurement. Manual cursors\\
+Software tools & See Table~\ref{tab:equipment}\\
+Program files & \texttt{Lokalt styresystem.zip}, unmodified\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Procedure}
+\begin{enumerate}[nosep]
+\item Power the board off and connect the probe to PA1 and GND.
+\item Power the board on and run the program from Test T1.
+\item Adjust the timebase until one complete period fills the screen.
+\item Measure the period with the cursors and record the value.
+\item Measure the high time with the cursors and record the value.
+\end{enumerate}
+
+\textbf{Results}
+
+\reportfigure{pa1-pwm-periode.png}{Oscilloscope measurement of the PWM period on PA1.}
+\reportfigure{pa1-pwm-pulsbredde.png}{Oscilloscope measurement of the PWM high time on PA1.}
+
+The cursors gave a period of \SI{1.000}{\micro\second}, corresponding to \SI{1.0000}{\mega\hertz}, and a high time of \SI{270}{\nano\second}. The measured duty cycle is therefore
+\begin{equation}
+D_{measured}=\frac{\SI{270}{\nano\second}}{\SI{1.000}{\micro\second}}\cdot100\%=27\%.
+\end{equation}
+
+\textbf{Analysis and conclusion}
+
+PA1 is configured as alternate function AF1 and connected internally to TIM2 channel 2. The parameters that determine the period and pulse width are:
+
+\begin{lstlisting}[caption={Parameters for the PWM signal on PA1 (\texttt{dekl\_globale\_variablar.h}, lines 47, 50 and 53).},label={lst:pwm-parameters}]
+uint16_t PWM_periode = 71;
+uint16_t PWM_vidde = 18;
+uint16_t PWM_preskalering = 0;
+\end{lstlisting}
+
+They are applied to TIM2 as follows:
+
+\begin{lstlisting}[caption={TIM2 period and pulse-width configuration (\texttt{TIM\_metodar.c}, lines 42--55 and 85).},label={lst:pwm-configuration}]
+TIM_TimeBaseStructure.TIM_Period = PWM_periode;
+TIM_TimeBaseStructure.TIM_Prescaler = PWM_preskalering;
+TIM_OCInitStructure.TIM_OCMode = TIM_OCMode_PWM1;
+TIM_OCInitStructure.TIM_Pulse = PWM_vidde;
+TIM_OC2Init(TIM2, &TIM_OCInitStructure);
+TIM_Cmd(TIM2, ENABLE);
+\end{lstlisting}
+
+With a timer clock of \SI{72}{\mega\hertz}, the expected period is
+\begin{equation}
+T_{PWM}=\frac{(PSC+1)(ARR+1)}{f_{TIM2}}
+=\frac{(0+1)(71+1)}{\SI{72}{\mega\hertz}}
+=\SI{1}{\micro\second}.
+\end{equation}
+Thus, $f_{PWM}=\SI{1}{\mega\hertz}$. The expected high time and duty cycle are
+\begin{equation}
+t_{high}=\frac{18}{\SI{72}{\mega\hertz}}=\SI{0.25}{\micro\second},
+\qquad D=\frac{18}{72}\cdot100\%=25\%.
+\end{equation}
+
+\textcolor{green!50!black}{\textbf{Passed}} -- the measured period matches the calculated value exactly. The measured high time is \SI{270}{\nano\second} against \SI{250}{\nano\second} calculated, a deviation of 8\%. At \SI{200}{\nano\second} per division this corresponds to about one tenth of a division, and the edges show visible ringing, so the deviation is explained by manual cursor placement rather than by the code.
+
+\subsubsection{Test T3 -- SysTick blink signal on PC6}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Test number & T3\\
+Test name & SysTick blink signal on PC6\\
+Date & 05.09.2026\\
+Performed by & Ivan Krasilnyi, Artem Nykyforov\\
+Goal & Measure the period and the high time of the signal on PC6, and verify them against the calculated values \SI{2}{\milli\second} and \SI{1}{\milli\second} (duty cycle 50\%)\\
+Equipment & See Table~\ref{tab:equipment}\\
+Connection scheme & See Figure~\ref{fig:connection}. Probe tip on \textbf{PC6}, probe ground clip on \textbf{GND}\\
+Instrument settings & Oscilloscope: channel 1 at \SI{1.00}{\volt} per division, DC coupling, timebase \SI{500}{\micro\second} per division. Edge trigger on channel 1, rising slope, level \SI{-240}{\milli\volt}. Manual cursors\\
+Software tools & See Table~\ref{tab:equipment}\\
+Program files & \texttt{Lokalt styresystem.zip}, unmodified\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Procedure}
+\begin{enumerate}[nosep]
+\item Power the board off and move the probe to PC6 and GND.
+\item Power the board on and run the program from Test T1.
+\item Adjust the timebase until one complete period fills the screen.
+\item Measure the period and the high time with the cursors and record the values.
+\end{enumerate}
+
+\textbf{Results}
+
+\reportfigure{pc6-systick.png}{Oscilloscope measurement of the signal on PC6.}
+
+The cursors gave a period of \SI{2.000}{\milli\second}, corresponding to \SI{500.00}{\hertz}. The high and low parts of the waveform are of equal length on the screen, which corresponds to a duty cycle of 50\% and a high time of \SI{1}{\milli\second}.
+
+\textbf{Analysis and conclusion}
+
+PC6 is configured as a digital output in \texttt{GPIO\_oppstart()}. The interrupt interval is set by the SysTick reload value:
+
+\begin{lstlisting}[caption={SysTick configuration (\texttt{avbrots\_metodar.c}, lines 44--52).},label={lst:systick-config}]
+void SysTick_oppstart(void)
+{
+    NVIC_SetPriority(SysTick_IRQn, 1);
+    SysTick->CTRL = 0;       // stop the counter
+    SysTick->LOAD = 72000;   // 72000 counts at 72 MHz = 1 ms
+    SysTick->VAL  = 0;       // clear the counter
+    SysTick->CTRL = (SysTick_CTRL_ENABLE_Msk
+                   | SysTick_CTRL_TICKINT_Msk
+                   | SysTick_CTRL_CLKSOURCE_Msk);
+}
+\end{lstlisting}
+
+The reload value of 72000 with a \SI{72}{\mega\hertz} clock gives an interrupt every \SI{1}{\milli\second}. The output is toggled once during every SysTick interrupt:
+
+\begin{lstlisting}[caption={Toggling PC6 in the SysTick interrupt handler (\texttt{avbrots\_metodar.c}, line 92).},label={lst:pc6-toggle}]
+void SysTick_Handler(void)
+{
+    GPIOC->ODR = GPIOC->ODR ^ GPIO_Pin_6;
+}
+\end{lstlisting}
+
+Two toggles are required for one complete period:
+\begin{equation}
+T_{PC6}=2\cdot\SI{1}{\milli\second}=\SI{2}{\milli\second},
+\qquad f_{PC6}=\frac{1}{T_{PC6}}=\SI{500}{\hertz}.
+\end{equation}
+The expected high time is \SI{1}{\milli\second}, which gives a duty cycle of 50\%.
+
+\textcolor{green!50!black}{\textbf{Passed}} -- the measured period of \SI{2.000}{\milli\second} and frequency of \SI{500.00}{\hertz} match the calculated values exactly.
+
+\subsubsection{Test T4 -- Compass LED update rate}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Test number & T4\\
+Test name & Compass LED update rate\\
+Date & 05.09.2026\\
+Performed by & Ivan Krasilnyi, Artem Nykyforov\\
+Goal & Measure the blink frequency of LED LD3 visually, and verify it against the calculated value \SI{2.50}{\hertz} (period \SI{0.40}{\second})\\
+Equipment & See Table~\ref{tab:equipment}\\
+Connection scheme & See Figure~\ref{fig:connection}. ST-LINK USB only; no oscilloscope probe\\
+Instrument settings & Stopwatch started and stopped manually\\
+Software tools & See Table~\ref{tab:equipment}\\
+Program files & \texttt{Lokalt styresystem.zip}, unmodified\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Procedure}
+\begin{enumerate}[nosep]
+\item Run the program from Test T1 and locate LED LD3.
+\item Start the stopwatch and count complete blinks of LD3 for \SI{10}{\second}.
+\item Record the number of blinks.
+\item Repeat the measurement five times.
+\end{enumerate}
+
+\textbf{Results}
+
+\begin{table}[H]
+\centering
+\caption{Visual measurement of the LD3 blink frequency.}
+\label{tab:ld3-blink}
+\begin{tabular}{ccc}
+\toprule
+Trial & Observation time (\si{\second}) & Number of blinks \\
+\midrule
+1 & 10 & 24 \\
+2 & 10 & 25 \\
+3 & 10 & 23 \\
+4 & 10 & 25 \\
+5 & 10 & 25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Analysis and conclusion}
+
+The average number of blinks was
+\begin{equation}
+\overline{N}=\frac{24+25+23+25+25}{5}=24.4.
+\end{equation}
+The measured average frequency and corresponding period were
+\begin{equation}
+f_{measured}=\frac{\overline{N}}{t}=\frac{24.4}{\SI{10}{\second}}=\SI{2.44}{\hertz},
+\qquad T_{measured}=\frac{1}{f_{measured}}\approx\SI{0.410}{\second}.
+\end{equation}
+
+The LED pattern is updated after 200 SysTick interrupts:
+\begin{lstlisting}[caption={Code that determines the LED-pattern update interval (\texttt{avbrots\_metodar.c}, lines 85--89).},label={lst:led-frequency}]
+tikkteljar_diodar++;
+if (tikkteljar_diodar >= 200)
+{
+    oppdater_diodar = 1;
+    tikkteljar_diodar = 0;
+}
+\end{lstlisting}
+
+The pattern is therefore updated every
+\begin{equation}
+T_{update}=200\cdot\SI{1}{\milli\second}=\SI{0.20}{\second}.
+\end{equation}
+LD3 changes state during every update. One complete ON--OFF cycle therefore takes
+\begin{equation}
+T_{expected}=2\cdot\SI{0.20}{\second}=\SI{0.40}{\second},
+\qquad f_{expected}=\SI{2.50}{\hertz}.
+\end{equation}
+The relative deviation is
+\begin{equation}
+\frac{|2.44-2.50|}{2.50}\cdot100\%=2.4\%.
+\end{equation}
+
+\textcolor{green!50!black}{\textbf{Passed}} -- the measured frequency agrees with the expected value within 2.4\%. The deviation is explained by human reaction time and uncertainty in visual counting.
+
+\subsubsection{Detection of the USER button}\label{sec:button}
+This test is a code analysis and does not involve a measurement.
+
+The USER button sits on PA0, and SysTick polls it through \texttt{GPIO\_sjekk\_brytar()} every \SI{10}{\milli\second}:
+
+\begin{lstlisting}[caption={Periodic checking of the USER button (\texttt{avbrots\_metodar.c}, lines 61--65).},label={lst:button-sampling}]
+tikkteljar_avprelling++;
+if (tikkteljar_avprelling >= 10)
+{
+    GPIO_sjekk_brytar();
+    tikkteljar_avprelling = 0;
+}
+\end{lstlisting}
+
+Despite the name, \texttt{tikkteljar\_avprelling} only schedules the next button check; it has nothing to do with the LED pattern, which \texttt{tikkteljar\_diodar} counts separately. Inside the function, PA0 is read and a new press detected:
+
+\begin{lstlisting}[caption={Detection of a new USER-button press (\texttt{GPIO\_metodar.c}, lines 161--175).},label={lst:button-detection}]
+void GPIO_sjekk_brytar(void)
+{
+    if (GPIOA->IDR & GPIO_Pin_0)
+    {
+        if (brytar_var_nettopp_slept)
+        {
+            brytar_var_nettopp_slept = 0;
+            gyldig_trykk_av_USERbrytar = 1;
+        }
+    }
+    else
+    {
+        brytar_var_nettopp_slept = 1;
+    }
+}
+\end{lstlisting}
+
+The variable \texttt{brytar\_var\_nettopp\_slept} acts as an edge latch. It is initially one, meaning that a new press is allowed. On the first check while PA0 is high, the latch is cleared and the event flag \texttt{gyldig\_trykk\_av\_USERbrytar} is set. Further checks while the button remains held do not create new events. When the button is released, the \texttt{else} branch sets the latch to one and permits the next press.
+
+The function does not reset the LED pattern directly. It only sets the event flag. The main loop handles the event and performs the actual reset:
+
+\begin{lstlisting}[caption={Handling the button event and resetting the LED pattern (\texttt{main.c}, lines 74--88).},label={lst:button-main}]
+if (gyldig_trykk_av_USERbrytar)
+{
+    gyldig_trykk_av_USERbrytar = 0;
+    diode_moenster = 0;
+}
+\end{lstlisting}
+
+Thus, SysTick schedules a check every \SI{10}{\milli\second}; a new press on PA0 sets an event flag; and the main loop resets \texttt{diode\_moenster}. The physical LEDs display the reset value during the next scheduled LED update, at most \SI{200}{\milli\second} later.
+
+\subsubsection{Regular Measurements Using SysTick}
+This test is a code analysis and does not involve a measurement.
+
+Regular measurements are obtained by splitting the work between the interrupt handler and the main loop, using a flag as the link between them. The general structure is shown in Figure~\ref{fig:systick-flag}.
+
+\begin{figure}[H]\centering
+\IfFileExists{figures/systick-flag-flytskjema.png}{%
+  \includegraphics[width=0.88\linewidth,height=.38\textheight,keepaspectratio]%
+  {figures/systick-flag-flytskjema.png}}{%
+  \fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+  \texttt{figures} folder:\\[4pt]\texttt{systick-flag-flytskjema.png}}}}
+\caption{Flow of the SysTick and flag mechanism. The interrupt handler counts ticks and sets a flag, and the main loop performs the work and clears the flag.}
+\label{fig:systick-flag}
+\end{figure}
+
+The mechanism has three parts.
+
+\textbf{1. The interrupt handler counts and schedules.} SysTick interrupts at a fixed rate, here every \SI{1}{\milli\second}. A counter is incremented on every interrupt. When the counter reaches its limit $N$, the periodic work is scheduled and the counter is reset. The interval is then $N$ times the SysTick period, so different tasks can run at different rates from the same interrupt.
+
+\begin{lstlisting}[caption={General form of a periodic counter in the SysTick handler.}]
+counter++;
+
+if (counter >= N)
+{
+    // schedule the periodic work
+    counter = 0;
+}
+\end{lstlisting}
+
+\textbf{2. A flag is set instead of doing the work.} The handler does not perform the measurement itself. It only sets a variable that is either 0 or 1. In the framework, three such flags are set from the same handler: \texttt{ny\_maaling}, \texttt{send\_maaling} and \texttt{gyldig\_trykk\_av\_USERbrytar}.
+
+\begin{lstlisting}[caption={Setting a measurement flag in the SysTick handler (\texttt{avbrots\_metodar.c}, lines 68--72).},label={lst:ny-maaling-set}]
+tikkteljar_sampling++;
+if (tikkteljar_sampling >= 10)
+{
+    ny_maaling = 1;
+    tikkteljar_sampling = 0;
+}
+\end{lstlisting}
+
+\textbf{3. The main loop polls the flag and clears it.} When the flag is set, the main program performs the work and sets the flag back to 0. Clearing the flag is what prevents the same event from being handled more than once.
+
+\begin{lstlisting}[caption={General form of the flag handling in the main loop.}]
+if (flag)
+{
+    do_the_work();
+    flag = 0;
+}
+\end{lstlisting}
+
+In the framework, the accelerometer reading follows exactly this form:
+
+\begin{lstlisting}[caption={Performing a measurement in the main loop (\texttt{main.c}, lines 99--131).},label={lst:ny-maaling-use}]
+if (ny_maaling)
+{
+    LSM303DLHC_Read(ACC_I2C_ADDRESS, LSM303DLHC_OUT_X_L_A, buffer, 6);
+    // scaling and filtering of the measurement
+    ny_maaling = 0;
+}
+\end{lstlisting}
+
+With $N=10$ and a SysTick period of \SI{1}{\milli\second}, the resulting interval and rate are
+\begin{equation}
+T=N\cdot\SI{1}{\milli\second}=\SI{10}{\milli\second},
+\qquad f=\SI{100}{\hertz}.
+\end{equation}
+
+The state test in Figure~\ref{fig:systick-flag} is edge detection, and is only needed when the signal is used as an event: without it a button held down would set the flag on every check instead of once. It is left out when the current value is wanted at a fixed rate, as for the accelerometer. The flag itself is needed because the handler must stay short; it decides \emph{when} the work is done, and the main loop decides \emph{how}.
+
+\subsubsection{Placement of the Distance Controller Code}
+This test is a design discussion and does not involve a measurement.
+
+To obtain a constant sampling interval, SysTick should be used to set a flag at fixed time intervals. The interrupt handler should only update the time counter and set the flag, since it must remain short.
+
+\begin{lstlisting}[caption={Generation of a periodic controller flag in SysTick (proposed code, not part of the framework).}]
+controller_counter++;
+
+if (controller_counter >= SAMPLE_INTERVAL_MS)
+{
+    run_controller = 1;
+    controller_counter = 0;
+}
+\end{lstlisting}
+
+The main loop checks the flag and then performs the distance measurement, controller calculation, and PWM update.
+
+\begin{lstlisting}[caption={Execution of the distance controller in the main loop (proposed code, not part of the framework).}]
+if (run_controller)
+{
+    run_controller = 0;
+
+    read_distance_sensor();
+    calculate_controller();
+    update_pwm();
+}
+\end{lstlisting}
+
+In this way, SysTick determines when a new controller cycle should start, while the time-consuming operations are performed in the main program. The measurement and controller calculations must finish before the next sampling instant.

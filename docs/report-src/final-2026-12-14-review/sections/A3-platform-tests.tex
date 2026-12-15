@@ -1,0 +1,15 @@
+\section{Development Platform Tests}\label{app:platform}
+
+Before the firmware of the distance servo was written, we tested the development platform in the
+tests T1--T8 of tasks 5.1--5.3 of the project~\cite{course-tasks}: the Discovery board STM32F3DISCOVERY
+on the shield, the toolchain, the timer and SysTick timing, and the serial link to the PC. The tests
+used a C framework (\texttt{Lokalt styresystem}) and a Python acceleration logger given in the course,
+not the firmware of the distance servo. They confirmed that the platform and the tools work as expected.
+The timer output and the communication links of the distance servo's own firmware are tested in the
+hardware test series HT1 and HT2 (Sections~\ref{sec:fw-timer-test} and~\ref{sec:hw-comm}).
+
+\input{sections/01-testoppsett}
+\input{sections/02-oppgave-5-1}
+\input{sections/03-oppgave-5-2}
+\input{sections/04-oppgave-5-3}
+\input{sections/06-konklusjon}

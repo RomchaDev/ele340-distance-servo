@@ -1,0 +1,399 @@
+
+\subsection{Deliverable 2: Maximum Current per Supply Rail}
+\label{sec:current-estimate}
+
+\subsubsection{Loads and Assumptions}
+\label{sec:current-assumptions}
+
+Figure~\ref{fig:rail-loads} shows every component that draws current from the
+supply rails of ELE340\_GRSN.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/cur-rail-loads.png}
+    \caption{Supply rails of ELE340\_GRSN and the components they supply.
+    U1 (LM22670) generates V5 from the \SI{24}{V} input. U2 (MC33275) and
+    U4 (REF2033) generate the \SI{3.3}{V} rails V3.3\_D and V3.3\_A from V5;
+    U4 also provides \(V_\mathrm{BIAS}=\SI{1.65}{V}\). The line termination
+    is the load driven by the RS-422 driver
+    (Section~\ref{sec:v33d}). Green: sensor node only. Red: control node
+    only.}
+    \label{fig:rail-loads}
+\end{figure}
+
+\begin{itemize}
+    \item Both boards are identical and fully populated. The two nodes differ
+    only in what is connected to them: the distance sensor (J3) on the sensor
+    node and the LinMot card (mikroBUS slot MB3 on the shield) on the control
+    node. The \SI{3.3}{V} rails are therefore identical on both nodes.
+    \item The Discovery board and the shield together draw \SI{100}{mA}
+    (value given in the task). No current is supplied through USB.
+    \item U2 and U4 are linear regulators: they pass the load current through
+    and burn the voltage difference as heat. Their input current is
+    \(I_\mathrm{in}=I_\mathrm{out}+I_\mathrm{own}\), where \(I_\mathrm{own}\)
+    is the regulator's own consumption. The \SI{3.3}{V} loads therefore also
+    load V5, so the \SI{3.3}{V} rails are analysed first.
+    \item Typical and maximum values are given. Maximum values are taken from
+    the datasheet specification tables where available, otherwise from
+    datasheet graphs, which show typical behaviour. The source of each value
+    is given as (datasheet, table or figure, page). Most datasheets do not
+    number their tables; these are identified by title.
+    \item Component tolerances are not included. Capacitors draw no DC current,
+    so their tolerance has no effect. Resistor and supply-voltage tolerances
+    change the currents by only a few percent, which is small compared with the
+    uncertainty of the datasheet values themselves.
+    \item Currents into logic inputs and signal pins (microamperes or less)
+    are neglected. Each neglected current is named in the text.
+\end{itemize}
+
+\subsubsection{Digital 3.3~V Rail (V3.3\_D)}
+\label{sec:v33d}
+
+V3.3\_D supplies the RS-422 transceiver U3 (ADM3488) and the SW1 pull-up
+resistor R6.
+
+\paragraph{SW1 pull-up (R6).} Current flows only while SW1 is pressed:
+\(\SI{3.3}{V}/\SI{47}{\kilo\ohm}\approx\SI{70}{\micro\ampere}\). This is
+negligible compared with U3 and is not included.
+
+\paragraph{RS-422 transceiver (U3, ADM3488).} The current consists of two parts:
+\[
+I_\mathrm{U3} = I_\mathrm{CC} + I_\mathrm{line},
+\qquad
+I_\mathrm{line} = \frac{V_\mathrm{OD}}{R_\mathrm{L}}
+\]
+
+\begin{itemize}
+    \item \(I_\mathrm{CC}\) is the chip's own supply current:
+    \SI{1.1}{mA} typ, \SI{2.2}{mA} max (ADM3488, Table~2, p.~4, driver
+    enabled, no load). U3 has no enable pins, so its driver is always enabled.
+    \item \(I_\mathrm{line}\) is the current the driver pushes through the line
+    termination. \(V_\mathrm{OD}\) is the differential output voltage, i.e.\
+    the voltage between the two wires TX+ and TX\(-\).
+\end{itemize}
+
+RS-422 sends each bit as the voltage difference between two wires. Each wire
+pair is terminated with a \SI{120}{\ohm} resistor, which absorbs the signal at
+the end of the cable and prevents reflections. On ELE340\_GRSN each pair is
+terminated at both ends (Figure~\ref{fig:rs422-termination}). The driver
+therefore sees R3 on its own board in parallel with R1 and the receiver input
+on the other board (\(R_\mathrm{IN}\geq\SI{12}{\kilo\ohm}\); ADM3488,
+Table~2, p.~4):
+\[
+R_\mathrm{L} = \SI{120}{\ohm}\parallel\SI{120}{\ohm}\parallel\SI{12}{\kilo\ohm}
+= \SI{59.7}{\ohm}
+\]
+An idle UART line is held at logic high, so the driver drives this load
+continuously, not only while transmitting.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/cur-rs422-termination.png}
+    \caption{Load seen by the RS-422 driver of one board. The same circuit
+    exists in the opposite direction, from the other board's driver to this
+    board's R1.}
+    \label{fig:rs422-termination}
+\end{figure}
+
+\textbf{Typical value.} The driver's output voltage drops as its output current
+increases. The operating point is where this characteristic meets the load
+line \(I=V_\mathrm{OD}/R_\mathrm{L}\) (Figure~\ref{fig:adm3488-loadline}):
+\(V_\mathrm{OD}\approx\SI{2.2}{V}\), giving
+\(I_\mathrm{line}\approx\SI{37}{mA}\).
+
+\textbf{Maximum value.} The datasheet guarantees only a minimum
+\(V_\mathrm{OD}\) (\(\geq\SI{1.5}{V}\) at \SI{60}{\ohm}; ADM3488, Table~2, p.~4).
+\(V_\mathrm{OD}\) cannot exceed the supply voltage, which gives the upper bound
+\(I_\mathrm{line}\leq\SI{3.3}{V}/\SI{59.7}{\ohm}=\SI{55.3}{mA}\).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.62\textwidth]{figures/cur-adm3488-loadline.png}
+    \caption{ADM3488 driver output current versus differential output voltage
+    (ADM3488 datasheet, Figure~11, p.~9; typical values). Blue: load line of
+    the \SI{59.7}{\ohm} termination. Red: operating point,
+    \(V_\mathrm{OD}\approx\SI{2.2}{V}\), \(I\approx\SI{37}{mA}\).}
+    \label{fig:adm3488-loadline}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{Current on V3.3\_D (both nodes).}
+    \label{tab:v33d}
+    \begin{tabular}{lrr}
+        \toprule
+        Load & Typical [mA] & Max [mA] \\
+        \midrule
+        U3 own supply current \(I_\mathrm{CC}\) & 1.1 & 2.2 \\
+        U3 line current \(I_\mathrm{line}\) & 37 & 55.3 \\
+        \midrule
+        \textbf{Total V3.3\_D} & \textbf{38.1} & \textbf{57.5} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{Analogue 3.3~V Rail (V3.3\_A) and \texorpdfstring{\(V_\mathrm{BIAS}\)}{VBIAS}}
+\label{sec:v33a}
+
+V3.3\_A supplies the filter U5 (MAX7407) and the instrumentation amplifier U6
+(LT1789). \(V_\mathrm{BIAS}\) supplies the divider R11--RP1--R12, the OS pin of
+U5 and, through the RP1 wiper, the negative input of U6.
+
+\paragraph{Filter (U5, MAX7407).} \SI{2}{mA} typ, \SI{3.5}{mA} max (MAX7407,
+``Electrical Characteristics --- MAX7404/MAX7407 (continued)'', p.~4,
+\(V_\mathrm{DD}=\SI{3}{V}\), no load). U5 runs at \SI{3.3}{V}, inside its
+\SIrange{2.7}{3.6}{V} range (same table); the datasheet gives no values at
+\SI{3.3}{V}, so the \SI{3}{V} values are used. The SHDN pin is tied to
+V3.3\_A to keep U5 permanently on; its leakage (\(\leq\SI{10}{\micro\ampere}\),
+same table) is neglected. The clock input is driven by the microcontroller.
+
+\paragraph{Instrumentation amplifier (U6, LT1789).} \SI{67}{\micro\ampere} typ
+at \SI{25}{\celsius}, \SI{115}{\micro\ampere} max over
+\SIrange{0}{70}{\celsius} (LT1789, ``Electrical Characteristics'', pp.~3--4).
+The part used (LT1789CS8-1) is rated for \SIrange{0}{70}{\celsius}. The REF-pin
+current (\SI{2.7}{\micro\ampere}) and the input bias currents
+(\(\leq\SI{40}{nA}\) per input) are neglected (LT1789, p.~3).
+
+\paragraph{\(V_\mathrm{BIAS}\).} \(V_\mathrm{BIAS}=\SI{1.65}{V}\) (REF2033,
+``Device Comparison Table'', p.~3).
+\begin{itemize}
+    \item Divider: \(\SI{1.65}{V}/(\SI{20}{\kilo\ohm}+\SI{20}{\kilo\ohm}
+    +\SI{10}{\kilo\ohm})=\SI{33}{\micro\ampere}\). The full \SI{20}{\kilo\ohm}
+    of RP1 lies between its end terminals regardless of the wiper position.
+    \item U5 OS pin: leakage \(\leq\SI{10}{\micro\ampere}\) (MAX7407,
+    ``Electrical Characteristics --- MAX7404/MAX7407'', p.~3). Included, since
+    it is not small compared with the divider current.
+    \item U6 negative input: \(\leq\SI{40}{nA}\), neglected.
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Current on V3.3\_A and \(V_\mathrm{BIAS}\) (both nodes).}
+    \label{tab:v33a}
+    \begin{tabular}{llrr}
+        \toprule
+        Rail & Load & Typical [mA] & Max [mA] \\
+        \midrule
+        V3.3\_A & U5 (MAX7407) & 2.00 & 3.50 \\
+                & U6 (LT1789) & 0.07 & 0.12 \\
+                & \textbf{Total V3.3\_A} & \textbf{2.07} & \textbf{3.62} \\
+        \midrule
+        \(V_\mathrm{BIAS}\) & Divider R11--RP1--R12 & 0.033 & 0.033 \\
+                & U5 OS pin & 0.000 & 0.010 \\
+                & \textbf{Total \(V_\mathrm{BIAS}\)} & \textbf{0.03} & \textbf{0.04} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{Loads on the 5~V Rail (V5)}
+\label{sec:v5-loads}
+
+\paragraph{Discovery board and shield.} \SI{100}{mA} (given in the task).
+
+\paragraph{Distance sensor (sensor node only).} Sharp GP2Y0A02YK0F, average
+supply current \SI{33}{mA} typ, \SI{50}{mA} max (Sharp datasheet,
+``Electro-optical Characteristics'', p.~3, \(V_\mathrm{CC}=\SI{5}{V}\)). The
+sensor draws its current in short pulses when its infrared LED fires; only the
+average is specified. The datasheet recommends a capacitor of at least
+\SI{10}{\micro\farad} close to the sensor (``Advice for the power supply'',
+p.~6), which is C13 on the board. C13 supplies the pulses, so the regulator
+only has to deliver the average current.
+
+\paragraph{LinMot card (control node only).} The card
+(Figure~\ref{fig:linmot-card}) converts the speed signal (MB3 pin 16) and the
+direction signal (MB3 pin 15) from the microcontroller into two RS-422
+signals for the LinMot motor drive. It uses two MAX3084 transceivers (U1, U2),
+supplied from V5. Only their drivers are used, and they are always enabled.
+Each chip draws \(I_\mathrm{CC}+V_\mathrm{OD}/R_\mathrm{L}\), as U3 on
+ELE340\_GRSN:
+\begin{itemize}
+    \item \(I_\mathrm{CC}\): \SI{475}{\micro\ampere} typ, \SI{1000}{\micro\ampere}
+    max (MAX3084, ``DC Electrical Characteristics (continued)'', p.~3, no load).
+    The datasheet covers several variants of the chip family and lists
+    several values; the highest is used.
+    \item \(R_\mathrm{L}\): R5 (or R6), \SI{120}{\ohm} on the card, in parallel
+    with the drive's input termination, taken as \SI{120}{\ohm}:
+    \(R_\mathrm{L}=\SI{60}{\ohm}\).
+    \item Typical: operating point \(V_\mathrm{OD}\approx\SI{2.26}{V}\),
+    \(I_\mathrm{line}\approx\SI{38}{mA}\) (Figure~\ref{fig:max3084-loadline}).
+    \item Maximum: no maximum \(V_\mathrm{OD}\) is specified for a loaded
+    driver. The unloaded \(V_\mathrm{OD}\) is at most \SI{5}{V} (MAX3084,
+    ``DC Electrical Characteristics'', p.~2), so
+    \(I_\mathrm{line}\leq\SI{5}{V}/\SI{60}{\ohm}=\SI{83.3}{mA}\).
+    \item The speed signal changes polarity and the direction signal is
+    static; \(|V_\mathrm{OD}|\) is the same in both states, so the line current
+    flows continuously.
+    \item The pull-down resistors R3 and R4 (\SI{33}{\micro\ampere} each) are
+    supplied by the microcontroller pins and are part of the \SI{100}{mA}. The
+    unused receiver inputs are grounded and draw no current.
+\end{itemize}
+Card total: \(2\times(0.475+38)\approx\SI{77}{mA}\) typ,
+\(2\times(1.0+83.3)=\SI{168.6}{mA}\) max.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/cur-linmot-card.png}
+    \caption{LinMot card circuit diagram. U1 transmits the speed signal
+    (MB3 pin 16) and U2 the direction signal (MB3 pin 15) to the LinMot drive
+    through J1. R5 and R6 terminate the two output pairs.}
+    \label{fig:linmot-card}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.55\textwidth]{figures/cur-max3084-loadline.png}
+    \caption{MAX3084 driver output current versus differential output voltage
+    (MAX3084 datasheet, Typical Operating Characteristics, p.~8). The current
+    axis is logarithmic, so the \SI{60}{\ohm} load line
+    \(I=V_\mathrm{OD}/\SI{60}{\ohm}\) (blue) appears curved. Red: operating
+    point, \(V_\mathrm{OD}\approx\SI{2.26}{V}\), \(I\approx\SI{38}{mA}\).}
+    \label{fig:max3084-loadline}
+\end{figure}
+
+\paragraph{Own consumption of the 3.3~V regulators.}
+\begin{itemize}
+    \item U2 (MC33275): \SI{125}{\micro\ampere} typ, \SI{200}{\micro\ampere} max
+    at no load (MC33275, ``Electrical Characteristics'', section ``Current
+    Parameters'', p.~3). This own consumption (ground current) rises with the
+    load current; the datasheet gives it only as graphs
+    (Figures~\ref{fig:mc33275-fig9} and~\ref{fig:mc33275-fig10}). At
+    \(V_\mathrm{in}=\SI{5}{V}\) it is \SI{0.84}{mA} at \SI{50}{mA} load and
+    \SI{1.82}{mA} at \SI{100}{mA} load. Linear interpolation gives
+    \SI{0.67}{mA} at the typical load (\SI{38.1}{mA}) and \SI{0.99}{mA} at the
+    maximum load (\SI{57.5}{mA}). The ground current is about \SI{7}{\percent}
+    higher at \SI{0}{\celsius} than at \SI{25}{\celsius}, so \SI{1.06}{mA} is
+    used as maximum.
+    \item U4 (REF2033): \SI{360}{\micro\ampere} typ, \SI{460}{\micro\ampere}
+    max over \SIrange{-40}{125}{\celsius} (REF2033, Section~7.5 ``Electrical
+    Characteristics'', ``Power Supply'', p.~5). The EN pin is tied to the
+    input, so U4 is always active.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/cur-mc33275-fig9.png}
+        \caption{MC33275 ground current versus input voltage (MC33275
+        datasheet, Figure~9, p.~6). Dashed: \(V_\mathrm{in}=\SI{5}{V}\).
+        Red: \SI{0.84}{mA} at \SI{50}{mA} and \SI{1.82}{mA} at
+        \SI{100}{mA} load.}
+        \label{fig:mc33275-fig9}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/cur-mc33275-fig10.png}
+        \caption{MC33275 ground current versus ambient temperature (MC33275
+        datasheet, Figure~10, p.~6). Red, \SI{50}{mA} curve: \SI{0.95}{mA}
+        at \SI{0}{\celsius} and \SI{0.89}{mA} at \SI{25}{\celsius}.}
+        \label{fig:mc33275-fig10}
+    \end{minipage}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{Input current of the 3.3~V regulators, drawn from V5 (both nodes).}
+    \label{tab:reg33-input}
+    \begin{tabular}{lrr}
+        \toprule
+        & Typical [mA] & Max [mA] \\
+        \midrule
+        U2 load (V3.3\_D, Table~\ref{tab:v33d}) & 38.1 & 57.5 \\
+        U2 own consumption & 0.67 & 1.06 \\
+        \textbf{U2 input} & \textbf{38.8} & \textbf{58.6} \\
+        \midrule
+        U4 load (V3.3\_A and \(V_\mathrm{BIAS}\), Table~\ref{tab:v33a}) & 2.10 & 3.66 \\
+        U4 own consumption & 0.36 & 0.46 \\
+        \textbf{U4 input} & \textbf{2.46} & \textbf{4.12} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{5~V Rail Totals}
+\label{sec:v5-totals}
+
+\begin{table}[H]
+    \centering
+    \caption{Current on V5 per node. The values include the 3.3~V rails.}
+    \label{tab:v5}
+    \begin{tabular}{lrrrr}
+        \toprule
+        & \multicolumn{2}{c}{Sensor node [mA]} & \multicolumn{2}{c}{Control node [mA]} \\
+        \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+        Load & Typical & Max & Typical & Max \\
+        \midrule
+        Discovery board and shield & 100 & 100 & 100 & 100 \\
+        Distance sensor & 33 & 50 & -- & -- \\
+        LinMot card & -- & -- & 77 & 168.6 \\
+        U2 input (Table~\ref{tab:reg33-input}) & 38.8 & 58.6 & 38.8 & 58.6 \\
+        U4 input (Table~\ref{tab:reg33-input}) & 2.46 & 4.12 & 2.46 & 4.12 \\
+        \midrule
+        \textbf{Total V5} & \textbf{174.2} & \textbf{212.7} & \textbf{218.2} & \textbf{331.3} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{24~V Input Current}
+\label{sec:24v-input}
+
+U1 (LM22670) is a switching regulator. It passes on power rather than current,
+so its input current is
+\[
+I_\mathrm{24V} = \frac{\SI{5}{V}\cdot I_\mathrm{5V}}{\eta\cdot\SI{24}{V}},
+\]
+where \(\eta\) is its efficiency. U1's own consumption (quiescent current
+\SI{3.4}{mA} typ; LM22670, Section~6.6 ``Electrical Characteristics'', p.~5)
+is part of the efficiency losses and is not added separately.
+
+Figure~\ref{fig:lm22670-fig1} gives \(\eta\approx\SI{74}{\percent}\) at
+\SI{0.25}{A} on the \SI{24}{V} curve. The loads here (\SIrange{0.17}{0.33}{A})
+lie at the low end of or below the plotted range, so \(\eta=\SI{70}{\percent}\)
+is used. The graph is for a \SI{3.3}{V} output; a \SI{5}{V} output is normally
+more efficient, so the estimate is conservative.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figures/cur-lm22670-fig1.png}
+    \caption{LM22670 efficiency versus output current (LM22670 datasheet,
+    Figure~1, p.~6; \(V_\mathrm{OUT}=\SI{3.3}{V}\)). Red: \SI{74}{\percent} at
+    \SI{0.25}{A} on the \(V_\mathrm{IN}=\SI{24}{V}\) curve.}
+    \label{fig:lm22670-fig1}
+\end{figure}
+
+\subsubsection{Summary}
+\label{sec:current-summary}
+
+\begin{table}[H]
+    \centering
+    \caption{Estimated current per supply rail. V5 includes the 3.3~V rails;
+    the 24~V input current includes all rails.}
+    \label{tab:current-summary}
+    \begin{tabular}{lrrrr}
+        \toprule
+        & \multicolumn{2}{c}{Sensor node [mA]} & \multicolumn{2}{c}{Control node [mA]} \\
+        \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+        Rail & Typical & Max & Typical & Max \\
+        \midrule
+        V3.3\_D & 38.1 & 57.5 & 38.1 & 57.5 \\
+        V3.3\_A & 2.07 & 3.62 & 2.07 & 3.62 \\
+        \(V_\mathrm{BIAS}\) & 0.03 & 0.04 & 0.03 & 0.04 \\
+        V5 & 174.2 & 212.7 & 218.2 & 331.3 \\
+        \SI{24}{V} input & 51.9 & 63.3 & 65.0 & 98.6 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Both boards together draw \SI{116.9}{mA} typ and \SI{161.9}{mA} max from the
+\SI{24}{V} supply.
+
+\subsection{Deliverable 3: Regulator Current Limits}
+\label{sec:regulator-limits}
+
+\todo{Maximum output current of U1, U2 and U4 from their datasheets, compared
+with Table~\ref{tab:current-summary}.}
+
+\subsection{Deliverable 4: Recommended Capacitor Setup}
+\label{sec:capacitors}
+
+\todo{Capacitor setup recommended by the regulator and reference datasheets
+compared with the board sketch, and the consequences of any deviation.}

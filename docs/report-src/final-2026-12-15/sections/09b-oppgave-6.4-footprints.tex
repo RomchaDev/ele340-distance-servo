@@ -1,0 +1,114 @@
+% Task 6.4, footprints. Included from 09-oppgave-6.4.tex with \input{sections/09b-oppgave-6.4-footprints.tex}
+\subsection{Footprints}
+\label{sec:lay-footprints}
+
+A footprint is the copper pattern on the board that a part is soldered to: its pads and holes. We made the
+footprints in four steps:
+\begin{enumerate}
+  \item The component list gives the package of each part, for example 1206 or SOIC-8. For these standard
+        packages we took the footprint from the KiCad library.
+  \item Where the component list says ``see datasheet'', we used the drawing in the datasheet. If KiCad had
+        no matching footprint, we drew our own.
+  \item We changed the footprints so that they can be milled and soldered by hand (Table~\ref{tab:lay-fp}).
+  \item We printed the layout at 1:1 and placed the real parts on the paper. Two footprints were wrong: the
+        mikroBUS headers MB1 and MB2 and the inductor L1 (Sections~\ref{sec:lay-fp-mikrobus}
+        and~\ref{sec:lay-fp-l1}). After fixing them we printed the layout again, and all parts matched.
+\end{enumerate}
+
+\paragraph{Changes for milling and hand soldering.}
+The mill has only a few drill sizes (\SIrange{0.7}{1.8}{\milli\metre}), so every hole uses one of them. The
+holes are not plated, so only the copper ring around a hole holds the joint. We made this ring at least
+\SI{0.5}{\milli\metre} wide. When you solder by hand, the iron must touch the pad next to the lead, so the
+pad has to stick out past the lead. The task asks for SOIC pads about \SI{1}{\milli\metre} wide that stick
+out about \SI{1}{\milli\metre} (Prosjektoppgaver, Section~6.4). The pads cannot be much wider, because the
+mill needs a \SIrange{0.2}{0.25}{\milli\metre} groove between two pads.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Where each footprint comes from and what we changed. ``KiCad'' means the KiCad library,
+  ``own'' means we drew it from the datasheet.}
+  \label{tab:lay-fp}
+  \begin{tabular}{@{}p{0.30\linewidth}p{0.12\linewidth}p{0.52\linewidth}@{}}
+    \toprule
+    Parts & Source & What we changed, and why \tabularnewline
+    \midrule
+    \raggedright Resistors and capacitors (1206, 1210) & KiCad & \raggedright pads made longer
+      (\SI{1.7}{\milli\metre}), so the iron reaches the pad \tabularnewline
+    \raggedright U3, U5, U6 (SOIC-8) & KiCad & \raggedright pads \num{2.5}~$\times$~\SI{1.0}{\milli\metre}, as the
+      task asks \tabularnewline
+    \raggedright U1 (SO PowerPAD-8) & KiCad & \raggedright a \SI{1.0}{\milli\metre} hole under the chip, so its
+      thermal pad can be soldered from the bottom \tabularnewline
+    \raggedright U2, D1, TVS2--TVS7 & KiCad & \raggedright larger pads for hand soldering \tabularnewline
+    \raggedright Pin headers JMP1--JMP3 & KiCad & \raggedright oval
+      \num{3.0}~$\times$~\SI{2.0}{\milli\metre} pads instead of \SI{1.7}{\milli\metre} round ones, so the
+      ring around the \SI{1.0}{\milli\metre} hole is \SI{0.5}{\milli\metre} \tabularnewline
+    \raggedright D-sub J2 & KiCad & \raggedright connector body moved \SI{0.38}{\milli\metre} to fit our
+      connector (Multicomp 5504F1) \tabularnewline
+    \raggedright Test pins, terminal blocks J1 and J3, button SW1 & own & \raggedright not in the KiCad
+      library \tabularnewline
+    \raggedright mikroBUS headers MB1 and MB2, inductor L1 & own & \raggedright same oval pads as the pin
+      headers for MB1 and MB2; both are explained below \tabularnewline
+    \raggedright TVS1, trimmer RP1, mounting holes H1 and H2 & KiCad & \raggedright no change \tabularnewline
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsubsection{mikroBUS Headers (MB1, MB2)}
+\label{sec:lay-fp-mikrobus}
+
+Our board plugs into the shield with two headers: MB1 goes into the shield's mikroBUS socket~1 and MB2 into
+socket~2. Inside one socket the two rows of pins are \SI{22.86}{\milli\metre} apart (mikroBUS standard
+specifications, Dimensions, p.~9), so this part of the footprint was right. The distance between the two
+sockets is not given by the standard, it depends on the shield.
+
+In our first draft the gap between the two sockets was \SI{5.08}{\milli\metre}. On the 1:1 print the headers
+did not match the shield, so we measured the shield with a vernier caliper (Figure~\ref{fig:lay-fp-caliper}).
+The gap is about \SI{6.5}{\milli\metre}, and the first rows of the two sockets are about
+\SI{29.4}{\milli\metre} apart. We moved MB2 \SI{1.42}{\milli\metre} to the left. Now pin~1 of MB2 and pin~1
+of MB1 are \SI{29.36}{\milli\metre} apart (Figure~\ref{fig:lay-fp-mikrobus}), which matches the measurement.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/lay-fp-caliper.jpg}
+  \caption{Measuring the mikroBUS sockets on the shield with a vernier caliper. (a) The gap between
+  socket~2 (left) and socket~1 (right), about \SI{6.5}{\milli\metre}. (b) The distance between the first
+  rows of the two sockets, about \SI{29.4}{\milli\metre}.}
+  \label{fig:lay-fp-caliper}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/lay-fp-mikrobus.png}
+  \caption{Final positions of MB2 (left) and MB1 (right) on the second board, seen from the top and drawn
+  to scale. The square pads are pin~1. In the first draft the gap was \SI{5.08}{\milli\metre} instead of
+  \SI{6.50}{\milli\metre}. Drawing generated with AI (Claude) from the KiCad files.}
+  \label{fig:lay-fp-mikrobus}
+\end{figure}
+
+\subsubsection{Inductor L1 (Bourns SDR2207)}
+\label{sec:lay-fp-l1}
+
+The datasheet of L1 shows a recommended layout with two \num{4.0}~$\times$~\SI{9.0}{\milli\metre} pads and a
+dimension of \SI{13.5}{\milli\metre} (Figure~\ref{fig:lay-fp-l1-datasheet}). Our first footprint used
+\SI{13.5}{\milli\metre} as the distance between the centres of the pads. On the 1:1 print the inductor was
+longer than the pads, so we measured it with the caliper. The \SI{13.5}{\milli\metre} is in fact the gap
+between the inner edges of the pads, so the centres must be $13.5 + 4.0 = \SI{17.5}{\milli\metre}$ apart
+(Figure~\ref{fig:lay-fp-l1}). With the wrong footprint the pads ended \SI{2.25}{\milli\metre} short of each
+end of the \SI{22}{\milli\metre} long inductor. After the fix, L1 sits on both pads on the soldered board.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.45\linewidth]{figures/lay-fp-l1-datasheet.png}
+  \caption{Recommended layout of L1 (Bourns SDR2207 Series datasheet, Recommended Layout, p.~1). The
+  \SI{13.5}{\milli\metre} dimension starts at the inner edges of the pads. Red frame added with AI (Claude).}
+  \label{fig:lay-fp-l1-datasheet}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/lay-fp-l1.png}
+  \caption{Footprint of L1, first version (left) and corrected version (right), drawn to scale. The
+  dashed grey rectangle is the outline of the inductor. Drawing generated with AI (Claude).}
+  \label{fig:lay-fp-l1}
+\end{figure}

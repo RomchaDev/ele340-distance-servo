@@ -1,0 +1,97 @@
+\section{Assembly and Bench Test}\label{sec:task66}
+
+Each ELE340\_GRSN board was soldered in stages and tested after every stage, alone on the bench. This
+section explains the process and gives the results for board~1, used on the control node. Board~2 was
+soldered and tested in the same way; its readings are in Appendix~\ref{app:asm-board2}.
+Section~\ref{sec:sys} tests both boards together in the assembled system.
+
+\subsection{Soldering Stages and Tests}\label{sec:asm-plan}
+
+One sub-circuit was soldered in each soldering stage and then tested (Table~\ref{tab:asm-stages}), so a
+fault always belongs to the components soldered last. Three rules set the order of the stages. First,
+the 3.3~V supplies U2 and U4 were soldered before the circuits they feed. Second, the buck converter U1
+was soldered last. Until stage~8 the lab supply fed V5 directly at TP1, so the supply current rose by
+exactly what each new sub-circuit drew, and no component could see more than \SI{5}{V}. With U1 fitted,
+a solder bridge to its \SI{24}{V} input could destroy components such as U4, whose absolute maximum
+input voltage is \SI{6}{V}~\cite[Sec.~6.1, p.~5]{ds-ref20xx}. Third, low components were soldered before
+tall ones, so that connectors did not block the soldering iron.
+
+After every soldering stage, three tests followed. First, the resistance from each rail to ground is
+measured with the board unpowered and compared with the previous stage, which may reveal a new short
+circuit. Second, the increase of the supply current at \SI{5}{V} into TP1 (with a \SI{100}{mA} current
+limit) is measured and compared with the estimated current of the new sub-circuit. Third, the rail
+voltages are measured. We used an AI agent to generate a soldering plan from the KiCad board file, with
+the components, probe points and expected values of each stage. The filled-in plan is in
+Appendix~\ref{app:asm-plan}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Soldering stages of ELE340\_GRSN and the additional tests run beyond the three tests after
+every stage.}
+\label{tab:asm-stages}
+\begin{tabular}{@{}l>{\raggedright}p{0.45\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+Stage & Components & Additional test \\
+\midrule
+0 & bare board & visual inspection and removal of copper slivers between tracks \\
+1 & 13 wire vias, 20 test pins & continuity of every via \\
+2 & U2, C5--C9 & lowest input voltage at which U2 regulates \\
+3 & U4, C10--C12 & lowest input voltage at which U4 regulates \\
+4 & U3, R1--R4, J2 & driver outputs with the data input high and low \\
+5 & SW1, R5, R6, TVS6, TVS7 & button signal at TP9, released and pressed \\
+6 & U5, C13--C17, R7--R9, TVS2--TVS5, JMP2, JMP3 & none \\
+7 & U6, C18, R11, R12, RP1 & offset voltage at TP15 over the adjustment range of RP1 \\
+8 & U1, D1, L1, C1--C4, TVS1, J1, JMP1, J3 & V5 and the switching frequency with \SI{10}{V} and
+\SI{24}{V} into J1 \\
+9 & MB1, MB2 & continuity of the supply and ground pins \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Results per Stage}\label{sec:asm-results}
+
+Every sub-circuit drew its expected current, and every rail was within its datasheet tolerance
+(Table~\ref{tab:asm-results}). The expected values are the estimated currents of the sub-circuits
+without load, so two of them are lower than the loaded estimates of Section~\ref{sec:grsn}. With
+\SI{10}{V} and \SI{24}{V} into J1, the buck converter U1 (stage~8) gave V5 within its tolerance and
+switched at \SI{528}{kHz}. All readings, and notes on them, are in Appendix~\ref{app:asm-records}. The
+first REF2033 was damaged during the tests and replaced (Appendix~\ref{app:asm-faults}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Power tests of stages 2--7, lab supply at \SI{5}{V} into TP1. ``Increase'': rise of the supply
+current caused by the new sub-circuit; ``Expected'': the estimated typical current of the sub-circuit
+without load.}
+\label{tab:asm-results}
+\begin{tabular}{@{}l>{\raggedright}p{0.2\linewidth}rr>{\raggedright\arraybackslash}p{0.35\linewidth}@{}}
+\toprule
+Stage & New sub-circuit & Increase [mA] & Expected [mA] & Voltages, expected in brackets \\
+\midrule
+2 & U2 & 0.11 & 0.125 & V3.3\_D \SI{3.289}{V} (3.267--3.333) \\
+3 & U4 & 0.35 & 0.36 & V3.3\_A \SI{3.300}{V} (3.298--3.302), VBIAS \SI{1.650}{V}
+(1.649--1.651) \\
+4 & U3 driving R3 & 21.2 & 21.3 & $V_\mathrm{OD}$ $+$\SI{2.42}{V} / \SI{-2.43}{V} ($\geq$ 2.0) \\
+5 & button, pressed & 0.07 & 0.07 & released \SI{3.250}{V}, pressed \SI{0}{V} \\
+6 & U5 & 2.23 & 2.0 (max 3.5) & V3.3\_A, VBIAS unchanged \\
+7 & U6 and offset divider & 0.11 & 0.10 & offset 0.338--\SI{0.978}{V} (0.33--0.99) \\
+\midrule
+\textbf{2--7} & \textbf{board at 5~V} & \textbf{23.99} & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The supply ripple and the RS-422 interface of the assembled boards are tested in
+Section~\ref{sec:hw-tests}.
+
+\subsection{The Assembled Boards}\label{sec:asm-photos}
+
+\todo{Photos of both assembled boards, top and bottom (Figure~\ref{fig:asm-photos}).}
+
+\begin{figure}[H]
+\centering
+\fbox{\parbox[c][4cm][c]{0.9\linewidth}{\centering Photos of both assembled boards, top and bottom}}
+\caption{The two assembled ELE340\_GRSN boards, top and bottom.}
+\label{fig:asm-photos}
+\end{figure}

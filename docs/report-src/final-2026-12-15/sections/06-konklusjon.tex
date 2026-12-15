@@ -1,0 +1,36 @@
+\subsection{Summary of the Platform Tests}
+All eight tests passed. The C framework built and ran on the Discovery board, its timer and SysTick
+timing matched the code, and the serial link to the PC worked as the code defines it.
+
+The PWM signal on PA1 had a measured period of \SI{1.000}{\micro\second} (\SI{1.0000}{\mega\hertz}) and a
+high time of \SI{270}{\nano\second}, against \SI{1}{\micro\second} and \SI{250}{\nano\second} calculated
+from the timer configuration. The signal on PC6 had a period of \SI{2.000}{\milli\second}
+(\SI{500.00}{\hertz}), which matches one toggle per SysTick interrupt of \SI{1}{\milli\second}. Five
+counts of the blinks of LD3 by eye gave an average of \SI{2.44}{\hertz} against \SI{2.50}{\hertz}
+calculated, a deviation of \SI{2.4}{\percent}.
+
+Table~\ref{tab:conclusion-uart} summarizes the UART measurements on PA2 from Test T6. All four measured
+quantities agree with the values calculated from the baud rate and the SysTick counters.
+
+\begin{table}[H]
+\centering
+\caption{Calculated and measured timing of the messages on PA2 (USART2 TX), from Test T6.}
+\label{tab:conclusion-uart}
+\begin{tabular}{lcc}
+\toprule
+Quantity & Calculated & Measured\\ \midrule
+Bit duration & \SI{8.68}{\micro\second} & \SI{8.6}{\micro\second}\\
+Message duration & \SI{1.56}{\milli\second} & \SI{1.62}{\milli\second}\\
+Idle time between messages & \SI{98.44}{\milli\second} & \SI{98.4}{\milli\second}\\
+Message period & \SI{100}{\milli\second} & \SI{100.0}{\milli\second}\\
+Message frequency & \SI{10}{\hertz} & \SI{10.00}{\hertz}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The decoded messages followed the format \texttt{TnnXxxxxYyyyyZzzzz} defined in the transmit function,
+and the character received on PA3 when \texttt{k} was entered decoded to \texttt{0x6B}, the ASCII code
+for \texttt{k}. The acceleration logger started and stopped on command and plotted the received data.
+
+The remaining deviations are small. They are most likely due to the manual placement of the cursors,
+the counting by eye, and the gaps between the characters on the UART line.

@@ -1,0 +1,280 @@
+\section{Control Design Details}\label{app:ctrl}
+
+This appendix holds the tables behind the controller design of Section~\ref{sec:ctrl-design}: the SIMC
+variants, the comparison chain stage by stage, and the choice of gains for the three demonstration
+controllers. All rig measurements are Measure runs at \SI{500}{mm} (Section~\ref{sec:ctrl-tests}); P4 and
+P6 are computed from the plant model with the gains of the row (Section~\ref{sec:ctrl-model}), so they vary
+between runs only by the modeled sensor noise ($\pm\SI{0.5}{mm}$).
+
+\subsection{SIMC Variants}\label{app:ctrl-simc}
+
+Table~\ref{tab:ctrl-variants} gives the SIMC settings considered at the design stage for $K = 1.08$ and
+$\tau_d = \SI{66.6}{ms}$, with the crossover frequency $\omega_c$, the phase margin PM, the gain margin GM
+(the factor by which the gain could grow before the loop oscillates) and the delay margin
+$\mathit{DM} = \mathit{PM}/\omega_c$ (the extra dead time the loop tolerates). Every PI variant has integral action, which overshoots after a
+setpoint step and after a stop of the target (Section~\ref{sec:ctrl-simc}); variant A overshot
+25--\SI{26}{mm} on the rig, so the controller uses P only.
+
+\begin{table}[H]
+\centering
+\small
+\caption{SIMC variants for $K = 1.08$ and $\tau_d = \SI{66.6}{ms}$: settings and margins at $\tau_d$, and
+the phase margin at the largest delay, \SI{103}{ms}. PP: PID with all three closed-loop poles of the
+Pad\'e approximation placed at one point (pole placement), for comparison.}
+\label{tab:ctrl-variants}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{\begin{tabular}{l l r r r r r r r r}
+\toprule
+& Setting & $K_p$ [s$^{-1}$] & $T_i$ [s] & $T_d$ [ms] & $\omega_c$ [rad/s] & PM & GM & DM [ms] & PM at \SI{103}{ms} \\ \midrule
+A & $T_c = \tau_d$, $k_1 = 4$ (standard) & 6.95 & 0.533 & 0 & 7.7 & \SI{46.9}{\degree} & 2.96 & 106 & \SI{30.9}{\degree} \\
+B & $T_c = \tau_d$, $k_1 = 1.44$ & 6.95 & 0.192 & 0 & 8.7 & \SI{25.8}{\degree} & 2.54 & 52 & \SI{7.8}{\degree} \\
+C & $T_c = 2\tau_d$ & 4.63 & 0.799 & 0 & 5.1 & \SI{56.7}{\degree} & 4.54 & 192 & \SI{46.1}{\degree} \\
+D & $T_c = 0.8\tau_d$ & 7.72 & 0.480 & 0 & 8.6 & \SI{43.6}{\degree} & 2.65 & 89 & \SI{25.9}{\degree} \\
+E & P only, $K_p$ of A & 6.95 & -- & 0 & 7.5 & \SI{61.4}{\degree} & 3.14 & 143 & \SI{45.9}{\degree} \\
+Fast & $T_c = 0.6\tau_d$ & 8.69 & 0.426 & 0 & 9.7 & \SI{39.5}{\degree} & 2.33 & 71 & \SI{19.5}{\degree} \\
+Calm & P only, $T_c = 3\tau_d$ & 3.47 & -- & 0 & 3.8 & \SI{75.7}{\degree} & 6.28 & 352 & \SI{67.9}{\degree} \\
+F & A + $T_d = \tau_d/2$ & 7.38 & 0.566 & 31.4 & 8.8 & \SI{58.0}{\degree} & 2.31 & 115 & \SI{39.9}{\degree} \\
+PP & pole placement & 13.15 & 0.250 & 25.4 & 14.2 & \SI{40.2}{\degree} & 1.89 & 49 & \SI{10.8}{\degree} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Comparison Chain, Stage by Stage}\label{app:ctrl-stages}
+
+Every stage of Table~\ref{tab:ctrl-chain} was tuned by the same procedure:
+\begin{enumerate}[nosep]
+\item Start from SIMC with the stage's effective delay $\theta$: $K_p = 1/(2K\theta)$, $T_i = 8\theta$.
+\item Measure on the rig a range of gains and of the stage's own parameter ($T_f$, $\sigma_A$ or the speed
+cap).
+\item Choose by a fixed rule: the hard targets first (P2, P5 jitter, P6), then the smallest P4 lag; if none
+passes everything, the fewest misses, weighted by how far they exceed the limit.
+\item Hand-test the choice (stops, standstill).
+\end{enumerate}
+Before the tests, we set a rule for when the Kalman filter counts as clearly better than the low-pass
+filter: both at their best, it must lag at least \SI{20}{\percent} less (P4) or jitter \SI{20}{\percent}
+less (P5), and be no more than \SI{10}{\percent} worse on any other target. The following subsections give
+the result of each stage.
+
+\subsubsection{Stage 0: SIMC on the Low-Passed Reading}
+
+Every PI controller fails P2: the SIMC PI on the reading through a \SI{50}{ms} low-pass overshot the step
+by \SI{15.1}{mm} on the rig, because the integral pays back the lag it removes. Table~\ref{tab:ctrl-stage0} gives the rig tuning of P. At each filter the SIMC gain was the best
+of those tried. The textbook SIMC PI without a filter overshot 25--\SI{26}{mm} on both steps and never stood
+still: during the \SI{10}{s} hold the platform traveled \SI{150}{mm} back and forth over an \SI{11}{mm} range
+(Figure~\ref{fig:ctrl-stage0-hold}), and in its hand test it overshot stops by up to about \SI{30}{mm}
+(Figure~\ref{fig:ctrl-stage0-hand}). The P at $T_f = \SI{60}{ms}$ overshot fast stops by about \SI{2}{mm}
+per \SI{100}{mm/s} (\SI{11.7}{mm} from \SI{533}{mm/s}) and made 5.1 corrections per second at standstill:
+without a deadband it follows the reading inside one output step until the level flips.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Stage 0, rig tuning of the SIMC P on the reading through a low-pass $T_f$ (one Measure run each).
+The chosen row in bold.}
+\label{tab:ctrl-stage0}
+\begin{tabular}{l l l l l l l l}
+\toprule
+$T_f$ & $K_p$ ($\times$ SIMC) & P1 & P2 & P3 & P4 30 / 100 & P5 jitter & Misses \\ \midrule
+50 ms & 3.18 (0.8) & 0.35 s & 2.2 mm & 0.35 s & 10.1 / 31.1 mm & 6.2 mm/s & P1, P4 \\
+50 ms & 3.97 (1.0) & 0.25 s & 6.1 mm & 0.25 s & 7.1 / 23.5 mm & 7.8 mm/s & P2 \\
+50 ms & 4.96 (1.25) & 0.17 s & 9.1 mm & 2.36 s & 4.4 / 19.5 mm & 10.5 mm/s & P2, P3, P5 \\
+60 ms & 3.30 (0.9) & 0.29 s & 4.1 mm & 0.28 s & 10.4 / 29.4 mm & 6.4 mm/s & P4 \\
+\textbf{60 ms} & \textbf{3.66 (1.0)} & \textbf{0.25 s} & \textbf{3.7 mm} & \textbf{0.27 s} & \textbf{8.5 / 26.1 mm} & \textbf{6.1 mm/s} & \textbf{P4} \\
+60 ms & 4.00 (1.09) & 0.23 s & 5.7 mm & 2.29 s & 7.7 / 23.1 mm & 8.6 mm/s & P2, P3 \\
+70 ms & 3.39 (1.0) & 0.29 s & 2.9 mm & 0.33 s & 10.0 / 28.2 mm & 6.1 mm/s & P4 \\
+70 ms & 4.24 (1.25) & 0.21 s & 8.7 mm & 0.23 s & 7.4 / 22.2 mm & 9.0 mm/s & P2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ctrl-stage0-hold.png}
+\caption{The platform position during \SI{10}{s} at \SI{500}{mm} with the target still, for the three
+stage-0 controllers of Figure~\ref{fig:ctrl-stage0-steps}. None stands still: without a deadband, each
+follows the reading inside one of the sensor's output steps.}
+\label{fig:ctrl-stage0-hold}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ctrl-stage0-hand.png}
+\caption{Hand tests at \SI{500}{mm}: in gray the target's position from the reading and the platform's
+own travel, in color the platform as the target position it follows, $r + Kp$. Top: the stage-0 baseline, SIMC P with the
+\SI{60}{ms} low-pass; bottom: textbook SIMC PI, whose integral overshoots stops and reversals by up to
+about \SI{30}{mm}.}
+\label{fig:ctrl-stage0-hand}
+\end{figure}
+
+\subsubsection{Stage 1: Deadbands and Gain Shaping}
+
+With the deadband suppressing the noise, a shorter filter pays off (Table~\ref{tab:ctrl-stage1}). Higher gains overshoot the \SI{50}{mm} step by up to
+\SI{14}{mm}: the step puts about \SI{46}{mm} of error past the deadband, where the double gain acts, and
+whether the platform stops in time varies from run to run ($K_p = 4.8$: 1, 4 and \SI{9}{mm}). The setpoint
+profile of stage 5 removes this, so the double gain and the profile belong together. The chosen
+$K_p = 4.3$ made no correction at standstill, overshot hand stops from up to \SI{365}{mm/s} by at most
+\SI{3.6}{mm} and missed only P4.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Stage 1, rig tuning of P with shaping on the reading through a low-pass $T_f$.}
+\label{tab:ctrl-stage1}
+\resizebox{\linewidth}{!}{\begin{tabular}{l l l l l l l l}
+\toprule
+$T_f$ & $K_p$ ($\times$ SIMC) & P1 & P2 & P3 & P4 30 / 100 & P5 jitter & Misses \\ \midrule
+10 ms & 6.04 (1.0) & 0.11 s & 9.7 mm & 0.61 s & 13.3 / 23.5 mm & 0.0 mm/s & P2, P4 \\
+20 ms & 5.35 (1.0) & 0.13 s & 12.8 mm & 0.95 s & 13.5 / 25.6 mm & 0.4 mm/s & P2, P4 \\
+20 ms & 4.80 (0.9), 3 runs & 0.15 s & 1.0--8.7 mm & 0.23--1.16 s & 14.5 / 26.4 mm & 0.4--0.7 mm/s & P2 (1 of 3), P4 \\
+\textbf{20 ms} & \textbf{4.30 (0.8), 2 runs} & \textbf{0.16 s} & \textbf{0.0 / 0.3 mm} & \textbf{0.20--0.23 s} & \textbf{15.2 / 28.9 mm} & \textbf{0.0 mm/s} & \textbf{P4} \\
+30 ms & 4.79 (1.0) & 0.14 s & 11.4 mm & 0.93 s & 15.7 / 26.9 mm & 0.5 mm/s & P2, P4 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsubsection{Stage 2: Kalman Filter Instead of the Low-Pass Filter}
+
+The chosen setting, $K_p = 5.56$ (0.8 $\times$ SIMC) at $\sigma_A = \SI{1000}{mm/s^2}$, rose in
+\SI{0.14}{s} without overshoot, stood still and lagged 14.7 / \SI{24.5}{mm}, only 3 / \SI{15}{\percent}
+less than stage 1, short of the \SI{20}{\percent} the rule required. Its hand stops from
+300--\SI{470}{mm/s} overshot \SI{10}{mm} on average and up to \SI{20}{mm}, with a slow creep back. A replay
+of the filter on the log showed the cause: during a fast move the reading had not yet shown up to
+\SI{39}{mm} of the platform's travel, and without the Smith predictor the controller kept pushing about
+\SI{70}{ms} too long. Stage 3 therefore ran the Smith predictor on both filters.
+
+\subsubsection{Stage 3: Smith Predictor}
+
+With the delay of the platform's own motion out of the loop, the dead time no longer limits $K_p$; the
+amplification of target motion P6c does (Section~\ref{sec:ctrl-margins}). The model's peak
+amplification grows with the gain: 1.22 at $K_p = 4.3$, 1.39 at 10, 1.52 at 16 and 1.60 at 20 for the
+Kalman filter with the Smith predictor. At $K_p = 16$--20 the rig showed it: hand moves produced swings of
+the platform back and forth that died out once the target stood still. Table~\ref{tab:ctrl-stage3} compares
+the two filters. At the same amplification the Kalman filter lags 17 / \SI{21}{\percent} less than the low-pass filter and
+rises faster, so stages 4--6 use the Kalman filter. Stage 3 misses P1: the step ends a few millimeters
+short, and the half gain with the slew limit covers the rest slowly.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Stage 3, rig tuning with the Smith predictor on both filters.}
+\label{tab:ctrl-stage3}
+\resizebox{\linewidth}{!}{\begin{tabular}{l l l l l l l l}
+\toprule
+Filter & $\sigma_A$ / $T_f$ & $K_p$ & P1 & P2 & P3 & P4 30 / 100 & P6c \\ \midrule
+Kalman & 300 & 9 & 0.32--0.33 s & 0.0 mm & 0.61 s & 13.2 / 25.8 mm & 1.37 \\
+\textbf{Kalman} & \textbf{300} & \textbf{10, 2 runs} & \textbf{0.29 / 0.58 s} & \textbf{0.0 mm} & \textbf{0.45--0.76 s} & \textbf{12.0 / 25.1 mm} & \textbf{1.39} \\
+Kalman & 300 & 16 & 0.11 / 0.36 s & 0.2 mm & 0.17 s & 9.3 / 22.0 mm & 1.52 \\
+Kalman & 300 & 20, 2 runs & 0.11 s & 0.0 / 2.3 mm & 0.17--0.18 s & 8.7 / 20.7 mm & 1.60 \\
+low-pass & 20 ms & 7 & 0.60 s & 0.0 mm & 0.92 s & 14.4 / 31.7 mm & 1.40 \\
+low-pass & 20 ms & 16 / 20 & 0.14 / 0.11 s & 0.0 / 3.1 mm & 0.31 / 0.17 s & 10.9--10.6 / 24.8--22.9 mm & $>1.6$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsubsection{Stage 4: Target Prediction}
+
+The speed cap of Equation~\eqref{eq:ctrl-cap} was set to \SI{30}{mm/s}, the blind speed of P2. On the
+rig ($K_p = 10$, $\sigma_A = 300$, cap 30) the lag fell to 5.9 / \SI{15.7}{mm}, and in a hand test the
+tracking error to 7.3 against \SI{16.9}{mm} RMS for stage 3. The step still ended in a creep (P1 0.45--\SI{0.59}{s}),
+and hand stops overshot up to \SI{39}{mm}: jumps of the reading by one output step looked like target
+speeds, which switched to full gain and were fed forward.
+
+\subsubsection{Stage 5: Setpoint Profile}
+
+The profile fixed P1: a step follows a planned path instead of
+ending in the shaping's slow zone. Table~\ref{tab:ctrl-stage5} also shows the same controller without the
+target prediction, which misses P4 at both gains and still overshoots fast stops: the prediction is what
+meets P4, and the overshoot after fast stops comes from the dead time, not from the speed feed-forward.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Stage 5, rig tuning with the setpoint profile, with and without the target prediction. Fast
+stops: hand tests, target faster than \SI{350}{mm/s}, mean / largest overshoot.}
+\label{tab:ctrl-stage5}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l l l l l l l l}
+\toprule
+Prediction & $K_p$ & P1 & P2 & P3 & P4 30 / 100 & P6c & Fast stops \\ \midrule
+yes & 10, 2 runs & 0.14--0.15 s & 1.8 / 0.3 mm & 0.22 s & 4.8 / 16.0 mm & 1.39 & 7.8 / 16.8 mm \\
+\textbf{yes} & \textbf{6} & \textbf{0.15 s} & \textbf{0.3 mm} & \textbf{0.23 s} & \textbf{5.6 / 21.1 mm} & \textbf{1.27} & \textbf{4.0 / 12.4 mm} \\
+no & 10 & 0.14 s & 4.0 mm & 0.40 s & 11.4 / 25.0 mm & 1.39 & 4.8 / 9.8 mm \\
+no & 6 & 0.14 s & 0.5 mm & 0.21 s & 15.2 / 31.7 mm & 1.27 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Stage 6: The Gain}
+
+A stop of the target is seen one dead time late (Section~\ref{sec:ctrl-pred}), so between 6 and 10 the
+gain trades the stop overshoot against the lag. The gain was therefore chosen by hand tests
+(Table~\ref{tab:ctrl-stage6}). With a good target, $K_p = 8$, 9 and
+10 (repeat) stop alike within the scatter of the tests; $K_p = 8$ has the most evidence (23 fast stops in
+two sessions, none above \SI{10}{mm}, a calm \SI{10}{s} hold) and a margin to the P6c limit. The flagship
+without the Smith predictor at $K_p = 6$ overshot the step by \SI{18.7}{mm} (P6c 1.48), so the Smith
+predictor stays.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Stage 6, hand tests of the flagship at \SI{500}{mm} (all Measure runs pass, rise 0.14--\SI{0.15}{s}).
+p90: the 90th percentile of the target's speed, how hard the test was. Fast stops: target faster than
+\SI{350}{mm/s}: count, median, share above 5 and \SI{10}{mm}, mean / largest overshoot.}
+\label{tab:ctrl-stage6}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{\begin{tabular}{l l l l l l}
+\toprule
+$K_p$ & P4 30 / 100 & P6c & p90 & Fast stops & Standstill: corrections/s \\ \midrule
+6 & 5.6 / 21.1 mm & 1.27 & 256 mm/s & 8, 2.1 mm, 25 / 12~\%, 4.0 / 12.4 mm & 0 \\
+7 & 5.6 / 20.5 mm & 1.31 & 300 mm/s & 34, 2.3 mm, 29 / 9~\%, 3.9 / 13.5 mm & 1.9 \\
+\textbf{8} & \textbf{6.1 / 18.2 mm} & \textbf{1.34} & \textbf{374 mm/s} & \textbf{8, 1.6 mm, 25 / 0~\%, 2.9 / 8.8 mm} & \textbf{1.1} \\
+9 & 5.4 / 16.8 mm & 1.37 & 397 mm/s & 10, 2.5 mm, 30 / 0~\%, 2.8 / 6.8 mm & -- \\
+10 & 4.8 / 16.0 mm & 1.39 & 411 mm/s & 24, 8.3 mm, 71 / 33~\%, 7.8 / 16.8 mm & 2.4 \\
+10, repeat & 4.8 / 16.0 mm & 1.39 & 326 mm/s & 7, 0.1 mm, 14 / 0~\%, 1.5 / 7.8 mm & 0.7 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+A second session at $K_p = 8$ gave 15 fast stops with a mean of \SI{2.7}{mm} and at most \SI{9.0}{mm}. A cap
+on the correction by Equation~\eqref{eq:ctrl-kpv} instead of the double gain gave fast stops of 3.5 /
+\SI{6.5}{mm} (7 stops) against 2.9 / \SI{8.8}{mm}, no significant difference, so the firmware keeps the
+double gain.
+
+\subsection{Demonstration Controllers: Choice of Gains}\label{app:ctrl-demo}
+
+Table~\ref{tab:ctrl-demo-gains} gives the Measure runs that set the gains of the presets
+(Table~\ref{tab:ctrl-presets}) on 2026-12-11. The rows of the chosen gains include the two repeats of the
+same evening, after the firmware change to the controller list (sessions 16-28 and 17-57). All three
+controllers hold still at \SI{500}{mm} (jitter 0--\SI{1}{mm/s}, steady error $\le \SI{0.2}{mm}$). Without
+the Kalman filter, $K_p = 4.0$ is the highest gain within P6c. Without the Smith predictor no gain meets
+P2: the overshoot falls with $K_p$ but stays at least \SI{5.9}{mm} even at $K_p = 2.5$, where P4 is lost.
+$K_p = 3$ misses only P2 (in four of five runs) and, by the creep back after the overshoot, P3 (in three of
+five runs).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Measure runs of the three demonstration controllers over their gain, 2026-12-11. Misses in bold;
+the chosen gains in bold in the second column, with the range over all their runs.}
+\label{tab:ctrl-demo-gains}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{\begin{tabular}{l l l l l l l}
+\toprule
+Controller & $K_p$ & P1 & P2 & P3 & P4 30 / 100 & P6c \\ \midrule
+without Kalman, $T_f$ 20 ms & 3.8 & 0.25 s & 0.0 mm & 0.49 s & \textbf{16.2} / \textbf{28.5} mm & 1.36 \\
+ & \textbf{4.0}, 4 runs & 0.18--0.21 s & 0.0--0.1 mm & 0.25--0.41 s & \textbf{16.6} / \textbf{27.7} mm & 1.39 \\
+ & 4.3 & 0.16 s & 0.0 mm & 0.23 s & \textbf{15.2} / \textbf{28.9} mm & \textbf{1.42} \\
+ & 4.8 & 0.15 s & 0.0 mm & 0.22 s & \textbf{14.5} / \textbf{26.4} mm & \textbf{1.49} \\
+without Smith & 2.5 & 0.14 s & \textbf{5.9 mm} & 0.75 s & 7.3 / \textbf{27.3} mm & 1.17 \\
+ & \textbf{3.0}, 5 runs & 0.13--0.14 s & 4.7--\textbf{8.7 mm} & 0.53--\textbf{1.15} s & 6.1 / 23.5 mm & 1.21 \\
+ & 3.5 & 0.13 s & \textbf{7.4 mm} & 0.96 s & 5.2 / 21.6 mm & 1.25 \\
+ & 4.0, 2 runs & 0.12--0.13 s & \textbf{8.2--12.1 mm} & 0.89--\textbf{1.10} s & 4.2 / 19.6 mm & 1.29 \\
+ & 5.0 & 0.12 s & \textbf{11.1 mm} & 0.99 s & 3.6 / 17.5 mm & 1.38 \\
+ & 6.0 & 0.12 s & \textbf{19.3 mm} & 0.83 s & 3.6 / 14.5 mm & \textbf{1.48} \\
+ & 7.0 & 0.11 s & \textbf{19.3 mm} & \textbf{2.35 s} & 3.0 / 12.9 mm & \textbf{1.60} \\
+flagship & 7.0 & 0.15 s & 0.0 mm & 0.23 s & 5.6 / 20.5 mm & 1.31 \\
+ & \textbf{8.0}, 4 runs & 0.14--0.15 s & 0.0 mm & 0.22--0.23 s & 6.1 / 18.2 mm & 1.34 \\
+ & 9.0 & 0.15 s & 0.0 mm & 0.23 s & 5.4 / 16.8 mm & 1.37 \\
+\bottomrule
+\end{tabular}}
+\end{table}

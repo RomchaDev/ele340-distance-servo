@@ -1,0 +1,311 @@
+\section{Hardware Tests}\label{sec:hw-tests}
+
+This chapter collects the tests of the hardware and the low-level firmware: the timer output, the
+communication links, the supply current and the supply ripple. The tests of the assembled servo follow in
+Section~\ref{sec:sys}. All oscilloscope measurements use a Keysight MSO-X~3012T with $\times$10 probes;
+further captures are in Appendix~\ref{app:sys}.
+
+\subsection{Test Overview}\label{sec:sys-series}
+
+The tests are grouped in series. Each series has a table with its details, as in the platform tests of
+Appendix~\ref{app:platform}; the equipment common to all series is listed once in
+Table~\ref{tab:sys-equipment}, and Table~\ref{tab:sys-series} lists every series with its result.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Equipment and software of the product tests.}
+\label{tab:sys-equipment}
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Item & Description\\ \midrule
+Nodes & Two STM32F3DISCOVERY boards, each on an \texttt{ELE340\_GRSN} interface board
+(Section~\ref{sec:grsn})\\
+Actuator & LinMot linear motor PS01-23x80F-HP-R20 with its drive, step/direction input from the LinMot
+card in mikroBUS socket~3 of the control node\\
+Sensor & Sharp GP2Y0A02YK0F on J3 of the sensor node\\
+Supply & Laboratory supply, \SI{24}{V}, current limit \SI{0.3}{A}\\
+Oscilloscope & Keysight InfiniiVision MSO-X~3012T, $\times$10 probes, controlled over the network from the
+PC\\
+Multimeter & Handheld digital multimeter\\
+Target & White matt card on a stand; a hand for the moving-target tests\\
+Ruler & Steel ruler taped to the desk along the beam (series F2, F3)\\
+PC software & Windows 11 Pro; \pythonver; the PC application of Section~\ref{sec:pc-apps}\\
+Firmware tools & \cubever, STM32CubeProgrammer, ST-LINK of each Discovery board\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Test series of the product. Passed: the series met its goal; planned: to be run on 15.12.2026.}
+\label{tab:sys-series}
+\begin{tabular}{@{}llllr@{}}
+\toprule
+Series & Name & Date & Result & Section \\ \midrule
+H1 & Timer output & 29.10.2026 & passed & \ref{sec:fw-timer-test} \\
+H2 & Communication links & 16.11.2026 & passed & \ref{sec:hw-comm} \\
+H3 & Supply current & 16.11.2026 & passed & \ref{sec:sys-current} \\
+H4 & Supply ripple & 17.11.2026 & passed & \ref{sec:sys-ripple} \\
+S1 & Error paths & 17.11.2026 & passed & \ref{sec:sys-errors} \\
+S2 & Sensor calibration and output steps & 17. and 26.11.2026 & passed & \ref{sec:sys-cal} \\
+S3 & Plant identification & 19.--20.11.2026 & passed & \ref{sec:sys-ident} \\
+S4 & Closed loop & 19.11.--11.12.2026 & passed & \ref{sec:sys-closed} \\
+S5 & Error indication without motion & 11.12.2026 & passed & \ref{sec:sys-errind} \\
+F1 & Recalibration & 15.12.2026 & planned & \ref{sec:sys-final-cal} \\
+F2 & Distance reading against a ruler & 15.12.2026 & planned & \ref{sec:sys-final-ruler} \\
+F3 & Holding and following against a ruler & 15.12.2026 & planned & \ref{sec:sys-final-hold} \\
+F4 & Measure after the recalibration & 15.12.2026 & planned & \ref{sec:sys-final-measure} \\
+F5 & Error indication and panel while running & 15.12.2026 & planned & \ref{sec:sys-final-errors} \\
+F6 & Step response with the final curve & 15.12.2026 & planned & \ref{sec:sys-final-step} \\
+F7 & Long run & 15.12.2026 & planned & \ref{sec:sys-final-long} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Setup of the assembled system.}\label{sec:sys-setup} Each node carries its own interface board;
+on the sensor node's board, J3 sits at the front edge, next to the sensor (Figure~\ref{fig:lay-j3}). The
+LinMot card sits in mikroBUS socket~3 of the control node and drives the LinMot through X13, and the
+sensor is on J3 of the sensor node. The DA15 cable connects J2 of the two boards. The lab supply feeds
+\SI{24}{V} into J1 of the control node only; the sensor node takes its \SI{24}{V} through the DA15 cable,
+selected with JMP1. The supply's current limit must allow the inrush current of both nodes at power-up:
+at \SI{100}{mA} the supply voltage collapsed and neither node started, with \SI{0.3}{A} both start every
+time.
+
+\subsection{H1 -- Timer Output}\label{sec:fw-timer-test}
+
+\testtable{
+Test series & H1\\
+Test name & Timer output of both nodes\\
+Date & 29.10.2026\\
+Performed by & Roman Kozlov\\
+Goal & Verify the frequency and duty cycle of the timer output and that a new frequency starts only at
+the end of the running period\\
+Equipment & Table~\ref{tab:sys-equipment}\\
+Setup & Each Discovery board alone, LinMot disconnected; probe 1 on the timer output (PB4 on the control
+node), probe 2 on the marker PE9\\
+Settings & \SI{1}{V/div}, \SI{200}{\micro s/div}, trigger on the rising edge of the marker\\
+Firmware & Test firmware TestTimers (Appendix~\ref{app:fw-test-code})\\
+}
+
+The test firmware TestTimers starts the timer output at \SI{2.5}{kHz} and doubles the frequency at each
+press of the USER button, back to \SI{2.5}{kHz} after \SI{10}{kHz} (Table~\ref{tab:fw-timer-test}). A
+marker pin, PE9, is high while the new values are written. The oscilloscope showed the timer output on
+channel~1 and the marker on channel~2; the LinMot was disconnected.
+
+\begin{table}[H]
+\centering
+\caption{Expected output of the timer test (code in Appendix~\ref{app:fw-test-code}). PSC is 0, and $\text{ARR}+1$ divides \SI{72}{MHz} exactly,
+so there is no rounding error.}
+\label{tab:fw-timer-test}
+\begin{tabular}{l r r r}
+\toprule
+USER button & $f_\text{pin}$ & Period & ARR \\ \midrule
+after reset & \SI{2.5}{kHz} & \SI{400}{\micro\second} & \num{28799} \\
+1st press & \SI{5}{kHz} & \SI{200}{\micro\second} & \num{14399} \\
+2nd press & \SI{10}{kHz} & \SI{100}{\micro\second} & \num{7199} \\
+3rd press & \SI{2.5}{kHz} & \SI{400}{\micro\second} & \num{28799} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The measured periods on the control node were \SI{400.02}{\micro\second}, \SI{200.01}{\micro\second} and
+\SI{100.01}{\micro\second}, within \SI{0.01}{\percent} of the table, with a duty cycle of
+\SI{50.00}{\percent}; the sensor node gave the same. For Figure~\ref{fig:fw-timer-test-change}, the
+oscilloscope triggered on the marker at the change from \SI{2.5}{kHz} to \SI{5}{kHz}. The new values were
+written in the low half of a \SI{400}{\micro\second} period, but that period still lasted its full
+\SI{400}{\micro\second}, and the first \SI{200}{\micro\second} period started only when the counter
+restarted: the new values waited in the preload registers as intended (Section~\ref{sec:fw-timer-preload}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fw-timer-test-change.png}
+\caption{Change from \SI{2.5}{kHz} to \SI{5}{kHz} on the control node, \SI{1}{V} and
+\SI{200}{\micro\second} per division, triggered on the rising edge of the marker (T). Yellow: output
+PB4. Green: marker PE9, high for \SI{4.1}{\micro\second} while the new values are written. Orange:
+annotations.}
+\label{fig:fw-timer-test-change}
+\end{figure}
+
+\subsection{H2 -- Communication Links}\label{sec:hw-comm}
+
+\testtable{
+Test series & H2\\
+Test name & RS-422 link and PC link\\
+Date & Before assembly (firmware test), after assembly (loopback), 16.11.2026 (link between the nodes)\\
+Performed by & Roman Kozlov\\
+Goal & Verify both links in the firmware, the RS-422 path of each board, and the signal quality and
+delay of the link between the nodes against the ADM3488 datasheet\\
+Equipment & Table~\ref{tab:sys-equipment}\\
+Setup & Firmware test: USART3s wired directly; loopback: wires on J2; link: assembled system with the DA15
+cable (Section~\ref{sec:sys-setup})\\
+Settings & Oscilloscope at \SI{1}{V/div}; differential signal as the difference of two probes\\
+Firmware & Test firmware TestComm (Appendix~\ref{app:fw-test-code}); normal firmware for the frame rate\\
+}
+
+\paragraph{Firmware test.}\label{sec:fw-commtest} Before the boards were assembled, both links were tested
+with the test firmware TestComm, in which each node runs a few test operations instead of its normal ones
+(Figure~\ref{fig:fw-commtest}). Jumper wires connected the two USART3s directly, without the RS-422
+transceivers, and the PC was connected through the FT232R as in normal use. The USER button of one node
+sends a test message that toggles LD3 on the other node (tests 1 and 2), the PC writes a letter to the
+test command register that toggles LD5 on the control node (test 3), and the PC reads how long the control
+node's USER button was pressed from the test value register (test 4). All four tests passed; the test
+code is in Appendix~\ref{app:fw-test-code}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/fw-commtest.png}
+\caption{Setup of the firmware communication test. Dashed arrows show what each test triggers; the numbers
+are the test numbers in the text.}
+\label{fig:fw-commtest}
+\end{figure}
+
+\paragraph{RS-422 loopback on each board.}\label{sec:asm-rs422} After assembly, wires on J2 connected each
+board's transmit pair to its own receive pair, so the driver saw both terminations, \SI{60}{\ohm}, as in
+the link between the boards. With the TestComm firmware, each press of the USER button sent a test frame,
+and LD3 toggled on every press. With the pairs swapped, the receiver got the inverted signal and LD3
+stayed off, which shows that the frames took the path through J2 and not an internal short such as a
+solder bridge. The test passed on the control node's board; the wiring and results are in
+Appendix~\ref{app:asm-rs422}.
+
+\paragraph{Link between the nodes.}\label{sec:sys-comm} In the assembled system, the button test of the
+TestComm firmware passed from the sensor node to the control node but not back. The oscilloscope followed
+the frame from the control node's driver to the sensor node's microcontroller
+(Figure~\ref{fig:sys-rs422-fault}, Appendix~\ref{app:sys}): it arrived with full swing at the receiver
+and left the receiver output RO (TP5), but never reached the USART input PD9. The multimeter showed
+\SI{0.9}{M\ohm} between TP5 and the microcontroller pin where \SI{68}{\ohm} (R2) was expected, an open
+solder joint on the sensor node's board. After the joint was redone, the test passed in both directions.
+
+With the test frame as the stimulus, the link was then measured in both directions at the receiving board:
+the differential signal RX+~$-$~RX$-$ (TP3, TP4) and the delay from the sending board's driver input DI
+(TP8) to the receiving board's receiver output RO (TP5) (Table~\ref{tab:sys-rs422},
+Figure~\ref{fig:sys-rs422-c2s}). Both directions agree within a few nanoseconds, the edges are smooth
+without overshoot or ringing, and all values lie inside the datasheet ranges. A low pulse of two bits
+(\SI{17.39}{\micro s} at DI) arrives as \SI{17.33}{\micro s} at RO, so the link distorts the pulse width
+by under \SI{1}{\percent} of a bit. With the normal firmware, the control node received 100.2 voltage
+frames per second (designed: 100), with no lost frames and no receive errors.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Quantity & Control \(\rightarrow\) sensor & Sensor \(\rightarrow\) control & Expected \\
+\midrule
+Differential swing [V] & $+2.30$ / $-2.27$ & $+2.30$ / $-2.30$ & $\geq 1.5$ into \SI{60}{\ohm} \\
+Bit time [\si{\micro s}] & 8.67 & 8.67 & 8.68 (\SI{115200}{baud}) \\
+Fall time, 10--90\,\% [ns] & 734 & 742 & 400--1200, typ.\ 700 \\
+Rise time, 10--90\,\% [ns] & 746 & 746 & 400--1200, typ.\ 700 \\
+Delay DI \(\rightarrow\) RO, falling [\si{\micro s}] & 1.30 & 1.31 & 0.63--1.52, typ.\ 0.98 \\
+Delay DI \(\rightarrow\) RO, rising [\si{\micro s}] & 1.25 & 1.25 & 0.63--1.52, typ.\ 0.98 \\
+\bottomrule
+\end{tabular}
+\caption{RS-422 link between the nodes, measured at the receiving board with the DA15 cable. Expected
+values from the ADM3488 datasheet: differential output voltage, Table~2 (p.~3), $R_L = \SI{60}{\ohm}$;
+differential output transition time, Table~4 (p.~5); delay = driver differential output delay
+(Table~4, \SIrange{600}{1400}{ns}) plus receiver propagation delay (Table~5, p.~6,
+\SIrange{25}{120}{ns}).}
+\label{tab:sys-rs422}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/sys-rs422-c2s.png}
+\caption{RS-422 link, control node to sensor node, one test frame. (a), (c), (d): at the sensor node,
+yellow RX+ (TP3), green RX$-$ (TP4), pink RX+~$-$~RX$-$, \SI{1}{V/div}; the side panels of (c) and (d)
+show the fall and rise time. (b): yellow DI on the control node (TP8), green RO on the sensor node (TP5),
+\SI{1}{V/div}. The orange cursor lines carry no meaning.}
+\label{fig:sys-rs422-c2s}
+\end{figure}
+
+\subsection{H3 -- Supply Current}\label{sec:sys-current}
+
+\testtable{
+Test series & H3\\
+Test name & Current from the \SI{24}{V} supply\\
+Date & 16.11.2026\\
+Performed by & Roman Kozlov\\
+Goal & Compare the supply current of both nodes with the estimate of Section~\ref{sec:current-summary}\\
+Equipment & Table~\ref{tab:sys-equipment}; the laboratory supply's current display\\
+Setup & Assembled system, USB cables unplugged, LinMot standing; then the DA15 cable unplugged\\
+Firmware & Normal firmware of both nodes\\
+}
+
+Table~\ref{tab:sys-current} compares the current from the \SI{24}{V} supply with the estimate of
+Section~\ref{sec:current-summary}, with both nodes on the normal firmware and the USB cables unplugged, so
+the supply also fed the Discovery boards. The sensor's pulsed current makes the reading jump, so the table
+gives the range. Without the DA15 cable, the control node's RS-422 driver loses the far termination and
+draws about \SI{3.5}{mA} less at \SI{24}{V}, so in the full system the control node draws about
+\SI{53}{mA} and the sensor node about \SI{47}{mA}. Both stay below the typical estimate, which assumed a
+buck efficiency of \SI{70}{\percent}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+& Measured [mA] & Estimate, typ.\ / max [mA] \\
+\midrule
+Both nodes & 98--102 & 116.9 / 161.9 \\
+Control node alone (DA15 cable unplugged) & 48--50 & 65.0 / 98.6 \\
+Sensor node (difference) & about 50 & 51.9 / 63.3 \\
+\bottomrule
+\end{tabular}
+\caption{Current from the \SI{24}{V} supply, LinMot standing. Estimates from
+Table~\ref{tab:current-summary}.}
+\label{tab:sys-current}
+\end{table}
+
+\subsection{H4 -- Supply Ripple}\label{sec:sys-ripple}\label{sec:asm-ripple}
+
+\testtable{
+Test series & H4\\
+Test name & Ripple on every rail\\
+Date & 17.11.2026\\
+Performed by & Roman Kozlov\\
+Goal & Measure the ripple of V5, V3.3\_D, V3.3\_A and VBIAS on both boards, alone and in the assembled
+system\\
+Equipment & Table~\ref{tab:sys-equipment}\\
+Setup & One probe only, ground clip on the digital ground pin away from L1, or on TP16 for the analogue
+rails; USB cables unplugged, LinMot standing\\
+Settings & \SI{10}{mV/div} around the rail, DC, full bandwidth, \SI{1}{\micro s/div}, five acquisitions of
+10\,000 points, evaluated by a script\\
+Firmware & Normal firmware of both nodes\\
+}
+
+The ripple was measured on every rail of both boards, alone on the bench and in the assembled system,
+with one probe at \SI{10}{mV/div}. The value is the band that repeats every switching period, as the
+spread between the 5th and 95th percentile of the samples, which leaves out the narrow switching spikes.
+Each rail is compared with the floor, the same measurement with probe tip and ground clip on the same
+ground pin, which shows what the probe picks up by itself from the buck's fast edges.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Assembled system [mV]} & \multicolumn{2}{c}{Board alone [mV]} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Rail & Control node & Sensor node & Control node & Sensor node \\
+\midrule
+Floor, digital ground pin & 16.1 & 12.9 & 4.8 & 4.8 \\
+V5 & 19.3 & 12.9 & 6.4 & 4.8 \\
+V3.3\_D & 14.5 & 14.5 & 4.8 & 6.4 \\
+Floor, TP16 & 14.5 & 11.3 & 4.8 & 4.8 \\
+V3.3\_A & 16.1 & 11.3 & 4.8 & 4.8 \\
+VBIAS & 16.1 & 12.9 & 6.4 & 4.8 \\
+\bottomrule
+\end{tabular}
+\caption{Ripple band (5--95\,\% spread, median of five acquisitions), resolution \SI{1.6}{mV}. Rail
+levels: V5 \SI{4.97}{V}, V3.3\_D 3.289 and \SI{3.300}{V}, V3.3\_A \SI{3.298}{V}, VBIAS \SI{1.647}{V}.}
+\label{tab:sys-ripple}
+\end{table}
+
+On the bench every rail of both boards is at its floor or one resolution step above it. In the assembled
+system the floors are two to three times higher, because the probe also picks up the other node's buck
+converter, the Discovery boards and the LinMot drive, and every rail stays within about one step of its
+floor. The ripple on every rail is therefore below what the probe resolves, also while the LinMot moves.
+At full load the buck converter switches at \SI{523}{kHz} in continuous conduction mode
+(Figure~\ref{fig:sys-buck}, Appendix~\ref{app:sys}). During assembly, an oscillation of the digital
+\SI{3.3}{V} regulator revealed a wrongly fitted capacitor (Appendix~\ref{app:asm-ripple}).

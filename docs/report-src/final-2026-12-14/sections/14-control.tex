@@ -1,0 +1,717 @@
+\section{Control System}\label{sec:ctrl}
+
+This chapter describes how the servo keeps the distance constant: the model of the plant and the
+identification of its parameters, the design of the controller from a textbook baseline (SIMC) to the
+controller in the firmware, its discrete implementation on the control node, and the closed-loop results of
+the three controllers used in the demonstration. The per-stage tables of the design are in
+Appendix~\ref{app:ctrl}.
+
+\subsection{Control Task and Loop Structure}\label{sec:ctrl-loop}
+
+The controller keeps the measured distance $y$ between the sensor and the target at the setpoint $r$
+by commanding the speed $u$ of the LinMot. A target that moves acts as a disturbance $d$ on the distance.
+The controller runs on the control node once per new distance, every $T_s = \SI{10}{ms}$
+(Figure~\ref{fig:ctrl-loop}); Table~\ref{tab:ctrl-signals} lists the signals and parameters.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/ctrl-loop.png}
+\caption{Control loop. The controller $C(s)$ on the control node commands the speed $u$; the LinMot
+integrates it to the position $p$; moving the sensor by $p$ changes the measured distance by $K p$, which
+reaches the controller after the dead time $\tau$ of the measurement chain. The target movement $d$ adds
+to the distance. Colours as in the legend.}
+\label{fig:ctrl-loop}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Signals and parameters of the control loop.}
+\label{tab:ctrl-signals}
+\begin{tabular}{l l l}
+\toprule
+Symbol & Meaning & Unit \\ \midrule
+$r$ & setpoint (desired distance) & mm \\
+$y$ & measured distance & mm \\
+$e = y - r$ & control error & mm \\
+$u$ & speed command, positive towards the target & mm/s \\
+$p$ & LinMot position & mm \\
+$d$ & target movement & mm \\
+$v$ & target speed, positive away from the sensor & mm/s \\
+$K$ & plant gain & -- \\
+$\tau$ & dead time: delay before the measurement reacts to the speed & s \\
+$T_s$ & sample time of the controller, \SI{10}{ms} & s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Plant Model}\label{sec:ctrl-plant}
+
+The LinMot drive follows the step pulses (Section~\ref{sec:fw-linmot-drive}), so the LinMot's position is
+the integral of the commanded speed. Moving the sensor towards the target shortens the distance by $K p$,
+and the new distance reaches the controller only after the dead time $\tau$ of the measurement chain.
+This is the model of the lecture, an integrator with dead time (lecture 10-28, ``Control system overview
+and discrete PID'', p.~5):
+\begin{equation}
+\dot y(t) = -K\,u(t-\tau) + \dot d(t), \qquad
+Y(s) = D(s) - P(s)\,U(s), \qquad P(s) = \frac{K\,\mathrm{e}^{-\tau s}}{s},
+\label{eq:ctrl-plant}
+\end{equation}
+written for the deviation from the start distance, where $1/s$ is the LinMot (speed in, position out), $K$
+the scale and $\mathrm{e}^{-\tau s}$ the dead time. A model with an additional lag of the speed was also
+fitted; with the sensor's noise, the fit could not tell the lag from the dead time
+(Section~\ref{sec:ctrl-fit}), so the simpler model is used.
+
+\paragraph{The gain $K$.} $K$ relates the commanded speed to the speed of the distance: after the dead
+time, $\dot y = -K u$. The distance itself has no steady state but ramps, so $K$ is the slope of the
+distance divided by the commanded speed. The LinMot moves a fixed distance per pulse, so $K = 1$ for a
+correct calibration curve, and the measured $K$ checks the local slope of the curve.
+
+\paragraph{Sign convention.} The controller computes $u$ from $e = y - r$, $U = C\,(Y - R)$. Inserting
+this into Equation~\eqref{eq:ctrl-plant} gives
+\begin{equation}
+Y = D - P C\,(Y - R) \quad\Rightarrow\quad
+Y(s) = \underbrace{\frac{L(s)}{1+L(s)}}_{G_\mathrm{cl}(s)} R(s) + \underbrace{\frac{1}{1+L(s)}}_{S(s)} D(s),
+\qquad L(s) = C(s)\,P(s).
+\label{eq:ctrl-loop}
+\end{equation}
+The two minus signs, in the error and in the plant (a positive speed shortens the distance), cancel, so
+the standard formulas apply with $K > 0$ and positive controller gains. $L(s)$ is the open loop, the
+product of everything around the loop; $G_\mathrm{cl}(s)$ is the closed loop from the setpoint to the
+distance; and the sensitivity $S(s)$ gives the error caused by a target movement.
+
+\paragraph{Sources of the dead time.} Table~\ref{tab:ctrl-delay} lists the parts of the delay. The lecture
+expects about \SI{40}{ms} in the sensor plus smaller delays in the filter, the ADC, the RS-422 link, the
+motor and the drive (lecture 10-28, p.~5); the step test measures \SI{48}{ms} after the pulses on average.
+
+\begin{table}[H]
+\centering
+\caption{Contributions to the dead time between a speed command and the measured distance.}
+\label{tab:ctrl-delay}
+\begin{tabular}{p{0.42\linewidth} p{0.48\linewidth}}
+\toprule
+Source & Delay \\ \midrule
+\raggedright Acceleration ramp of the firmware & \raggedright $\tau_p = u/(2a)$; in the step test
+($a = \SI{2000}{mm/s^2}$) \SI{25}{ms} at \SI{100}{mm/s} and \SI{37}{ms} at \SI{150}{mm/s} \tabularnewline
+\raggedright Sharp sensor & \raggedright new output every \SI{38.3}{ms} $\pm$ \SI{9.6}{ms}, held in between
+(half a period on average), plus at most \SI{5}{ms} output delay (GP2Y0A02YK0F datasheet, Fig.~1, p.~4) \tabularnewline
+\raggedright Filter U5 (MAX7407, \SI{40}{Hz}) & \raggedright a few milliseconds \tabularnewline
+\raggedright Sensor node: ADC and RS-422 frame & \raggedright one voltage frame every \SI{10}{ms}, about
+\SI{1}{ms} on the line (Section~\ref{sec:fw-baud}) \tabularnewline
+\raggedright Control node & \raggedright at most \SI{1}{ms} until the receiving operation runs \tabularnewline
+\raggedright Zero-order hold of the controller output & \raggedright $T_s/2 = \SI{5}{ms}$ on average, in
+closed loop only \tabularnewline
+\midrule
+\raggedright Measured after the pulses & \raggedright \SI{48.0}{ms} $\pm$ \SI{13.6}{ms}
+(Section~\ref{sec:ctrl-ident-results}) \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Identification by an Open-Loop Step Response}\label{sec:ctrl-ident}
+
+$K$ and $\tau$ are found from a step in the speed command without a controller (lecture 10-28, p.~5): in
+the open-loop test mode (Section~\ref{sec:fw-linmot-modes}) the PC commands a speed step from 0 to $u$,
+the control node records the distance (Section~\ref{sec:fw-linmot-rec}), and the model is fitted to the
+recording. The PC application's Step response mode runs a series of such steps, fits each run and gives
+$K$ and $\tau$ as mean and standard deviation (Section~\ref{sec:pc-app-modes}).
+
+\paragraph{Expected response.} With $U(s) = u/s$, Equation~\eqref{eq:ctrl-plant} gives
+$Y(s) = -K u\,\mathrm{e}^{-\tau s}/s^2$, a ramp that starts after the dead time:
+\begin{equation}
+y(t) = \begin{cases} y_0, & t < \tau,\\ y_0 - K u\,(t-\tau), & t \ge \tau. \end{cases}
+\label{eq:ctrl-step-t}
+\end{equation}
+The firmware ramps the speed at the acceleration $a$, so the LinMot reaches $u$ only after $u/a$, and the
+straight part of its motion lags the step by $\tau_p = u/(2a)$ (Figure~\ref{fig:ctrl-step}). The recorder
+also stores the LinMot's position from the pulse count, and the same model fitted to it gives $\tau_p$. The
+difference is the delay after the pulses: drive, sensor, filter, ADC and RS-422. In closed loop the ramp
+limits only large speed changes, which makes it a saturation rather than a delay, so the design uses the
+delay after the pulses (Section~\ref{sec:ctrl-ident-results}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/ctrl-step-sketch.png}
+\caption{Expected response to a speed step (illustration). Top: the speed command and the LinMot's speed,
+ramped by the firmware. Bottom: the motion from the pulse count (grey), whose straight part extrapolated
+back crosses the start level $y_0$ at $\tau_p$, and the measured distance (navy), which follows it
+after the dead time $\tau$ with the slope $-K u$.}
+\label{fig:ctrl-step}
+\end{figure}
+
+\paragraph{Test setup.} The drive is homed, and the target is fixed so that the distance at the homed
+position is 400--\SI{500}{mm}, where the sensor is quiet; a run moves the sensor up to \SI{200}{mm} closer.
+Five runs each were made at 100 and \SI{150}{mm/s}, with the firmware's ramp set to
+$a = \SI{2000}{mm/s^2}$. Each run starts with \SI{1}{s} standstill, stops when the speed of the distance has
+settled, and then returns the LinMot to its zero. Runs at \SI{50}{mm/s} were not used: the sensor's resting
+value drifts by about \SI{2}{mm}, which at this speed shifts the fitted $\tau$ by about \SI{40}{ms}.
+
+\subsubsection{Curve Fitting}\label{sec:ctrl-fit}
+
+\paragraph{Least squares.} The unknowns are $\boldsymbol\beta = (K, \tau, y_0)$. The fit chooses
+$\boldsymbol\beta$ so that the model of Equation~\eqref{eq:ctrl-step-t} passes as closely as possible
+through the $N = 235$--276 samples $(t_i, y_i)$ of a run up to the stop, by minimising
+\begin{equation}
+Q(\boldsymbol\beta) = \sum_{i=1}^{N} \bigl(y_i - y(t_i;\boldsymbol\beta)\bigr)^2 .
+\label{eq:ctrl-ls}
+\end{equation}
+The model is not linear in $\tau$, so $Q$ is minimised iteratively, with the trust-region method of
+the SciPy function \texttt{curve\_fit}. From a starting point, each iteration replaces the model by its
+linear approximation around the current parameters,
+\[
+y(t;\boldsymbol\beta + \boldsymbol\Delta) \approx y(t;\boldsymbol\beta) + \mathbf{J}\boldsymbol\Delta,
+\]
+where $\mathbf{J}$ holds the derivatives of the model with respect to the parameters at every sample,
+solves this linear least-squares problem for the step $\boldsymbol\Delta$, and repeats until $Q$ stops
+falling. The starting point comes from a straight line fitted to the part at constant speed: its slope
+gives $K$, its crossing with $y_0$ gives $\tau$, and $y_0$ is the mean distance before the step.
+
+\paragraph{Uncertainty and check.} The covariance of the estimate is approximately
+$\mathrm{Cov}(\hat{\boldsymbol\beta}) \approx s^2 (\mathbf{J}^\mathsf{T}\mathbf{J})^{-1}$ with
+$s^2 = Q_{\min}/(N-3)$, and the square root of its diagonal gives $\pm1\sigma$ per parameter. The
+residuals $y_i - y(t_i)$ must look like the sensor noise around zero; a pattern means a wrong model shape.
+With a lag $T$ of the speed added to the model, the fit split the delay arbitrarily between $\tau$ and $T$
+from run to run with the same residuals, because a dead time and a short lag bend the start of the ramp
+almost identically within the sensor's noise. Their sum, where the ramp's line crosses $y_0$, was stable,
+and that is exactly the $\tau$ of the model without lag, which is therefore used.
+
+\subsubsection{Results}\label{sec:ctrl-ident-results}
+
+Figure~\ref{fig:ctrl-step-run} shows one run and Figure~\ref{fig:ctrl-step-overlay} all ten;
+Table~\ref{tab:ctrl-ident} gives the results. The RMS residual of \SI{2}{mm} equals the sensor noise, and
+the residuals show no pattern beyond the sensor's slow drift.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ctrl-step-run.png}
+\caption{One step-test run at \SI{100}{mm/s}. Top: measured distance (green), fitted model (navy) with
+$K = 1.027$ and $\tau = \SI{73}{ms}$ measured from the step, and the LinMot's motion from the pulse count
+(grey dashed). Bottom: residuals.}
+\label{fig:ctrl-step-run}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ctrl-step-overlay.png}
+\caption{All ten step-test runs, distance change from the start, five at \SI{100}{mm/s} (navy) and five at
+\SI{150}{mm/s} (red).}
+\label{fig:ctrl-step-overlay}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Identified plant parameters (mean $\pm$ standard deviation over five runs per speed). $\tau$ is
+measured from the step, $\tau_p$ from the pulse count; their difference is the delay after the pulses.}
+\label{tab:ctrl-ident}
+\begin{tabular}{r r r r r r}
+\toprule
+$u$ [mm/s] & $K$ & $\tau$ [ms] & $\tau_p$ [ms] & after the pulses [ms] & RMS [mm] \\ \midrule
+100 & $1.023 \pm 0.011$ & $71 \pm 16$ & 24.6 & $46 \pm 16$ & 2.0 \\
+150 & $1.010 \pm 0.008$ & $87 \pm 12$ & 37.0 & $50 \pm 12$ & 2.0 \\ \midrule
+\textbf{all} & $\mathbf{1.017 \pm 0.011}$ & & & $\mathbf{48.0 \pm 13.6}$ & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+$K$ is 1.7~\% above 1, a small error of the calibration curve's slope. $\tau_p$ equals $u/(2a)$ within
+\SI{1}{ms}, which confirms the ramp. The delay after the pulses is the same at both speeds but varies by
+$\pm\SI{14}{ms}$ from run to run (largest \SI{67.5}{ms}): the sensor measures every \SI{38}{ms}, out of
+step with the speed command, so the time until its next measurement is spread evenly over \SI{38}{ms},
+which alone gives a standard deviation of $38/\sqrt{12} \approx \SI{11}{ms}$.
+
+\paragraph{Values used by the controller.} The firmware uses $K = 1.08$, the slope of the distance against
+the LinMot's travel at 450--\SI{550}{mm}, where the targets are rated (Section~\ref{sec:targets}); the step
+runs, at 200--\SI{500}{mm}, gave 1.017. For the margins, the design uses the dead time
+\begin{equation}
+\tau_d = \bar\tau + \sigma_\tau + \frac{T_s}{2} = 48.0 + 13.6 + 5 = \SI{66.6}{ms},
+\label{eq:ctrl-theta}
+\end{equation}
+where $\bar\tau$ and $\sigma_\tau$ are the mean and standard deviation of the delay after the pulses. The
+mean alone would be exceeded in half the runs, so one standard deviation is added, and $T_s/2$ accounts for
+the zero-order hold of the controller output. The largest delay measured from the step, \SI{103}{ms}, rates
+the worst case. The Kalman filter and the Smith predictor (Section~\ref{sec:ctrl-design}) need the age of
+the distance they receive instead: the \SI{48}{ms} after the pulses plus the mean age of the sensor's held
+output, about \SI{19}{ms}, which the firmware rounds to $\tau = 7\,T_s = \SI{70}{ms}$.
+
+\subsection{Controller Design}\label{sec:ctrl-design}
+
+The design starts from Skogestad's method (SIMC) for the identified plant and adds one part at a time
+where the baseline misses a target of Section~\ref{sec:targets}. Figure~\ref{fig:ctrl-structure} shows the
+result, the controller in the firmware; this section explains each part, and
+Section~\ref{sec:ctrl-chain} summarises what each part was measured to be worth.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/ctrl-structure.png}
+\caption{Structure of the controller on the control node, computed once per new distance. The Kalman
+filter estimates the distance and the target's speed from the reading and the own travel; the Smith
+predictor adds the own travel the reading does not show yet; the target prediction projects the target's
+speed over the dead time; the shaped P controller acts on the difference to the setpoint profile; the
+speed feed-forward, the slew limit and the speed limit form the command. Without the Kalman filter, the
+reading through a low-pass $T_f$ replaces the filter, the prediction and the profile; without the Smith
+predictor, its box is left out. Colours as in the legend.}
+\label{fig:ctrl-structure}
+\end{figure}
+
+\subsubsection{Baseline: SIMC}\label{sec:ctrl-simc}
+
+SIMC gives controller settings for standard process models (lecture 11-04, ``Skogestad PID tuning'',
+pp.~1--3; \cite{skogestad2003}). It chooses the closed loop
+\begin{equation}
+M(s) = \frac{\mathrm{e}^{-\tau s}}{T_c s + 1}:
+\label{eq:ctrl-m}
+\end{equation}
+after a setpoint step nothing happens for the dead time, which no controller can remove, and the distance
+then approaches the setpoint like a first-order system with the time constant $T_c$, the only tuning
+parameter. Solving $L/(1+L) = M$ for the controller with $P = K\mathrm{e}^{-\tau s}/s$ gives
+\begin{equation}
+C = \frac{M}{P\,(1-M)}, \qquad 1 - M = \frac{T_c s + 1 - \mathrm{e}^{-\tau s}}{T_c s + 1}
+\approx \frac{(T_c + \tau)\,s}{T_c s + 1}
+\quad\Rightarrow\quad C = \frac{1}{K\,(T_c + \tau)},
+\label{eq:ctrl-simc}
+\end{equation}
+where the first-order Taylor series $\mathrm{e}^{-\tau s} \approx 1 - \tau s$ is used only in $1 - M$. A
+P controller is therefore enough for setpoint steps; SIMC adds integral action against disturbances:
+\begin{equation}
+K_p = \frac{1}{K\,(T_c + \tau_d)}, \qquad T_i = k_1\,(T_c + \tau_d), \qquad T_d = 0,
+\label{eq:ctrl-pi}
+\end{equation}
+with $k_1 = 4$ for good setpoint tracking (lecture 11-04, p.~2). The standard choice $T_c = \tau_d$ gives,
+with $K = 1.08$ and $\tau_d = \SI{66.6}{ms}$, $K_p = \SI{6.95}{s^{-1}}$ and $T_i = \SI{0.533}{s}$
+(Appendix~\ref{app:ctrl-simc} lists the variants and their margins).
+
+\paragraph{Why the controller has no integral.} A target moving away at the constant speed $v$ is the
+disturbance $D(s) = v/s^2$. The final-value theorem, which gives the end value of a signal as
+$\lim_{s\to0} s\,E(s)$, applied to the error $E = S\,D$ gives
+\begin{equation}
+e_\infty = \lim_{s\to0}\frac{v}{s\,(1+L(s))}
+= \begin{cases} v/(K K_p), & \text{P controller,}\\ 0, & \text{PI controller,}\end{cases}
+\label{eq:ctrl-ramp}
+\end{equation}
+because $L \approx K K_p/s$ near $s = 0$ with P control but $L \approx K K_p/(T_i s^2)$ with PI control.
+The integral removes the lag by holding the speed $v/K$ while the target moves. When the target stops, the
+integral unwinds only through an error of the opposite sign with the area $\int e\,\mathrm{d}t = v T_i/(K
+K_p)$, which is an overshoot. On the rig the SIMC PI overshot setpoint steps by 25--\SI{26}{mm} and hand
+stops by up to about \SI{30}{mm} (Figure~\ref{fig:ctrl-stage0-steps}). The plant integrates, so a P
+controller reaches every fixed setpoint without an integral; the controller therefore uses P only and
+removes the lag behind a moving target by the target prediction (Section~\ref{sec:ctrl-pred}).
+
+\paragraph{Margins of a P controller.} With $C = K_p$ the open loop is $L = K K_p\,\mathrm{e}^{-\tau s}/s$,
+so $|L(j\omega)| = 1$ at the crossover frequency $\omega_c = K K_p$, and the phase margin, the extra phase
+lag the loop tolerates there, is
+\begin{equation}
+\mathit{PM} = 90^\circ - \omega_c\,\tau\cdot\frac{180^\circ}{\pi}
+\;\Bigl(-\arctan(\omega_c T_f)\ \text{with a low-pass}\ T_f\Bigr).
+\label{eq:ctrl-pm}
+\end{equation}
+The dead time limits $K K_p$: \SI{45}{\degree} at $\tau_d$ needs $K K_p \le \SI{11.8}{s^{-1}}$.
+
+\paragraph{The baseline on the rig.} The baseline reads the distance through a first-order low-pass $T_f$,
+which smooths the sensor's noise and adds $T_f$ to the delay, so $K_p = 1/(2K(\tau_d + T_f))$. Tuned on
+the rig (Appendix~\ref{app:ctrl-stages}), the best is $T_f = \SI{60}{ms}$ and $K_p = \SI{3.66}{s^{-1}}$:
+it rises in \SI{0.25}{s}, overshoots \SI{3.7}{mm}, and misses only P4 (8.5 / \SI{26.1}{mm} lag at 30 /
+\SI{100}{mm/s}). At standstill it is never still (Figure~\ref{fig:ctrl-stage0-hold} in the appendix): it
+follows the reading inside one of the sensor's output steps.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ctrl-stage0-steps.png}
+\caption{Setpoint step from 500 to \SI{450}{mm} on the rig, target fixed, distance computed from the
+LinMot's travel. Red: textbook SIMC PI without a low-pass ($K_p = \SI{6.95}{s^{-1}}$,
+$T_i = \SI{0.53}{s}$); orange: SIMC PI on the reading through a \SI{50}{ms} low-pass; navy: the baseline,
+SIMC P through a \SI{60}{ms} low-pass ($K_p = \SI{3.66}{s^{-1}}$). Green band: $\pm\SI{5}{mm}$, the
+overshoot limit P2.}
+\label{fig:ctrl-stage0-steps}
+\end{figure}
+
+\subsubsection{Deadbands Scaled to the Sensor's Output Steps}\label{sec:ctrl-shaping}
+
+The sensor's output does not change smoothly with the distance: it holds a level until the distance has
+changed by one output step and then jumps (Section~\ref{sec:fw-sensor-steps}). The step grows with the
+square of the distance; the firmware models it as
+\begin{equation}
+s(d) = \SI{6}{mm}\cdot\left(\frac{d}{\SI{450}{mm}}\right)^{2},
+\label{eq:ctrl-step}
+\end{equation}
+\SI{7.4}{mm} at \SI{500}{mm} and \SI{25}{mm} at \SI{900}{mm}. Inside one level the true distance is unknown,
+so any correction there follows noise. The controller therefore ignores errors up to half a step and target
+speeds up to one step per second:
+\begin{equation}
+\delta_e = \max\bigl(\SI{3}{mm},\ s(d)/2\bigr), \qquad
+\delta_v = \max\bigl(\SI{8}{mm/s},\ s(d)/\SI{1}{s}\bigr).
+\label{eq:ctrl-dead}
+\end{equation}
+The P controller also uses half its gain for the first \SI{10}{mm} past $\delta_e$ while the target stands
+still, so a jump of the reading by one level gives a gentle correction, and double gain beyond \SI{20}{mm},
+so a fast target is caught up. Corrections below \SI{60}{mm/s} change by at most \SI{1000}{mm/s^2}
+(the slew limit); larger commands pass to the LinMot's ramp of \SI{5000}{mm/s^2} at once. With these, the
+noise suppression no longer needs the long low-pass: on the rig $T_f$ fell to \SI{20}{ms} and $K_p$ rose to
+\SI{4.3}{s^{-1}}, and the slider stands still (no correction at all in \SI{10}{s}).
+
+\subsubsection{Kalman Filter with the Own Motion}\label{sec:ctrl-kalman}
+
+The filter of Section~\ref{sec:kf2} replaces the low-pass. Its state is the distance $d$ and the target's
+speed $v$, and its input is the own travel, scaled by $K$, from the LinMot's pulse count. The reading is
+$\tau = \SI{70}{ms}$ old, so the travel enters through a buffer of seven samples, and the filter estimates
+the distance at the reading's moment, $\hat d$, and the target's speed $\hat v$. Because the own motion is
+known, the filter attributes to the target only what the travel does not explain, without the lag of a
+low-pass. Its tuning parameter $\sigma_A$, the hand's random acceleration, is \SI{300}{mm/s^2}
+(Table~\ref{tab:kf2-param}).
+
+\subsubsection{Smith Predictor}\label{sec:ctrl-smith}
+
+The reading shows the own travel only $\tau$ later. A controller acting on it keeps driving for $\tau$
+after it has arrived, which forces a low gain. The Smith predictor~\cite{smith1957} adds the travel the reading does not
+show yet, counted from the pulses, so the controller acts on
+\begin{equation}
+y_c(t) = y(t) - K\,\bigl[p(t) - p(t-\tau)\bigr] .
+\label{eq:ctrl-smith}
+\end{equation}
+With $y(t) = d(t-\tau) - K p(t-\tau)$, the delayed target motion and the current own position remain:
+$y_c(t) = d(t-\tau) - K p(t)$. The own motion's delay is out of the loop, whose open loop becomes
+$L_0 = K C/s$, while the target is still seen $\tau$ late. Solving the loop for the real distance gives
+\begin{equation}
+Y = T_0 R + \bigl(1 - T_0\,\mathrm{e}^{-\tau s}\bigr) D, \qquad T_0 = \frac{L_0}{1+L_0},
+\qquad\text{against}\qquad Y = G_\mathrm{cl} R + \frac{1}{1+L}\,D \ \text{without it.}
+\label{eq:ctrl-amp}
+\end{equation}
+Only the difference between the true and the modelled delay stays in the loop: the residual delay
+$\theta_r = T_s/2 + \SI{2.5}{ms} = \SI{7.5}{ms}$ for the hold and the drive, and \SI{27.5}{ms} with
+\SI{20}{ms} of model error. Without the Kalman filter, the delayed position passes through the same low-pass
+$T_f$ as the reading, so both parts of Equation~\eqref{eq:ctrl-smith} have the same lag.
+
+\subsubsection{Target Prediction}\label{sec:ctrl-pred}
+
+The target prediction removes the lag behind a moving target. It projects the estimate over the dead
+time and feeds the target's speed forward:
+\begin{equation}
+m = \hat d + v_c\,\tau - K\,\bigl[p(t) - p(t-\tau)\bigr], \qquad
+v_c = \mathrm{lim}\bigl(\hat v,\ \pm v_\mathrm{cap}\bigr), \qquad
+u_\mathrm{ff} = \frac{\mathrm{db}(v_c, \delta_v)}{K},
+\label{eq:ctrl-pred}
+\end{equation}
+where $\mathrm{db}$ removes the deadband $\delta_v$. A target that stops is noticed only one blind time
+$t_b$ later, the dead time plus the time the filter needs to detect the change, about \SI{0.1}{s}; until
+then the slider follows the old speed. The speed followed blindly is therefore capped at
+\begin{equation}
+v_\mathrm{cap} = \frac{\varepsilon}{t_b} = \frac{\SI{3}{mm}}{\SI{0.1}{s}} = \SI{30}{mm/s},
+\label{eq:ctrl-cap}
+\end{equation}
+where $\varepsilon$ is the sensor's noise at \SI{500}{mm}: the slider runs on at most as far as the noise
+after a stop, which keeps P2 (Section~\ref{sec:targets}). Above the cap the P controller makes up the
+rest, with the steady lag
+\begin{equation}
+e_\mathrm{lag} = \delta_e + \frac{v - K u_\mathrm{ff}}{K K_p}.
+\label{eq:ctrl-lag}
+\end{equation}
+For any controller that does not overshoot the stop, the lag is at least $v\,t_b - \varepsilon$: a lag
+above about \SI{30}{mm/s} is a property of the dead time, not of the controller.
+
+\subsubsection{Setpoint Profile and Output}\label{sec:ctrl-profile}
+
+A setpoint change follows a trapezoidal path $r_p$ with at most \SI{400}{mm/s} and \SI{3000}{mm/s^2},
+below the LinMot's ramp, so the slider can follow it, and the path's speed $v_r$ is fed forward. Without
+the profile, a \SI{50}{mm} step puts most of its error past \SI{20}{mm}, where the double gain overshoots,
+and the end of the step falls into the half-gain zone, which creeps. The command is
+\begin{equation}
+u = \mathrm{lim}\Bigl(\mathrm{slew}\bigl(K_p\,g(m - r_p) + u_\mathrm{ff}\bigr) - \frac{v_r}{K},\
+\pm\SI{500}{mm/s}\Bigr),
+\label{eq:ctrl-out}
+\end{equation}
+where $g$ is the shaped error of Section~\ref{sec:ctrl-shaping} and \SI{500}{mm/s} the LinMot's speed limit
+(Section~\ref{sec:fw-linmot-drive}).
+
+\subsubsection{Stability and Target-Motion Amplification}\label{sec:ctrl-margins}
+
+The phase margin (P6a/b) is computed with Equation~\eqref{eq:ctrl-pm} at the full dead time for a
+controller without the Smith predictor and at the residual delay $\theta_r$ for one with it, where the full
+dead time is no longer in the loop. A second criterion is needed because the target is still seen $\tau$
+late: with the Smith predictor, a high gain makes the slider react hard to target motion it sees late. On
+the rig at $K_p = 16$ a target shaken at about \SI{4}{Hz} made the distance swing more than the target,
+with the slider moving nearly in antiphase, while the loop settled as soon as the target stood still.
+P6c therefore limits the worst amplification of target motion, the largest magnitude over frequency of the
+factor of $D$ in Equation~\eqref{eq:ctrl-amp}, $|1 - T_0\,\mathrm{e}^{-j\omega\tau}|$ with the Smith
+predictor and $1/|1 + L|$ without it, to 1.4 (\SI{3}{dB}). For the flagship at $K_p = 8$ the margins
+are \SI{86}{\degree} / \SI{76}{\degree} at 7.5 / \SI{27.5}{ms} and the amplification is 1.34; P6c, not the
+margin, limits its gain to about 10.
+
+\subsubsection{The Gain}\label{sec:ctrl-gain}
+
+Between $K_p = 6$ and 10 every target holds, and the gain trades the lag against the overshoot at fast
+stops. While the slider follows a target at the speed $v$ it lags $v/(K K_p)$; when the target stops, the
+slider runs on for the delay $\theta$ and brakes over $v^2/(2Ka)$ with the LinMot's acceleration $a$. The
+overshoot stays within $\varepsilon = \SI{5}{mm}$ (P2) if
+\begin{equation}
+K_p(v) \le \frac{v/K}{v\,\theta + v^2/(2Ka) - \varepsilon},
+\label{eq:ctrl-kpv}
+\end{equation}
+which with $\theta = \SI{103}{ms}$ and $a = \SI{5000}{mm/s^2}$ gives 14.9, 9.6, 8.1, 7.3 and
+\SI{6.6}{s^{-1}} at 100, 200, 300, 400 and \SI{500}{mm/s}. At medium speeds the bound approaches
+$1/(K\theta) \approx \SI{9}{s^{-1}}$. The same shape, linear near zero error and a braking curve far from
+it, is the proximate time-optimal servomechanism~\cite{workman1987}. Hand tests at
+$K_p = 6$--10 (Appendix~\ref{app:ctrl-stages}) confirm it: $K_p = 8$ stopped 23 fast stops (target faster
+than \SI{350}{mm/s}) with none above \SI{10}{mm} and stood calm, while the first test at $K_p = 10$ overshot
+up to \SI{16.8}{mm}. A cap on the correction by Equation~\eqref{eq:ctrl-kpv} instead of the double gain gave
+no measurable improvement, since hand moves are too short to reach the steady lag, so the firmware keeps
+the simple shaping with $K_p = 8$.
+
+\subsubsection{Design Path: the Comparison Chain}\label{sec:ctrl-chain}
+
+Each part was added as a stage of a chain, starting from the baseline, and every stage was tuned to its
+best: a simulation search over the gains, then Measure runs on the rig around the choice and a hand test,
+chosen by a fixed rule (the hard targets first, then the smallest lag; Appendix~\ref{app:ctrl-stages}).
+The difference between neighbouring stages is what the added part is worth. Table~\ref{tab:ctrl-chain}
+summarises the chain.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparison chain on the rig (Measure at \SI{500}{mm}, hand tests; P4 and P6c from the model).
+Each stage adds one part to the previous one and is retuned. Fast stops: target faster than
+\SI{350}{mm/s} before it stops, mean / largest overshoot.}
+\label{tab:ctrl-chain}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l >{\raggedright}p{0.25\linewidth} l l l >{\raggedright\arraybackslash}p{0.30\linewidth}}
+\toprule
+Stage & Added & $K_p$ [s$^{-1}$] & P4 [mm] & P6c & Result \\ \midrule
+0 & SIMC P, low-pass \SI{60}{ms} & 3.66 & 8.5 / 26.1 & 1.48 & misses P4; never still at standstill \\
+1 & deadbands and gain shaping, low-pass \SI{20}{ms} & 4.3 & 15.2 / 28.9 & 1.42 & still at standstill; more lag \\
+2 & Kalman filter instead of the low-pass & 5.56 & 14.7 / 24.5 & 1.44 & stops overshoot up to \SI{20}{mm}: acts \SI{70}{ms} late on its own motion \\
+3 & Smith predictor & 10 & 12.0 / 25.1 & 1.39 & 17 / 21~\% less lag than low-pass + Smith; misses P1 (creep) \\
+4 & target prediction & 10 & 5.9 / 15.7 & 1.39 & meets P4; misses P1 \\
+5 & setpoint profile & 6 & 5.6 / 21.1 & 1.27 & meets P1--P6; fast stops 4.0 / \SI{12.4}{mm} \\
+6 & gain chosen by hand tests & \textbf{8} & \textbf{6.1 / 18.2} & \textbf{1.34} & fast stops 2.9 / \SI{8.8}{mm}; the firmware's flagship \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The baseline's lag is lower than stage 1's because it has no deadbands; it pays with a slider that never
+stands still. The Kalman filter alone (stage 2) did not reduce the lag by the 20~\% the rule required,
+because without the Smith predictor its gain is limited by the dead time like the low-pass. With the Smith
+predictor on both filters at the same amplification P6c, the Kalman filter lagged 17 / 21~\% less than the
+low-pass, so the later stages use it. The target prediction halves the lag, and the profile fixes the rise
+time.
+
+\subsection{Discrete Implementation}\label{sec:ctrl-impl}
+
+The controller runs once per new distance with $T_s = \SI{10}{ms}$. The P part with the shaping of
+Section~\ref{sec:ctrl-shaping} is, for a target standing still,
+\begin{equation}
+u_{P,k} = K_p \cdot \begin{cases}
+e_k/2, & |e_k| \le \SI{10}{mm},\\
+e_k - \mathrm{sgn}(e_k)\cdot\SI{5}{mm}, & \SI{10}{mm} < |e_k| \le \SI{20}{mm},\\
+2e_k - \mathrm{sgn}(e_k)\cdot\SI{25}{mm}, & |e_k| > \SI{20}{mm},
+\end{cases}
+\qquad e_k = \mathrm{db}(m_k - r_{p,k},\ \delta_e),
+\label{eq:ctrl-discrete}
+\end{equation}
+continuous at both corners; while the target moves, $u_{P,k} = K_p e_k$ up to \SI{20}{mm} and
+$K_p\,(2e_k - \mathrm{sgn}(e_k)\cdot\SI{20}{mm})$ beyond. The same function also
+has an integral (trapezoid, frozen while the output saturates in the error's direction) and a derivative on
+the filtered distance, both off in the controllers used ($T_i = T_d = 0$). Listing~\ref{lst:ctrl-loop}
+shows how the control operation combines the parts; the flags of the selected controller switch the Kalman
+filter and the Smith predictor.
+
+\noindent\begin{minipage}{\linewidth}
+Line 251 computes the own travel the reading does not show yet, with the low-pass of the reading when the
+Kalman filter is off. With the filter (lines 255--259), the estimate is projected and corrected, the
+setpoint profile gives the path, the error deadband is half a sensor step at the estimate, and the half
+gain applies only while no target speed is fed forward. Without it (lines 261--263), the P controller acts
+on the low-passed reading with the deadband at the setpoint. Line 265 limits the speed.
+\begin{lstlisting}[caption={Control computation (\texttt{controllers/controller.c}).},label={lst:ctrl-loop},firstnumber=251]
+    float unseen = (s.flags & SETUP_SMITH) ? Smith_Step(&smith, pos, kalman ? 0.0f : g->tf, init) : 0.0f;
+
+    float u;
+    if (kalman) {                           // estimate and target speed, setpoint profile
+        float ff, ffr;
+        float m = Predictor_Step(&predictor, y, pos, init, g->sigmaA, &ff) - unseen;
+        float rp = Profile_Step(&profile, r, m, init, &ffr);
+        PidShape sh = { .dead = fmaxf(PRED_DEAD_MM, 0.5f * SensorStepMm(m)), .still = ff == 0.0f };
+        u = Slew_Step(&slew, Pid_Step(&pid, m, rp, g, ff, &sh)) + ffr;
+    } else {                                // the low-passed reading; no target speed, so taken as still
+        PidShape sh = { .dead = fmaxf(PRED_DEAD_MM, 0.5f * SensorStepMm(r)), .still = true, .lowpass = true,
+                        .offset = unseen };
+        u = Slew_Step(&slew, Pid_Step(&pid, y, r, g, 0.0f, &sh));
+    }
+    return App_SetSpeedCommand(Limit(u, LINMOT_MAX_SPEED_MM_S));
+\end{lstlisting}
+\end{minipage}
+
+Before the computation, the operation checks two conditions of the error handling
+(Section~\ref{sec:fw-err-classes}). \emph{Out of reach}: the LinMot at a soft limit while the error stays
+above \SI{20}{mm} for \SI{0.5}{s} holds the slider until the target is reachable again. \emph{Drive not
+following}: from an error of at least \SI{40}{mm}, once \SI{30}{mm} of travel have been sent towards the
+setpoint, the error must have shrunk by a quarter of $K$ times that travel \SI{150}{ms} later (the reading
+shows the travel \SI{70}{ms} late); otherwise the servo stops. A stop, a distance timeout or a change of
+the controller restarts the filter, the predictor and the profile from the current reading, so every start
+is without a jump.
+
+\subsubsection{The Controller List}\label{sec:ctrl-list}
+
+The control node keeps a list of up to five controllers in its own flash page. Each entry has two flags,
+Kalman filter and Smith predictor, and the gains $K_p$, $T_i$, $T_d$, $T_f$ and $\sigma_A$; every
+combination of the flags works. The list is read and edited from the PC through Modbus registers 50--104,
+eleven per entry (Section~\ref{sec:pc-app-modes}), and stored when the servo is stopped, because erasing a
+flash page stalls the processor. A new chip, or a list whose checksum fails, starts with the three presets
+of Table~\ref{tab:ctrl-presets} and reports this once (Section~\ref{sec:fw-err-ids}). The selected entry is
+chosen from the PC or with the sensor node's button (Section~\ref{sec:fw-panel}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Presets of the controller list: the three controllers of the demonstration.}
+\label{tab:ctrl-presets}
+\begin{tabular}{l l >{\raggedright\arraybackslash}p{0.36\linewidth} l l l}
+\toprule
+Id & Name & Parts & $K_p$ [s$^{-1}$] & $T_f$ [ms] & $\sigma_A$ [mm/s$^2$] \\ \midrule
+1 & flagship & Kalman filter, Smith predictor, target prediction, profile & 8 & -- & 300 \\
+2 & without Kalman & low-pass, shaping & 4 & 20 & -- \\
+3 & without Smith & Kalman filter, target prediction, profile & 3 & -- & 300 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Simulation.} A model in the PC application runs the loop as the firmware does: the same
+algorithm every \SI{10}{ms}, the speed and acceleration limits, the mean dead time, and a sensor that holds
+its output in levels of $s(d)$ with noise. It gives the lag P4, which is rated with a target moving at a
+constant speed that the rig cannot produce with a fixed target, the margins P6a/b and the amplification
+P6c; Measure and the hand tests check it.
+
+\subsection{Closed-Loop Results}\label{sec:ctrl-tests}
+
+\paragraph{Measure.} The Measure button of the PC application (Section~\ref{sec:pc-app-modes}) runs the
+rated test with the target fixed, so that \SI{500}{mm} lies within the slider's reach: \SI{10}{s} at
+\SI{500}{mm}, a setpoint step to \SI{450}{mm} and back, \SI{4}{s} each. P5 comes from the hold after
+\SI{3}{s}, P1--P3 from the steps, with the real distance computed from the start distance and $K$ times the
+LinMot's travel, which is free of the sensor's noise. P4 and P6 come from the model with the controller's
+gains. A moving setpoint with a fixed target gives the same error as a moving target, but it would not
+exercise the target prediction, so the hand tests check the moving target: the target is moved by hand at
+\SI{500}{mm}, and its position follows from the reading and the own travel.
+
+\subsubsection{The Three Demonstration Controllers}\label{sec:ctrl-demo}
+
+The demonstration compares the flagship with the flagship without the Kalman filter (stage 1, the
+low-passed reading with shaping) and without the Smith predictor. Each was retuned on the rig
+(Appendix~\ref{app:ctrl-demo}): without the Kalman filter $K_p = 4$, the highest gain within P6c; without
+the Smith predictor $K_p = 3$, since no gain meets P2 (the step overshoot falls with $K_p$ but stays at
+least \SI{6}{mm} even at $K_p = 2.5$, where P4 is lost). Table~\ref{tab:ctrl-demo} gives the results with
+the presets of Table~\ref{tab:ctrl-presets}, Figure~\ref{fig:ctrl-demo-steps} the steps.
+\todo{Replace with the Measure runs after the recalibration of 2026-12-15 if they differ.}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Measure on the rig, 2026-12-11 (sessions 17-57-10, 17-57-34, 17-57-59); P4 and P6 from the model.
+Misses in bold. The phase margins are at the residual delay for the flagship and at the full dead time
+for the others.}
+\label{tab:ctrl-demo}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l l l l l}
+\toprule
+Target & Flagship & No Kalman & No Smith & Limit \\ \midrule
+P1 rise time & \SI{0.14}{s} & \SI{0.21}{s} & \SI{0.13}{s} & $\le \SI{0.3}{s}$ \\
+P2 step overshoot & \SI{0.0}{mm} & \SI{0.1}{mm} & \textbf{\SI{7.7}{mm}} & $\le \SI{5}{mm}$ \\
+P3 settling time & \SI{0.22}{s} & \SI{0.38}{s} & \textbf{\SI{1.11}{s}} & $\le \SI{1}{s}$ \\
+P4 lag 30 / \SI{100}{mm/s} [mm] & 6.1 / 18.2 & \textbf{16.6 / 27.7} & 6.1 / 23.5 & $\le$ 8 / 25 \\
+P5 error [mm] / jitter [mm/s] & 0.1 / 0 & 0.2 / 0.6 & 0.1 / 0.2 & $\le$ 3 / 10 \\
+P6a/b phase margin & 86 / \SI{76}{\degree} & 69 / \SI{60}{\degree} & 78 / \SI{71}{\degree} & $\ge$ 45 / \SI{30}{\degree} \\
+P6c amplification & 1.34 & 1.39 & 1.21 & $\le 1.4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The flagship meets every target and repeated its result in four runs that day. Without the Smith predictor
+the step overshoot varied from 4.7 to \SI{8.7}{mm} over five runs, followed by a slow creep back that
+pushes the settling time up to \SI{1.15}{s}: the controller keeps driving for the dead time it does not see.
+Without the Kalman filter the response is clean but slower.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ctrl-demo-steps.png}
+\caption{Setpoint step from 500 to \SI{450}{mm} on the rig, target fixed, distance computed from the
+LinMot's travel. Orange: without Kalman ($K_p = 4$); red: without Smith ($K_p = 3$); dotted red: without
+Smith at $K_p = 7$; navy: the flagship ($K_p = 8$). Green band: $\pm\SI{5}{mm}$, the overshoot limit P2.}
+\label{fig:ctrl-demo-steps}
+\end{figure}
+
+\paragraph{Moving target.} Figure~\ref{fig:ctrl-demo-track} shows the simulated P4 runs, and
+Figure~\ref{fig:ctrl-demo-hand} two hand tests on the rig with the same pattern of moves (still, slow steady
+moves at about \SI{30}{mm/s}, medium at about \SI{100}{mm/s}, fast stops; the 90th percentile of the
+target's speed was \SI{134}{mm/s} in both). Behind a moving target the flagship lags 64~\% less than the
+controller without the Kalman filter at 15--\SI{50}{mm/s} and 24~\% less at 200--\SI{400}{mm/s}, as the
+model predicts (16.6 to \SI{6.1}{mm} at \SI{30}{mm/s}). The gain shrinks with speed, because at high speed
+most of the lag is the dead time, which no controller avoids (Section~\ref{sec:ctrl-pred}). The cost is at
+fast stops: following closely, the flagship is still moving when the stop shows up \SI{70}{ms} late, and
+it overshot stops from above \SI{350}{mm/s} by up to \SI{13.1}{mm} (mean \SI{7.8}{mm}, four stops), against
+\SI{3.9}{mm} for the lagging controller, which arrives after the target has stopped. Stops from below
+\SI{200}{mm/s} overshot at most \SI{0.5}{mm} with both. At standstill neither made a correction.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/ctrl-demo-track.png}
+\caption{Simulation with the sensor's noise and output steps at \SI{500}{mm}: the real distance minus the
+setpoint while the target moves away at 30 (left) and \SI{100}{mm/s} (right) for \SI{3}{s} (grey area).
+Colours as in Figure~\ref{fig:ctrl-demo-steps}. P4 is the mean over the last second of the move.}
+\label{fig:ctrl-demo-track}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/ctrl-demo-hand.png}
+\caption{Hand tests on the rig at \SI{500}{mm} with the same pattern of moves (sessions 15-15-13 and
+15-17-27, 2026-12-11). Top two: grey the target's position from the reading and the own travel, coloured
+the slider as the target position it follows, $r + Kp$. Bottom: the median lag in the direction of the
+target's motion by the target's speed.}
+\label{fig:ctrl-demo-hand}
+\end{figure}
+
+\paragraph{Targets.} Table~\ref{tab:targets-check} compares the flagship, the controller the servo starts
+with, against the targets of Section~\ref{sec:targets}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Targets of Tables~\ref{tab:targets-perf} and~\ref{tab:targets-limits} against the flagship.}
+\label{tab:targets-check}
+\begin{tabular}{l p{0.30\linewidth} p{0.42\linewidth} l}
+\toprule
+ID & Target & Measured & Met \\ \midrule
+P1 & rise time $\le \SI{0.3}{s}$ & \SI{0.14}{s} & yes \\
+P2 & overshoot $\le \SI{5}{mm}$ after a step and a stop & step \SI{0.0}{mm}; stops below \SI{350}{mm/s}
+$\le \SI{0.5}{mm}$, faster stops up to \SI{13.1}{mm} & partly \\
+P3 & settling time $\le \SI{1}{s}$ & \SI{0.22}{s} & yes \\
+P4 & lag $\le$ 8 / \SI{25}{mm} at 30 / \SI{100}{mm/s} & 6.1 / \SI{18.2}{mm} (model); hand test 5.1 /
+\SI{12.4}{mm} median at 15--50 / 50--\SI{100}{mm/s} & yes \\
+P5 & error $\le \SI{3}{mm}$, jitter $\le \SI{10}{mm/s}$ & \SI{0.1}{mm}, \SI{0}{mm/s} & yes \\
+P6 & PM $\ge$ 45 / \SI{30}{\degree}, amplification $\le 1.4$ & 86 / \SI{76}{\degree}, 1.34 & yes \\
+-- & supply $\le \SI{0.2}{A}$ & about \SI{0.1}{A} (Section~\ref{sec:sys-current}) & yes \\
+-- & fault reactions & tested (Section~\ref{sec:sys-errors}) & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+P2 is met for every stop it was derived for, a target slower than the blind speed: a target stopping from
+above \SI{350}{mm/s} is seen \SI{70}{ms} late, in which the slider runs on more than \SI{20}{mm}, and
+Equation~\eqref{eq:ctrl-kpv} shows that only a lower gain, and so more lag, could avoid it.
+
+\subsection{Limitations}\label{sec:ctrl-limits}
+
+\begin{itemize}[nosep]
+\item The LinMot is limited to \SI{500}{mm/s} and \SI{5000}{mm/s^2}; a faster target outruns the servo,
+and braking from full speed takes \SI{25}{mm}.
+\item The dead time of \SI{70}{ms} sets a lag of at least $v t_b - \varepsilon$ behind a target moving
+faster than about \SI{30}{mm/s}, and an overshoot after fast stops of up to about \SI{13}{mm}.
+\item The sensor's output steps limit the accuracy to half a step, about $\pm\SI{4}{mm}$ at \SI{500}{mm} and
+$\pm\SI{10}{mm}$ at \SI{750}{mm} (Section~\ref{sec:fw-sensor-steps}); the deadbands grow with them, so the
+servo is less precise and lags more at long distances.
+\item The gains and $K = 1.08$ are tuned at 450--\SI{550}{mm}; elsewhere the slope of the calibration curve,
+and so the loop gain, differs by a few percent.
+\item Valid distances are 180--\SI{1150}{mm} and setpoints 300--\SI{1000}{mm}; below about \SI{17}{cm} the
+sensor clips and below \SI{9}{cm} it folds back (Section~\ref{sec:fw-sensor-noise}).
+\item A target that misleads the sensor is followed: a blue box moved slowly towards the sensor made the
+reading jump 150--\SI{500}{mm} too far for 0.1--\SI{0.2}{s}, 14 times in one test, and the slider chased
+every jump at full speed. The cause is most likely the box's surface, a glossy face or an edge in the light
+spot of the triangulating sensor; this was not verified. The jump builds over about five samples, so the
+Kalman filter's innovation gate passes it. The controller is tuned for a hand or a matt target; a worse
+target needs a better sensor or a plausibility check on the target's acceleration, which a fast hand flick
+resembles.
+\end{itemize}

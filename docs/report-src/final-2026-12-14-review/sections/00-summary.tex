@@ -1,0 +1,27 @@
+\section*{Summary}\label{sec:summary}
+
+This report describes the development of a distance servo that keeps a movable platform at a set
+distance from an object moving along one axis. A Sharp infrared distance sensor on the platform
+measures the distance, and a LinMot linear motor moves the platform. The servo consists of two
+nodes, each built from an STM32F3DISCOVERY microcontroller board, an expansion shield and the
+interface board ELE340\_GRSN, which we designed, laid out, milled and assembled in the project. The
+sensor node on the platform samples the distance sensor and the accelerometer and sends the
+measurements over an RS-422 link to the stationary control node. The control node converts the sensor
+voltage into a distance with a calibration curve, runs the controller and drives the linear motor. A
+PC application sets the desired distance, plots and logs the measurements, and calibrates the sensor
+and compares controllers, but the servo also runs without it.
+
+The sensor delivers a new value only every \SIrange{28}{48}{ms}, and the measurement reaches the
+controller about \SI{70}{ms} late. The controller therefore combines a proportional controller with a
+Kalman filter that estimates the distance and the speed of the target from the measured distance and
+the platform's own motion, and with a Smith predictor that compensates the dead time. With this
+controller, a \SI{50}{mm} step of the desired distance rises in \SI{0.14}{s} without overshoot and
+settles in \SI{0.22}{s}. The platform follows a target moving at 30 and \SI{100}{mm/s} with a lag of
+6.1 and \SI{18.2}{mm} in simulation, and in hand tests with a median lag of 5.1 and \SI{12.4}{mm} at
+15--50 and 50--\SI{100}{mm/s}. These results meet the six quantitative targets, except that stops of the
+target from above \SI{350}{mm/s} are overshot by up to \SI{13}{mm}. The calibration curve is fitted
+from 176 to \SI{1150}{mm} with an RMS error of \SI{5.1}{mm}, and both
+nodes together draw about \SI{100}{mA} from the \SI{24}{V} supply. The firmware detects a lost link, a
+missing calibration or zero, a drive that does not follow and a target out of range, stops or holds
+the linear motor accordingly, and reports each condition to the PC application and on the LEDs of
+both nodes. \todo{Add the measured accuracy against the ruler (final test FT2) in one sentence.}

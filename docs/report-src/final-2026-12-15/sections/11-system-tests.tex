@@ -1,0 +1,842 @@
+% Start a heading on a new page when less than #1 is left on the current one (as the needspace package).
+\makeatletter
+\providecommand{\needspace}[1]{\par\penalty-100\begingroup\setlength{\dimen@}{#1}\dimen@ii\pagegoal
+\advance\dimen@ii-\pagetotal\ifdim\dimen@>\dimen@ii\ifdim\dimen@ii>\z@\vfil\fi\break\fi\endgroup}
+\makeatother
+
+\section{System Tests}\label{sec:sys}
+
+This section describes the tests of the assembled distance servo as a whole: the error paths, the
+sensor calibration, the plant identification, the closed loop and the error indication, followed by the
+final series of 14.--16.12.2026. All series use the setup of
+Section~\ref{sec:sys-setup} and the equipment of Table~\ref{tab:sys-equipment}, and
+Table~\ref{tab:sys-series} lists every series with its result. The logs of all series are listed in
+Appendix~\ref{app:sys}.
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST1 -- Error Paths}\label{sec:sys-errors}
+
+Series ST1 verifies that the faults that the firmware of November 2026 could detect without a stored
+calibration curve stop the linear motor.
+
+\testtable{
+Test series & ST1\\
+Test name & Error paths of the assembled system\\
+Date & 17.11.2026\\
+Performed by & Roman Kozlov\\
+Goal & Verify that a lost sensor link, a lost PC link during calibration and the stop button SW1 are
+detected and stop the linear motor, and that the link LEDs follow the links\\
+Verifies & F17, F18, F19, F20\\
+Equipment & Table~\ref{tab:sys-equipment}\\
+Setup & Section~\ref{sec:sys-setup}; PC on the control node's USB, polling the status every \SI{50}{ms}
+(script \texttt{errtest.py})\\
+Settings & Calibration mode where motion was needed, \SI{20}{mm/s}\\
+Firmware & Normal firmware of both nodes as of 17.11.2026\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Pull the DA15 cable while the servo is stopped, wait about \SI{5}{s}, plug it in again.
+\item Start a calibration move towards \SI{50}{mm} and stop the polling of the PC during the move.
+\item Press the stop button SW1 on the control node during a calibration move, release it, and press the
+control node's USER button.
+\item Watch the link LEDs throughout.
+\end{enumerate}
+
+\textbf{Results.} Pulling the DA15 cable cuts both the supply of the sensor node and the link. The
+sensor link was reported lost, and the control node's sensor-link LED went out while the PC-link LED
+stayed on. After the cable was plugged in again, the sensor node restarted, the error cleared and the
+LED came on, with no receive errors. The lost-frames counter rose by 22 at the reconnection. When the PC
+stopped polling at the end of the test, the PC-link LED went out.
+
+The PC stopped polling at \SI{10.8}{mm}, while the linear motor moved towards \SI{50}{mm} at
+\SI{20}{mm/s}. The control node stopped the calibration by itself, and the movable platform stood at
+\SI{30.8}{mm}. It did not move again.
+
+Pressing SW1 during a calibration move stopped the linear motor at once and set the servo state to the
+stop-button state (state 2 in the state register). After SW1 was released, the state changed to
+stopped and the platform stayed where it was. The USER button did not start the servo again.
+
+\textbf{Analysis.} The lost-frames counter rose at the reconnection because the restarted sensor node
+begins its sequence numbers again, which the control node counts as a gap; no frames were lost on the
+line. The platform traveled \SI{20}{mm} after the PC stopped polling, which is \SI{1.0}{s} at
+\SI{20}{mm/s}, the PC timeout of the control node. The USER button did not start the servo because
+running needs a stored calibration curve. Every fault was thus detected by the node that can see it and
+ended in a stop, as required by N8 and F17--F19.
+
+\textbf{Verdict.} \passed{} -- the error paths work as designed. The same paths with the servo running
+are part of series FT5 (Section~\ref{sec:sys-final-errors}).
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST2 -- Sensor Calibration and Output Steps}\label{sec:sys-cal}
+
+Series ST2 measures the curve that converts the distance sensor's voltage into a distance, and the size
+of the steps in the sensor's output.
+
+\testtable{
+Test series & ST2\\
+Test name & Calibration of the distance sensor and its output steps\\
+Date & 17.11.2026 (calibration), 26.11.2026 (output steps)\\
+Performed by & Roman Kozlov\\
+Goal & Measure the voltage-distance curve with the linear motor as the ruler and store it on the
+control node; measure the size of the sensor's output steps over the range\\
+Verifies & F1, F2\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target clamped to the desk\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken\\
+Settings & Calibration: \SI{1}{mm} steps, \SI{150}{ms} wait, six frames per step, rounds of
+\SI{210}{mm} overlapping by \SI{30}{mm}, polynomial of degree~6. Output steps: open loop at
+\SI{5}{mm/s}, four target placements over 350--\SI{1130}{mm}\\
+Software & PC application, Calibrate (Section~\ref{sec:pc-apps})\\
+Firmware & Normal firmware, calibration mode (command 3) and open-loop mode (command 4)\\
+}
+
+\textbf{Procedure.} The calibration follows Section~\ref{sec:fw-sensor-cal}: the target is placed at a
+measured start distance far from the sensor, the linear motor steps the sensor towards it, and the target
+is moved closer by hand between rounds. For the output steps, the movable platform moved slowly towards the fixed target
+and back, and the reading was recorded against the position of the linear motor.
+
+\textbf{Results.} The curve is valid from 176 to \SI{1150}{mm} and fits the measured points with an RMS
+error of \SI{5.1}{mm} (Figure~\ref{fig:sens-cal}). The sensor's output does not change continuously: it
+holds a level and jumps by about \SI{20}{mV}, which is about \SI{7}{mm} at \SI{450}{mm} and grows
+roughly with the square of the distance (Section~\ref{sec:fw-sensor-steps}).
+
+\textbf{Analysis.} The curve covers the setpoint range of 300--\SI{1000}{mm} with a margin. Its scale
+was checked independently by the plant identification (series ST3): the reading changes by
+$1.017 \pm 0.011$ times the travel of the linear motor at 200--\SI{500}{mm}, and by 1.04--1.08 at
+450--\SI{570}{mm} (Section~\ref{sec:fw-sensor-cal}). The output steps set the
+resolution of the reading and are the reason for the distance-scaled deadbands of the controller
+(Section~\ref{sec:ctrl-design}).
+
+\textbf{Verdict.} \passed{} -- the curve is stored and used by the control node. Its accuracy against an
+independent scale is measured in series FT6 (Section~\ref{sec:sys-final-ruler}).
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST3 -- Plant Identification}\label{sec:sys-ident}
+
+Series ST3 measures the plant that the controllers are designed for.
+
+\testtable{
+Test series & ST3\\
+Test name & Open-loop step response of the plant\\
+Date & 19.11.2026 and 20.11.2026\\
+Performed by & Roman Kozlov\\
+Goal & Measure the gain $K$ and the dead time $\tau$ of the plant from the commanded speed to the measured
+distance\\
+Verifies & Model for P4 and P6 (Section~\ref{sec:targets-perf})\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target clamped 400--\SI{500}{mm} from the sensor
+at the zero\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken\\
+Settings & Five runs at \SI{100}{mm/s} and five at \SI{150}{mm/s}, \SI{1}{s} standstill before the step,
+recording every \SI{10}{ms} frame with \SI{1}{ms} time stamps\\
+Software & PC application, Step response (Section~\ref{sec:pc-apps})\\
+Firmware & Normal firmware, open-loop mode (command 4) and recorder\\
+}
+
+\textbf{Procedure.} Each run follows Section~\ref{sec:ctrl-ident}: it starts at the zero, steps the
+speed, brakes before the end of the travel and returns. The recording is uploaded and fitted with the
+plant model.
+
+\textbf{Results.} The fits give the plant of Section~\ref{sec:ctrl-ident-results}. The design dead time
+of \SI{66.6}{ms} is the mean plus one standard deviation of the delay after the pulses, plus half a
+sample period.
+
+\textbf{Analysis.} The model reproduces every run without a pattern in the residuals, so the plant is
+described by a gain and a dead time over the tested speeds.
+
+\textbf{Verdict.} \passed{} -- the plant model is identified and used for the controller design.
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST4 -- Closed Loop}\label{sec:sys-closed}
+
+Series ST4 rates the controllers against the performance targets P1--P6 of
+Section~\ref{sec:targets-perf}.
+
+\testtable{
+Test series & ST4\\
+Test name & Closed-loop performance against the targets P1--P6\\
+Date & 19.11.2026 (SIMC settings), 24.11.2026 (hand tests over the range), 26--27.11.2026 (design
+stages), 11.12.2026 (the three demonstration controllers)\\
+Performed by & Roman Kozlov\\
+Goal & Rate each controller against the targets of Section~\ref{sec:targets} and compare the three
+demonstration controllers\\
+Verifies & P1--P6; F6, F7, F10s\\
+Equipment & Table~\ref{tab:sys-equipment}; fixed white matte target about \SI{550}{mm} from the sensor
+at the zero for Measure; a hand as the moving target\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken\\
+Settings & Measure: \SI{13}{s} hold at \SI{500}{mm}, steps to \SI{450}{mm} and back, \SI{4}{s} each.
+Hand tests at \SI{500}{mm}: still, slow steady moves (about \SI{30}{mm/s}), medium moves (about
+\SI{100}{mm/s}) and fast stops\\
+Software & PC application, Operate and Compare (Section~\ref{sec:pc-apps}); logs of every session\\
+Firmware & Normal firmware with the controller list; the three presets\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Select a controller, take the zero, and place the target where Measure shows a valid distance.
+\item Press Measure. The servo holds, steps and stops by itself. P1--P3 and P5 are measured from the
+travel of the linear motor, and P4 and P6 are computed from the gains with the plant model.
+\item Run the hand-test pattern with the same controller.
+\end{enumerate}
+
+\textbf{Results.} Table~\ref{tab:sys-closed} lists the Measure results of the three demonstration
+controllers. Each range covers all Measure runs at the chosen gain on 11.12.2026: four runs of the
+controller without the Kalman filter, five of the controller without the Smith predictor and four of
+the flagship. The step responses and the hand tests are shown in Section~\ref{sec:ctrl-demo}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Measure of the three demonstration controllers at \SI{500}{mm}, all runs at the chosen gain on
+11.12.2026. P4 and P6c are computed from the model; misses of a target in bold.}
+\label{tab:sys-closed}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Controller & $K_p$ [1/s] & P1 rise [s] & P2 [mm] & P3 [s] & P4 30 / 100 [mm] & P6c \\ \midrule
+Without Kalman & 4.0 & 0.18--0.21 & 0.0--0.1 & 0.25--0.41 & \textbf{16.6 / 27.7} & 1.39 \\
+Without Smith & 3.0 & 0.13--0.14 & 4.7--\textbf{8.7} & 0.53--\textbf{1.15} & 6.1 / 23.5 & 1.21 \\
+Flagship & 8.0 & 0.14--0.15 & 0.0 & 0.22--0.23 & 6.1 / 18.2 & 1.34 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Analysis.} The flagship meets every Measure target in every run. Without the Kalman filter, the servo
+lags a moving target 2.7 times more at \SI{30}{mm/s} and 1.5 times more at \SI{100}{mm/s} in the model (P4),
+and two to three times more in the hand tests up to \SI{100}{mm/s}. Without the Smith predictor, the steps overshoot by
+more than \SI{5}{mm} in four of five runs (P2) and creep back, so that three of five runs settle later
+than \SI{1}{s} (P3). No gain of this controller meets P2 (Section~\ref{sec:ctrl-demo}).
+
+\textbf{Verdict.} \passed{} for the flagship. The two reduced controllers fail the targets they are meant
+to show. The final table after the recalibration is measured in series FT4
+(Section~\ref{sec:sys-final-measure}).
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST5 -- Error Indication}\label{sec:sys-errind}
+
+Series ST5 verifies the error ids of Section~\ref{sec:fw-errors} and the link from the control node back
+to the sensor node, as far as possible without motion.
+
+\testtable{
+Test series & ST5\\
+Test name & Error ids, latching and the link back to the sensor node\\
+Date & 11.12.2026\\
+Performed by & Roman Kozlov\\
+Goal & Verify that each condition reaches the PC application as its own error id, that short events are
+latched until the PC application clears them, that a refused start names its reason, and that the panel
+state reaches the sensor node\\
+Verifies & F12, F20, F21\\
+Equipment & Table~\ref{tab:sys-equipment}\\
+Setup & Section~\ref{sec:sys-setup}; both nodes flashed with the firmware of 11.12.2026; no motion\\
+Settings & PC application polling as in normal use\\
+Software & PC application, errors window (Section~\ref{sec:pc-apps}); the same application on the
+simulator\\
+Firmware & Normal firmware of both nodes as of 11.12.2026\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Before flashing, leave the system idle for \SI{30}{s} and read the link and deadline counters.
+\item Flash both nodes, read the active and latched errors, and try to start the servo.
+\item Disconnect the PC while the sensor node is flashed and a hand moves in the beam; reconnect, read
+the latched errors, clear them, and read them again after \SI{10}{s}.
+\item On the simulator: run at a setpoint the platform cannot reach, move the simulated target beyond
+\SI{1400}{mm}, and take the zero.
+\end{enumerate}
+
+\textbf{Results.} In \SI{30}{s} idle, the link and deadline counters did not grow. After flashing, only
+``No zero taken'' was active, and Start was refused with that reason named. ``Sensor node gets no
+data'' never appeared. While the PC was disconnected, the reset of the sensor node was latched as
+``Sensor node disconnected'' and ``Errors on the sensor link'', and the hand in the beam as ``Target too
+close'' and ``Target too far or no reading''. All four were shown after the PC reconnected, and Clear
+emptied the list; \SI{10}{s} after the Clear only ``No zero taken'' remained. On the simulator, ``No
+zero taken'' cleared when the zero was taken, ``Target too far or no reading'' appeared at
+\SI{1400}{mm} and stayed latched after it cleared, and ``Target out of reach'' appeared while running at
+an unreachable setpoint, with the platform held, and cleared at a reachable one.
+
+\textbf{Analysis.} The counters did not grow in normal use, so the warnings do not fire without a cause.
+The sensor node never reported a missing panel state, so the stream from the control node arrives. The
+ids, the latching and the return stream thus work as designed (Section~\ref{sec:fw-errors}).
+
+\textbf{Verdict.} \passed{} for the parts tested without motion. The conditions that need a running
+servo, the buttons and the LEDs are tested in series FT5 (Section~\ref{sec:sys-final-errors}).
+
+% =============================================================================================
+\subsection{Final Tests}\label{sec:sys-final}
+
+The final series were run on 14.--16.12.2026, after the firmware, the controller list and the error
+handling were complete. They recalibrate the distance sensor, identify the plant again at five
+distances, tune and compare the three controllers at three distances, test the error indication with
+the servo running, and measure the accuracy of the distance against an independent scale. For the
+series that need a known distance, a paper strip lies on the desk along the beam, with a line every
+\SI{100}{mm} from 200 to \SI{1500}{mm} and its zero at the sensor's front face when the movable platform
+is at the zero. With the platform at the zero, the distance to a target on a line is the line's value;
+elsewhere it is the line's value minus the platform position, which the control node knows from the step
+pulses (one increment of \SI{5}{\micro m} per pulse, Section~\ref{sec:fw-linmot}). A series not run yet
+is marked as planned.
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.35\textheight}
+\subsubsection{FT1 -- Recalibration on the Scale Lines}\label{sec:sys-final-cal}
+
+Series FT1 stores the calibration curve used by all later series.
+
+\testtable{
+Test series & FT1\\
+Test name & Recalibration of the distance sensor with every round placed on a scale line\\
+Date & 14.12.2026 (first sweep), 15.12.2026 (final sweep, planned)\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Store a curve whose distances agree with the scale over the whole range\\
+Verifies & F1, F2\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target on a stand; paper scale\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken\\
+Settings & Calibrate mode: nearest \SI{100}{mm}, farthest \SI{1500}{mm}, step \SI{1}{mm}; seven rounds of
+\SI{205}{mm} ending on the 30, 50, \ldots, \SI{150}{cm} lines, \SI{5}{mm} overlap as a check (warning above
+\SI{10}{mm}); polynomial of degree~6\\
+Software & PC application, Calibrate (Section~\ref{sec:pc-apps})\\
+Firmware & Normal firmware of both nodes as of 14.12.2026\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item With the platform at the zero, place the target exactly on the line the PC application names,
+square to the beam, and press Continue. The platform steps \SI{205}{mm} towards the target in
+\SI{1}{mm} steps and returns.
+\item Repeat for each round, the next line \SI{200}{mm} farther.
+\item Check the overlap warnings and the fit, then write the curve to the control node.
+\end{enumerate}
+Each round takes its distance from its own placement on a line, so a placement error stays within its
+round. The \SI{5}{mm} overlap between neighboring rounds shows how well they agree.
+
+\textbf{Results.} Table~\ref{tab:sys-ft1} compares the two sweeps. In the first sweep only the first
+round was placed on a line, and every later round was positioned by its overlap with the round before.
+Its distances were checked against nine still readings at known distances from series FT2.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Calibration sweeps of series FT1. Error: reported distance minus the true distance at still
+readings with the target on a line (first sweep: nine readings at 248--\SI{1050}{mm}).}
+\label{tab:sys-ft1}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Sweep & Rounds on a line & Valid range [mm] & Fit RMS [mm] & Error RMS / max [mm] \\ \midrule
+14.12.2026 & first only & 176--1150 & 6.2 & 19.5 / 37 \\
+15.12.2026 & all & \todo{} & \todo{} & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Analysis.} In the first sweep, the positioning of each round on the one before added up: the
+reported distance was 30--\SI{35}{mm} short at 900--\SI{1050}{mm}. The sensor itself was consistent:
+with the target at \SI{750}{mm}, the voltage with the platform at the zero and with the platform
+\SI{153}{mm} out agreed within \SI{2}{mm} of distance. The final sweep therefore places every round on a
+line. \todo{overlap mismatches of the final sweep and the error at the scale.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.35\textheight}
+\subsubsection{FT2 -- Plant Identification at Five Distances}\label{sec:sys-final-step}
+
+Series FT2 measures the gain $K$ and the dead time $\tau$ of the plant (Section~\ref{sec:ctrl-plant}) at
+five distances with the final curve, as input to the controller tuning and to P4 and P6.
+
+\testtable{
+Test series & FT2\\
+Test name & Open-loop step response at five distances\\
+Date & 15.12.2026 (planned)\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Measure $K$ and the delay after the step pulses at 250--\SI{1050}{mm}, and find whether the delay
+depends on the distance\\
+Verifies & Model for P4 and P6 (Section~\ref{sec:targets-perf})\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target on a stand; paper scale\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken; curve of series FT1\\
+Settings & Target on the 40, 50, 70, 90 and \SI{105}{cm} lines; three runs each, \SI{150}{mm} travel
+towards the target at \SI{100}{mm/s}\\
+Software & PC application, Step response (Section~\ref{sec:pc-apps})\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Place the target on the line, with the platform at the zero, and start three runs.
+\item For each run, shift the commanded platform position, the count of step pulses, later in time by
+$\tau$ and fit it with a gain and an offset to the reported distance over the whole run (start, ramp,
+braking and stop). The $\tau$ with the least squared error, searched in steps of \SI{2}{ms} from 0 to
+\SI{200}{ms}, is the delay after the pulses, and the fitted gain is $K$.
+\item Repeat for the other lines.
+\end{enumerate}
+
+\textbf{Expected results.} $K$ within a few percent of 1, because the platform moves the sensor 1:1 and
+a correct curve reports that travel; a $K$ away from 1 shows a slope error of the curve at that distance.
+
+\textbf{Results.} Table~\ref{tab:sys-ft2} lists $K$ and the delay as the mean and standard deviation of
+the three runs at each distance.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Plant identification at five distances (series FT2), three runs each.}
+\label{tab:sys-ft2}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Target on & Runs cover [mm] & $K$ & Delay after the pulses [ms] & Fit RMS [mm] \\ \midrule
+\SI{40}{cm} & 400 $\to$ 250 & \todo{} & \todo{} & \todo{} \\
+\SI{50}{cm} & 500 $\to$ 350 & \todo{} & \todo{} & \todo{} \\
+\SI{70}{cm} & 700 $\to$ 550 & \todo{} & \todo{} & \todo{} \\
+\SI{90}{cm} & 900 $\to$ 750 & \todo{} & \todo{} & \todo{} \\
+\SI{105}{cm} & 1050 $\to$ 900 & \todo{} & \todo{} & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Analysis.} \todo{does the delay depend on the distance; what the firmware uses.} A first series on
+14.12.2026 with the curve of the first sweep gave a delay of about \SI{32}{ms} at 250--\SI{400}{mm} and
+about \SI{65}{ms} beyond \SI{450}{mm}; it is repeated here because the estimate depends on the curve.
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.35\textheight}
+\subsubsection{FT3 -- Controller Tuning at Three Distances}\label{sec:sys-final-tune}
+
+Series FT3 chooses the gain and one filter parameter of each of the three controllers from Measure runs
+on the rig at three distances.
+
+\testtable{
+Test series & FT3\\
+Test name & Tuning of the three controllers against P1--P6\\
+Date & 15.12.2026 (planned)\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Find for each controller the setting that meets the most targets at all three distances\\
+Verifies & P1--P6; F6, F7, F10s\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target on a stand; paper scale\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken; curve of series FT1; plant of series FT2\\
+Settings & Target on the 40, 60 and \SI{90}{cm} lines. Measure: hold \SI{13}{s} \SI{50}{mm} short of the
+target, step \SI{50}{mm} closer and back, \SI{4}{s} each (at the \SI{40}{cm} line: 350 and \SI{300}{mm}).
+Per controller and line: five values of $K_p$ and two other values of the filter parameter, the other
+settings as in Table~\ref{tab:ctrl-presets}\\
+Software & PC application, Operate (Measure); script \texttt{controller\_series.py} through the tool
+interface of the PC application (Section~\ref{sec:pc-apps})\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Place the target on the \SI{40}{cm} line. Run Measure once for each of the seven settings of the
+first controller.
+\item Move the target to the \SI{60}{cm} and then to the \SI{90}{cm} line and repeat.
+\item Repeat steps 1--2 for the next controller, so that each controller is complete at all three
+distances before the next one starts (nine placements in all).
+\end{enumerate}
+Measure gives P1--P3 from the steps and P5 from the hold, with the real distance from the start distance
+and the platform travel (Section~\ref{sec:ctrl-tests}). P4 and P6 are computed from the plant model with
+$K$ and $\tau$ of series FT2 at the distance of the run (Section~\ref{sec:ctrl-model}). The chosen setting
+of a controller is the one that meets the most targets over the three distances; between equal settings
+the smaller lag P4 decides.
+
+\textbf{Results.} Table~\ref{tab:sys-ft3} lists all runs, in one section per controller. Each section
+starts with the controller, the start value of $K_p$ and the filter parameter tried.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedleft\arraybackslash}p{0.08\linewidth}>{\raggedleft\arraybackslash}p{0.09\linewidth}>{\raggedleft\arraybackslash}p{0.08\linewidth}>{\raggedleft\arraybackslash}p{0.15\linewidth}>{\raggedleft\arraybackslash}p{0.15\linewidth}>{\raggedleft\arraybackslash}p{0.10\linewidth}>{\raggedleft\arraybackslash}p{0.09\linewidth}@{}}
+\caption{All Measure runs of series FT3, one section per controller. P4 and P6 from the plant model at the
+distance of the run; misses of a target in bold. Settings not named are those of
+Table~\ref{tab:ctrl-presets}; $\sigma_A$ in mm/s$^2$, $T_f$ in ms.}\label{tab:sys-ft3}\\
+\toprule
+Setting & P1 [s] & P2 [mm] & P3 [s] & P5 [mm] / [mm/s] & P4 30 / 100 [mm] & P6a [\si{\degree}] & P6c \\ \midrule
+\endfirsthead
+\toprule
+Setting & P1 [s] & P2 [mm] & P3 [s] & P5 [mm] / [mm/s] & P4 30 / 100 [mm] & P6a [\si{\degree}] & P6c \\ \midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{8}{@{}p{0.97\linewidth}@{}}{\raggedright\textbf{Flagship} (Kalman filter, Smith predictor,
+target prediction, profile). The Smith predictor takes the dead time out of the loop, so SIMC gives no useful
+bound on $K_p$. The bound is the overshoot after a fast stop, Equation~\eqref{eq:ctrl-kpv}, which approaches
+$1/(K\theta) \approx \SI{9}{s^{-1}}$ at medium speeds, so $K_p$ is tried from 6 to \SI{10}{s^{-1}}. The filter
+parameter is $\sigma_A$, the hand's acceleration in the Kalman filter, which sets how fast the estimate of
+the target's speed follows a change; half and double the preset value of \SI{300}{mm/s^2} are tried.}\\ \midrule
+\multicolumn{8}{@{}l}{\textit{Flagship, target on the 40~cm line (hold 350, step to 300~mm)}}\\
+$K_p$ 6 & & & & & & & \\
+$K_p$ 7 & & & & & & & \\
+$K_p$ 8 & & & & & & & \\
+$K_p$ 9 & & & & & & & \\
+$K_p$ 10 & & & & & & & \\
+$\sigma_A$ 150 & & & & & & & \\
+$\sigma_A$ 600 & & & & & & & \\
+\multicolumn{8}{@{}l}{\textit{Flagship, target on the 60~cm line (hold 550, step to 500~mm)}}\\
+$K_p$ 6 & & & & & & & \\
+$K_p$ 7 & & & & & & & \\
+$K_p$ 8 & & & & & & & \\
+$K_p$ 9 & & & & & & & \\
+$K_p$ 10 & & & & & & & \\
+$\sigma_A$ 150 & & & & & & & \\
+$\sigma_A$ 600 & & & & & & & \\
+\multicolumn{8}{@{}l}{\textit{Flagship, target on the 90~cm line (hold 850, step to 800~mm)}}\\
+$K_p$ 6 & & & & & & & \\
+$K_p$ 7 & & & & & & & \\
+$K_p$ 8 & & & & & & & \\
+$K_p$ 9 & & & & & & & \\
+$K_p$ 10 & & & & & & & \\
+$\sigma_A$ 150 & & & & & & & \\
+$\sigma_A$ 600 & & & & & & & \\
+\midrule
+\multicolumn{8}{@{}p{0.97\linewidth}@{}}{\raggedright\textbf{Without Smith} (Kalman filter, target
+prediction, profile). SIMC with $T_c = \tau_d$ gives $K_p = 1/(2K\tau_d) = \SI{6.95}{s^{-1}}$
+(Equation~\eqref{eq:ctrl-pi}). Close to this value, at $K_p = \SI{6}{s^{-1}}$, the controller overshot the
+step by \SI{18.7}{mm} on the rig (Appendix~\ref{app:ctrl-stages}), so $K_p$ is tried from the SIMC value down
+to \SI{2}{s^{-1}}; $\sigma_A$ as for the flagship.}\\ \midrule
+\multicolumn{8}{@{}l}{\textit{Without Smith, target on the 40~cm line (hold 350, step to 300~mm)}}\\
+$K_p$ 2 & & & & & & & \\
+$K_p$ 2.5 & & & & & & & \\
+$K_p$ 3 & & & & & & & \\
+$K_p$ 4 & & & & & & & \\
+$K_p$ 7 & & & & & & & \\
+$\sigma_A$ 150 & & & & & & & \\
+$\sigma_A$ 600 & & & & & & & \\
+\multicolumn{8}{@{}l}{\textit{Without Smith, target on the 60~cm line (hold 550, step to 500~mm)}}\\
+$K_p$ 2 & & & & & & & \\
+$K_p$ 2.5 & & & & & & & \\
+$K_p$ 3 & & & & & & & \\
+$K_p$ 4 & & & & & & & \\
+$K_p$ 7 & & & & & & & \\
+$\sigma_A$ 150 & & & & & & & \\
+$\sigma_A$ 600 & & & & & & & \\
+\multicolumn{8}{@{}l}{\textit{Without Smith, target on the 90~cm line (hold 850, step to 800~mm)}}\\
+$K_p$ 2 & & & & & & & \\
+$K_p$ 2.5 & & & & & & & \\
+$K_p$ 3 & & & & & & & \\
+$K_p$ 4 & & & & & & & \\
+$K_p$ 7 & & & & & & & \\
+$\sigma_A$ 150 & & & & & & & \\
+$\sigma_A$ 600 & & & & & & & \\
+\midrule
+\multicolumn{8}{@{}p{0.97\linewidth}@{}}{\raggedright\textbf{Without Kalman} (reading through a
+low-pass $T_f$, shaping). SIMC with the low-pass added to the delay gives $K_p = 1/(2K(\tau_d + T_f)) =
+\SI{5.35}{s^{-1}}$ at $T_f = \SI{20}{ms}$ (Section~\ref{sec:ctrl-simc}), so $K_p$ is tried from 3.5 to
+\SI{5.5}{s^{-1}}. The filter parameter is $T_f$, which trades the noise in the reading against the delay;
+10 and \SI{40}{ms} are tried besides \SI{20}{ms}.}\\ \midrule
+\multicolumn{8}{@{}l}{\textit{Without Kalman, target on the 40~cm line (hold 350, step to 300~mm)}}\\
+$K_p$ 3.5 & & & & & & & \\
+$K_p$ 4 & & & & & & & \\
+$K_p$ 4.5 & & & & & & & \\
+$K_p$ 5 & & & & & & & \\
+$K_p$ 5.5 & & & & & & & \\
+$T_f$ 10 & & & & & & & \\
+$T_f$ 40 & & & & & & & \\
+\multicolumn{8}{@{}l}{\textit{Without Kalman, target on the 60~cm line (hold 550, step to 500~mm)}}\\
+$K_p$ 3.5 & & & & & & & \\
+$K_p$ 4 & & & & & & & \\
+$K_p$ 4.5 & & & & & & & \\
+$K_p$ 5 & & & & & & & \\
+$K_p$ 5.5 & & & & & & & \\
+$T_f$ 10 & & & & & & & \\
+$T_f$ 40 & & & & & & & \\
+\multicolumn{8}{@{}l}{\textit{Without Kalman, target on the 90~cm line (hold 850, step to 800~mm)}}\\
+$K_p$ 3.5 & & & & & & & \\
+$K_p$ 4 & & & & & & & \\
+$K_p$ 4.5 & & & & & & & \\
+$K_p$ 5 & & & & & & & \\
+$K_p$ 5.5 & & & & & & & \\
+$T_f$ 10 & & & & & & & \\
+$T_f$ 40 & & & & & & & \\
+\end{longtable}}
+
+\textbf{Analysis.} \todo{the chosen setting of each controller and why; how the results change with the
+distance.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.35\textheight}
+\subsubsection{FT4 -- Final Comparison at Three Distances}\label{sec:sys-final-measure}
+
+Series FT4 compares the three controllers with their chosen settings and shows how much the results
+scatter from run to run.
+
+\testtable{
+Test series & FT4\\
+Test name & Final comparison of the three controllers\\
+Date & 15.12.2026 (planned)\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Measure P1--P6 of each controller with its chosen setting three times at each of three distances\\
+Verifies & P1--P6, F10s\\
+Equipment & As in FT3\\
+Setup & As in FT3; the settings chosen in FT3\\
+Settings & Target on the 40, 60 and \SI{90}{cm} lines; Measure as in FT3, three runs per controller and line\\
+Software & As in FT3; Compare mode for the chart (Section~\ref{sec:pc-apps})\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.} Place the target on the \SI{40}{cm} line and run Measure three times with each
+controller; repeat at the 60 and \SI{90}{cm} lines (three placements in all). Save the Compare chart at the
+\SI{60}{cm} line.
+
+\textbf{Expected results.} At every distance the pattern of series ST4: the flagship meets every target,
+the controller without the Kalman filter misses P4, and the controller without the Smith predictor
+misses P2.
+
+\textbf{Results.} Table~\ref{tab:sys-ft4} gives the mean and the range of the three runs.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Final comparison (series FT4): mean of three runs, range in parentheses where it matters; P4 and
+P6 from the plant model at the distance. Line: target line in cm; P5: steady error [mm] / speed jitter
+[mm/s]; P4 at 30 / \SI{100}{mm/s}; P6a in degrees. Misses of a target in bold.}
+\label{tab:sys-ft4}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
+\toprule
+Controller & Line & P1 [s] & P2 [mm] & P3 [s] & P5 & P4 [mm] & P6a & P6c \\ \midrule
+Flagship & 40 & & & & & & & \\
+Flagship & 60 & & & & & & & \\
+Flagship & 90 & & & & & & & \\
+\midrule
+Without Smith & 40 & & & & & & & \\
+Without Smith & 60 & & & & & & & \\
+Without Smith & 90 & & & & & & & \\
+\midrule
+Without Kalman & 40 & & & & & & & \\
+Without Kalman & 60 & & & & & & & \\
+Without Kalman & 90 & & & & & & & \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\textbf{Analysis.} \todo{comparison of the controllers; effect of the distance; scatter between runs.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.35\textheight}
+\subsubsection{FT5 -- Error Indication and Operator Panel While Running}\label{sec:sys-final-errors}
+
+Series FT5 tests the error conditions that need a running servo, the LEDs and the USER buttons of both
+nodes.
+
+\testtable{
+Test series & FT5\\
+Test name & Error reactions, LEDs and buttons with the servo running\\
+Date & 14.12.2026; last case 15.12.2026 (planned)\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Verify the reaction, the LEDs and the errors window of the PC application for every condition
+that needs motion, and the USER buttons of both nodes\\
+Verifies & F12, F17--F21\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target and a hand as the target\\
+Setup & Section~\ref{sec:sys-setup}; flagship controller; stop button SW1 within reach; the PC application
+recording every change of the state and of the error ids with its time\\
+Settings & Setpoint \SI{500}{mm}\\
+Software & PC application, errors window (Section~\ref{sec:pc-apps})\\
+Firmware & Normal firmware of both nodes as of 14.12.2026\\
+}
+
+\textbf{Procedure.} Table~\ref{tab:sys-f5} lists the cases in the order they were run. For each case,
+perform the action, watch the movable platform and the LEDs of both nodes (Table~\ref{tab:fw-leds}), and
+read the errors window. The first two cases start from a reset of the control node; the others run with
+the drive homed and the zero taken.
+
+\textbf{Results.} Table~\ref{tab:sys-f5} gives the result of each case with the times from the recording,
+and Figure~\ref{fig:sys-f5-errors} shows the errors window after the cases.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Cases of series FT5, the expected reaction (Section~\ref{sec:fw-errors}) and the result on
+14.12.2026; times from the recording of the PC application.}
+\label{tab:sys-f5}
+\begin{tabular}{@{}p{0.29\linewidth}p{0.30\linewidth}p{0.35\linewidth}@{}}
+\toprule
+Action & Expected & Result \\ \midrule
+\raggedright Reset the control node, take the zero without homing the drive again, Start &
+\raggedright ``Drive not following'', stop; LD10 on & \raggedright Nothing moved; stop within about
+\SI{1}{s}, LD10 on. Passed \tabularnewline
+\raggedright Home the drive, take the zero, Start; move the target sharply away and back several times,
+then slowly & \raggedright The platform follows; no stop & \raggedright Followed every move, no stop.
+Passed \tabularnewline
+\raggedright Target out of the beam, then back & \raggedright ``Target too far or no reading'', platform
+held; follows again without a new Start & \raggedright Set 17:42:55, cleared 17:43:03; held, then
+followed again. Passed \tabularnewline
+\raggedright Target held closer than about \SI{150}{mm} & \raggedright ``Target too close'', platform held
+& \raggedright Platform held at the zero, but reported as ``Target out of reach'' with a reading of
+442--\SI{450}{mm} (17:43:07, 17:43:14). Partly, see the analysis \tabularnewline
+\raggedright Target moved beyond the platform's reach (about \SI{900}{mm}) & \raggedright ``Target out of
+reach'', platform held at the limit; resumes when reachable & \raggedright Platform at \SI{205}{mm}, the end
+of the travel, error set 17:43:25 and cleared 17:43:27 when the target came back. Passed \tabularnewline
+\raggedright Sensor node USER button: click while running and while stopped; hold \SI{3}{s} while
+stopped & \raggedright Next controller's LED and the selection in the PC application change; zero taken
+& \raggedright Controller 1 $\to$ 2 $\to$ 3 $\to$ 1 while running (17:45:51--17:46:13) and while stopped
+(17:48:39--17:48:44), the PC application followed; the hold took the zero. Passed \tabularnewline
+\raggedright Stop button SW1 pressed and released & \raggedright Stop at once, ``Stop button SW1
+pressed''; stopped after the release & \raggedright Stop button state 17:48:19, stopped 17:48:20 after the
+release. Passed \tabularnewline
+\raggedright Control node USER button click & \raggedright Start & \raggedright Started 17:48:46. Passed
+\tabularnewline
+\raggedright USB cable pulled for \SI{5}{s} & \raggedright Servo keeps running; latched errors shown
+after reconnecting & \raggedright Link lost 17:49:18, reconnected 17:49:34 with the servo still running
+and the latched errors shown. Passed \tabularnewline
+\raggedright DA15 cable pulled for \SI{3}{s} & \raggedright ``Sensor node disconnected'', stop &
+\raggedright Set 17:50:26 with ``Errors on the sensor link'', stopped 17:50:27; after replugging no active
+error, servo stayed stopped. Passed \tabularnewline
+\raggedright Reset button of the control node held for \SI{5}{s} & \raggedright The sensor node shows the
+lost control node (LD6 off); normal again after the release & \todo{} \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/ft5-errors-window.png}
+\caption{Errors window of the PC application after the cases of series FT5: no active error, seven
+cleared entries, each with the time it occurred, its class (blocks running or holds the platform) and what
+to do. The list scrolls; the last two entries are below the visible part.}
+\label{fig:sys-f5-errors}
+\end{figure}
+
+\textbf{Analysis.} The first two cases test the check that the drive follows the step pulses. In its first
+version the check could stop the servo while it worked: when the target moved away about as fast as the
+platform followed, the error did not shrink even though the platform moved. The check now runs once per
+run, on a move that starts within \SI{1}{s} of the start (Section~\ref{sec:ctrl-impl}); a drive that
+ignores the pulses after a reset does so from the first move, so it is still caught, and later target
+motion cannot trigger it. A target closer than about \SI{150}{mm} was not reported as too close because the
+sensor's curve folds back there (Section~\ref{sec:fw-sensor-noise}): the close target reads as a farther
+one, here about \SI{450}{mm}, and the error handling sees a target beyond the platform at its inner limit.
+The platform held still, which is the safe reaction, but ``Target too close'' fires only in the narrow band
+where the voltage lies above the top of the curve. After the DA15 cable was plugged in again, the sensor
+node also latched ``Sensor node gets no data'' once, because it boots and listens before the next frame of
+the control node arrives.
+
+\textbf{Verdict.} \passed{} for every case run except the close target, which is held safely but reported
+under the wrong error id. The case with the lost control node is planned.
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.35\textheight}
+\subsubsection{FT6 -- Distance Reading Against the Scale}\label{sec:sys-final-ruler}
+
+Series FT6 measures how accurately the servo reports the distance to a fixed target.
+
+\testtable{
+Test series & FT6\\
+Test name & Static accuracy of the distance reading\\
+Date & 15.12.2026 (planned)\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Measure the error of the reported distance against the scale over the range, outward and back, and
+the scatter of repeated placements\\
+Verifies & F1, F2\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target on a stand; paper scale\\
+Setup & Section~\ref{sec:sys-setup}; servo stopped, platform at the zero; curve of series FT1\\
+Settings & Target on the lines 200, 300, \ldots, \SI{1100}{mm}, then back to \SI{200}{mm}; three new
+placements on the \SI{500}{mm} line\\
+Software & PC application; recording script \texttt{ft2.py} through the tool interface\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Place the target on the line, square to the beam. Once the reading has stayed within
+\SI{60}{mm} of the line for \SI{1.5}{s}, the script records \SI{3}{s} of the reported distance and beeps.
+\item Move the target to the next line, outward to \SI{1100}{mm} and back to \SI{200}{mm}.
+\item Take the target away and place it on the \SI{500}{mm} line again, three times.
+\end{enumerate}
+
+\textbf{Expected results.} An error within about twice the fit RMS of the curve, about \SI{10}{mm}, from 300
+to \SI{800}{mm}. Farther away the output steps grow beyond \SI{20}{mm} (Section~\ref{sec:fw-sensor-steps}), so
+the error is reported there without a limit.
+
+\textbf{Results.} Table~\ref{tab:sys-ruler} collects the reported distances against the scale.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Reported distance against the scale, servo stopped (series FT6): mean of \SI{3}{s} outward and
+back, the larger standard deviation of the two, and the error of their mean.}
+\label{tab:sys-ruler}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Line [mm] & Outward [mm] & Back [mm] & Std [mm] & Error [mm] \\ \midrule
+200 & \todo{} & \todo{} & \todo{} & \todo{} \\
+300 & \todo{} & \todo{} & \todo{} & \todo{} \\
+400 & \todo{} & \todo{} & \todo{} & \todo{} \\
+500 & \todo{} & \todo{} & \todo{} & \todo{} \\
+600 & \todo{} & \todo{} & \todo{} & \todo{} \\
+700 & \todo{} & \todo{} & \todo{} & \todo{} \\
+800 & \todo{} & \todo{} & \todo{} & \todo{} \\
+900 & \todo{} & \todo{} & \todo{} & \todo{} \\
+1000 & \todo{} & \todo{} & \todo{} & \todo{} \\
+1100 & \todo{} & \todo{} & --- & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\todo{scatter of the three placements at 500 mm.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.35\textheight}
+\subsubsection{FT7 -- Holding Against the Scale}\label{sec:sys-final-hold}
+
+Series FT7 measures how accurately the servo holds the setpoint, with the target on known lines.
+
+\testtable{
+Test series & FT7\\
+Test name & Accuracy of the distance the servo holds\\
+Date & 15.12.2026 (planned)\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Measure the real distance the servo holds against the setpoint, with the target on known lines\\
+Verifies & F6, F7, P5\\
+Equipment & As in FT6\\
+Setup & As in FT6; flagship controller with its chosen setting\\
+Settings & Target on the line $T$; setpoints $T-50$, $T-100$ and $T-150$~mm for $T = 500$ and
+\SI{900}{mm}\\
+Software & PC application, Operate (session log)\\
+Firmware & As in FT1\\
+}
+
+The real distance follows from the line $T$ of the target and the platform position $p$, $d = T - p$,
+without a second sensor.
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Place the target on $T$, set the setpoint $r$ and Start; after \SI{3}{s}, record \SI{3}{s} of $p$ and
+of the reported distance; compute $d = T - \bar p$ and the error $d - r$.
+\item Repeat for each setpoint and both values of $T$.
+\end{enumerate}
+
+\textbf{Expected results.} $|d - r|$ within the error of series FT6 at the same distance plus the steady
+error of P5 (\SI{3}{mm}).
+
+\textbf{Results.} \todo{table: $T$, $r$, $\bar p$, $d$, $d - r$, reported distance.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\needspace{0.35\textheight}
+\subsubsection{FT8 -- Long Run}\label{sec:sys-final-long}
+
+Series FT8 checks that the servo runs through ten minutes of normal use.
+
+\testtable{
+Test series & FT8\\
+Test name & Ten minutes of normal use\\
+Date & 16.12.2026 (planned)\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Verify that the servo runs without faults, missed deadlines or link errors for ten minutes of
+following a hand\\
+Verifies & F19, F21\\
+Equipment & Table~\ref{tab:sys-equipment}; hand as the target\\
+Setup & Section~\ref{sec:sys-setup}; flagship controller with its chosen setting\\
+Settings & Setpoint \SI{500}{mm}; the hand moves, stops and leaves the beam at times\\
+Software & PC application, Operate and errors window\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.} Read the missed-deadline and link-error counters, follow a hand for ten minutes, and
+read the counters and the latched errors again.
+
+\textbf{Expected results.} No stop, and no latched error other than the holding conditions while the hand
+was out of the beam; the missed-deadline and link-error counters unchanged.
+
+\textbf{Results.} \todo{counters before and after, latched errors.}
+
+\textbf{Verdict.} \planned{}

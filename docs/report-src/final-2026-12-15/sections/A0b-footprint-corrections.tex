@@ -1,0 +1,62 @@
+\section{Footprint Corrections}\label{app:lay-fp}
+
+Printing the layout at 1:1 and laying the real components on the print (Section~\ref{sec:lay-footprints})
+showed two footprints that did not fit. This appendix describes both mistakes and how we corrected them.
+
+\subsection{mikroBUS Headers MB1 and MB2}\label{sec:lay-fp-mikrobus}
+
+ELE340\_GRSN plugs into the Discovery shield with two headers: MB1 goes into the shield's mikroBUS
+socket~1 and MB2 into socket~2. Inside one socket the two rows of pins are \SI{22.86}{mm}
+apart~\cite[p.~9]{spec-mikrobus}, so this part of the footprint was correct. The distance between two
+sockets is not given by the standard, because it depends on the shield.
+
+Our first footprint had a gap of \SI{5.08}{mm} between the two sockets. On the 1:1 print the headers did
+not match the shield, so we measured the shield with a vernier caliper (Figure~\ref{fig:lay-fp-caliper}).
+The gap is about \SI{6.5}{mm}, and the first rows of the two sockets are about \SI{29.4}{mm} apart. We
+moved MB2 \SI{1.42}{mm} to the left, so that pin~1 of MB2 and pin~1 of MB1 are \SI{29.36}{mm} apart
+(Figure~\ref{fig:lay-fp-mikrobus}), which matches the measurement.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/lay-fp-caliper.jpg}
+\caption{Measuring the mikroBUS sockets on the shield with a vernier caliper. (a) The gap between
+socket~2 (left) and socket~1 (right), about \SI{6.5}{mm}. (b) The distance between the first rows of the
+two sockets, about \SI{29.4}{mm}.}
+\label{fig:lay-fp-caliper}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/lay-fp-mikrobus.png}
+\caption{Corrected positions of MB2 (left) and MB1 (right), seen from the top and drawn to scale. The
+square pads are pin~1. The first footprint had a gap of \SI{5.08}{mm} instead of \SI{6.50}{mm}.}
+\label{fig:lay-fp-mikrobus}
+\end{figure}
+
+\subsection{Inductor L1}\label{sec:lay-fp-l1}
+
+The datasheet of L1 (Bourns SDR2207) shows a recommended layout with two
+\num{4.0}~$\times$~\SI{9.0}{mm} pads and a dimension of \SI{13.5}{mm}~\cite[p.~1]{ds-sdr2207}
+(Figure~\ref{fig:lay-fp-l1-datasheet}). Our first footprint used \SI{13.5}{mm} as the distance between
+the centers of the pads. On the 1:1 print the inductor was longer than the pads, so we measured it with
+the caliper. The \SI{13.5}{mm} is in fact the gap between the inner edges of the pads, so the centers
+must be $13.5 + 4.0 = \SI{17.5}{mm}$ apart (Figure~\ref{fig:lay-fp-l1}). With the first footprint, each
+end of the \SI{22}{mm} long inductor would have extended \SI{2.25}{mm} beyond its pad. After the
+correction, L1 sits on both pads on the soldered boards.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\linewidth]{figures/lay-fp-l1-datasheet.png}
+\caption{Recommended layout of L1~\cite[p.~1]{ds-sdr2207}. The \SI{13.5}{mm} dimension starts at the
+inner edges of the pads. Red frame added by us.}
+\label{fig:lay-fp-l1-datasheet}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/lay-fp-l1.png}
+\caption{Footprint of L1 with the datasheet's \SI{13.5}{mm} taken as the distance between the pad
+centers (left, wrong) and with the correct \SI{17.5}{mm} (right), drawn to scale. Dashed gray: outline
+of the inductor.}
+\label{fig:lay-fp-l1}
+\end{figure}

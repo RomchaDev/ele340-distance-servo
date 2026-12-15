@@ -1,0 +1,137 @@
+\section{System Design}\label{sec:sysdesign}
+
+The system design divides the distance servo into modules, defines the interfaces between them and
+assigns each function of Table~\ref{tab:functions} to a module. The same five modules are used in the
+rest of the report.
+
+\subsection{Module Breakdown}
+Table~\ref{tab:modules} lists the five modules and what each is built from.
+
+\begin{table}[H]
+\centering
+\caption{Modules of the distance servo and what each is built from.}
+\label{tab:modules}
+\begin{tabularx}{\linewidth}{>{\bfseries}l >{\raggedright\arraybackslash}p{40mm} >{\raggedright\arraybackslash}X}
+\toprule
+ID & Module & Realization\\ \midrule
+M1 & Sensor node, on the movable platform & STM32F3DISCOVERY board, STM32F3 Discovery Shield,
+\texttt{ELE340\_GRSN}, firmware in C\\
+M2 & Control node, stationary & STM32F3DISCOVERY board, STM32F3 Discovery Shield,
+\texttt{ELE340\_GRSN}, LinMot card in mikroBUS socket MB3, USB-UART module UM232R, firmware in C\\
+M3 & LinMot drive & LinMot servo drive C1100-GP-XC-0S-000~\cite{linmot-c1100}, configured with
+the program LinMot Talk\\
+M4 & Linear motor and movable platform & LinMot linear motor PS01-23x80F-HP-R20 with the movable
+platform, on a fixed frame\\
+M5 & PC application & Python program on a PC\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Both nodes are built from the same three boards. The STM32F3DISCOVERY board~\cite{um1570} carries the
+STM32F303VCT6 microcontroller~\cite{ds-stm32f303}, the accelerometer, eight user LEDs and a USER
+push button. It plugs into the STM32F3 Discovery Shield from MikroElektronika~\cite{um-shield},
+which adds three mikroBUS sockets~\cite{spec-mikrobus} for expansion boards. The third board is the
+interface board \texttt{ELE340\_GRSN}, which we designed and built in this project from a schematic
+draft given in the course~\cite{course-schematic}. It sits in two of the mikroBUS sockets and contains
+the circuits the servo needs beyond the Discovery board: the voltage supply rails of
+\SI{5}{V} and \SI{3.3}{V} made from the \SI{24}{V} input, the RS-422 transceiver for the link
+between the nodes, the analog chain that filters and amplifies the distance sensor's signal, and the
+stop button SW1. Both nodes carry an identical, fully populated \texttt{ELE340\_GRSN}; the control node
+does not use its analog chain. Part~\ref{part:hardware} describes the board in detail.
+
+\subsection{Interfaces}
+Table~\ref{tab:interfaces} lists the interfaces between the modules and to the external parts.
+
+\begin{table}[H]
+\centering
+\caption{Interfaces between the modules and to the distance sensor, the accelerometer, the
+\SI{24}{V} supply and the stop button.}
+\label{tab:interfaces}
+\begin{tabularx}{\linewidth}{>{\bfseries}l >{\bfseries}l >{\raggedright\arraybackslash}X}
+\toprule
+From & To & Interface\\ \midrule
+Distance sensor & M1 & Analog voltage through connector J3 into the analog chain of
+\texttt{ELE340\_GRSN} (filter MAX7407, amplifier LT1789), then the ADC of the microcontroller\\
+Accelerometer & M1 & I2C, on the Discovery board\\
+M1 & M2 & RS-422, one differential pair per direction, ADM3488 transceivers, USART; DA15 cable\\
+M2 & M3 & Square wave with \SI{50}{\percent} duty cycle whose frequency sets the speed, and a
+direction signal; the LinMot card converts both into differential pairs with MAX3084 RS-422 drivers
+for the drive's step and direction input X13\\
+M2 & M5 & UART through the FT232R on the UM232R module, seen as a virtual COM port over USB\\
+M5 & M3 & RS-232 system port X19, LinMot Talk, for configuration only\\
+\SI{24}{V} supply & M2, M1, M3 & Into J1 of the control node's \texttt{ELE340\_GRSN}; the sensor node
+gets it from the control node through the DA15 cable (selected with jumper JMP1); the LinMot drive is
+supplied from the same \SI{24}{V} supply\\
+Stop button & M2 & Push button SW1 on the control node's \texttt{ELE340\_GRSN}, read by the
+microcontroller on a GPIO input; M2 stops the linear motor immediately\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Module Functions}
+The LinMot drive (M3) and the linear motor (M4) are bought components that carry out the motion
+commanded by function F8. The other three modules carry
+out the remaining functions of Table~\ref{tab:functions} as follows.
+
+The \textbf{sensor node (M1)} measures the distance and sends it to the control node (F1, F3, F4, F11).
+Its analog chain filters the distance sensor's voltage with a low-pass filter, and the microcontroller
+samples it at a fixed interval and sends it to the control node every \SI{10}{ms}, together with the
+acceleration from the accelerometer. It shows the selected controller on its LEDs and sends the
+gestures of its USER button (select the next controller, take the zero) to the control node (F12,
+F20). Its \texttt{ELE340\_GRSN} provides the supply rails and test points (F22, F26, F27).
+
+The \textbf{control node (M2)} carries out the measurement processing, the control and the safety
+functions (F2, F5s--F10s, F17--F21). It receives the sensor data, converts the voltage into a distance
+with the calibration curve, and runs the selected controller at a constant sample interval. The
+controllers, up to five, are stored in flash. The control node generates the frequency and direction
+outputs for the LinMot drive and limits the commanded speed and acceleration. It stops the linear
+motor at once when the stop button is pressed and when a detected fault meets the shutdown criteria.
+It reports every error condition to the PC application with its own error id and shows the running
+state, the links, faults and warnings on its LEDs. It exchanges commands and measurements with the PC
+application (F13).
+
+The \textbf{PC application (M5)} carries out the operation, logging and analysis functions (F13--F16,
+F21, F23--F25s). It sets the setpoint, starts and stops the servo, plots the distance, the setpoint and
+the deviation in real time, logs them to file, and shows the status and every error condition by name.
+It also calibrates the sensor, measures the step response of the linear motor and measures and
+compares the controllers against the quantitative targets, which also serves as the tracking summary
+of wish F25s.
+
+\subsection{Microcontroller Resources}
+The \SI{24}{V} supply feeds the control node through J1 and the sensor node through the DA15 cable.
+On each node, \texttt{ELE340\_GRSN} makes the lower voltage supply rails from it
+(Section~\ref{sec:grsn}). Table~\ref{tab:mcu-resources} lists the peripherals of the microcontroller
+that each node needs; the STM32F303VCT6 microcontroller on the Discovery board has all of
+them~\cite{ds-stm32f303}.
+
+\begin{table}[H]
+\centering
+\caption{Peripherals of the microcontroller required by each node.}
+\label{tab:mcu-resources}
+\begin{tabularx}{\linewidth}{>{\bfseries}l X}
+\toprule
+Node & Required peripherals\\ \midrule
+M1 & ADC for the distance sensor, I2C for the accelerometer, USART for RS-422, timer for the sample
+timebase, timer for the clock of the filter U5, GPIO for the LEDs and the USER button\\
+M2 & Two USARTs (RS-422 and PC link), timer for the motor frequency output, timer for counting the
+step pulses, timer for the control timebase, GPIO for the direction signal, the LEDs, the USER button and the stop button input\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Block Diagram}
+Figure~\ref{fig:systemskjema} combines the modules and interfaces above into one diagram. It shows the
+two nodes with the boards they consist of and the peripherals each one uses, the RS-422 link between
+them, the supply from the \SI{24}{V} supply down to the \SI{3.3}{V} rails, and the connections to the
+LinMot drive and the PC application.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/systemdesign-blokkskjema.png}
+\caption{Block diagram of the distance servo. Green: sensor node, red: control node, navy: other
+modules. Dashed gray frames: the ELE340\_GRSN boards; dashed gray boxes: sub-circuits that are fitted
+but not used on that node. The microcontroller, LEDs, USER button and accelerometer are on the
+Discovery board, and the USB-UART module and the LinMot card plug into the shield. Arrows point in the
+direction of the signal or the supply. The RS-422 link and the \SI{24}{V} supply of the sensor node
+share the DA15 cable.}
+\label{fig:systemskjema}
+\end{figure}

@@ -1,0 +1,125 @@
+\section{Assembly and Bench Test}\label{sec:task66}
+
+Each board was soldered in stages and tested after every stage, alone on the bench. This chapter
+gives the readings of the control node's board; the sensor node's board was built and tested the same
+way and passed all tests (Appendix~\ref{app:asm-board2}). Section~\ref{sec:sys} tests both boards together in the assembled
+system.
+
+\subsection{Soldering Order and Tests}\label{sec:asm-plan}
+
+One functional block was fitted per stage (Table~\ref{tab:asm-stages}), so a fault always belongs to the
+parts fitted last. Three rules set the order:
+\begin{itemize}[nosep]
+\item \textbf{Supplies before loads}: U2 and U4 first, then the circuits they feed.
+\item \textbf{The buck converter U1 last.} Until stage 8 the lab supply feeds V5 directly at TP1, so the
+supply current rises by exactly what each new block draws. No part can see more than \SI{5}{V}, while
+with U1 fitted a solder bridge to its \SI{24}{V} input could destroy parts such as U4 (absolute
+maximum \SI{6}{V}, REF20xx datasheet, Section~6.1, p.~5).
+\item \textbf{Low parts before tall ones}, so connectors do not block the iron.
+\end{itemize}
+After every stage, three tests followed: the resistance from each rail to ground with the board
+unpowered, compared with the previous stage, which shows a new short circuit; the rise of the supply
+current at \SI{5}{V} into TP1 (\SI{100}{mA} limit) against the new block's expected current; and the
+rail voltages. An AI agent generated a soldering plan from the KiCad board file with the parts, probe
+points and expected values of each stage; the filled-in plan is in Appendix~\ref{app:asm-plan}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright}p{0.45\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+Stage & Parts & Additional test \\
+\midrule
+0 & bare board & copper slivers between tracks \\
+1 & 13 wire vias, 20 test pins & continuity of every via \\
+2 & U2, C5--C9 & lowest input voltage at which U2 regulates \\
+3 & U4, C10--C12 & lowest input voltage at which U4 regulates \\
+4 & U3, R1--R4, J2 & driver outputs with the data input high and low \\
+5 & SW1, R5, R6, TVS6, TVS7 & button signal at TP9 \\
+6 & U5, C13--C17, R7--R9, TVS2--TVS5, JMP2, JMP3 & none (U5 needs the clock from the
+microcontroller) \\
+7 & U6, C18, R11, R12, RP1 & offset voltage at TP15 at both ends of RP1 \\
+8 & U1, D1, L1, C1--C4, TVS1, J1, JMP1, J3 & \SI{10}{V} and \SI{24}{V} into J1, switch node \\
+9 & MB1, MB2 & continuity of the supply and ground pins \\
+\bottomrule
+\end{tabular}
+\caption{Soldering stages of ELE340\_GRSN and the tests beyond the three run after every stage.}
+\label{tab:asm-stages}
+\end{table}
+
+\subsection{Results per Stage}\label{sec:asm-results}
+
+Every block drew its expected current, and every rail was within its datasheet tolerance
+(Table~\ref{tab:asm-results}; all readings in Appendix~\ref{app:asm-records}). The expected values are
+the blocks' own currents without load, so two of them are lower than the loaded estimates of
+Section~\ref{sec:grsn}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright}p{0.2\linewidth}rr>{\raggedright\arraybackslash}p{0.35\linewidth}@{}}
+\toprule
+Stage & New block & Increase [mA] & Expected [mA] & Voltages, expected in brackets \\
+\midrule
+2 & U2 & 0.11 & 0.125 & V3.3\_D \SI{3.289}{V} (3.267--3.333) \\
+3 & U4 & 0.35 & 0.36 & V3.3\_A \SI{3.300}{V} (3.298--3.302), VBIAS \SI{1.650}{V}
+(1.649--1.651) \\
+4 & U3 driving R3 & 21.2 & 21.3 & $V_\mathrm{OD}$ $+$\SI{2.42}{V} / \SI{-2.43}{V} ($\geq$ 2.0) \\
+5 & button, pressed & 0.07 & 0.07 & released \SI{3.250}{V}, pressed \SI{0}{V} \\
+6 & U5 & 2.23 & 2.0 (max 3.5) & V3.3\_A, VBIAS unchanged \\
+7 & U6 and offset divider & 0.11 & 0.10 & offset 0.338--\SI{0.978}{V} (0.33--0.99) \\
+\midrule
+\textbf{2--7} & \textbf{board at 5~V} & \textbf{23.99} & & \\
+\bottomrule
+\end{tabular}
+\caption{Power tests of stages 2--7, lab supply at \SI{5}{V} into TP1. ``Increase'': rise of the supply
+current caused by the new block; ``Expected'': the block's typical own current without load.}
+\label{tab:asm-results}
+\end{table}
+
+\begin{itemize}
+\item \textbf{U2} drew \SI{0.11}{mA}, matching its \SI{125}{\micro A} without load (MC33275 datasheet,
+p.~3); its ground current rises to \SI{0.67}{mA} only at the system load
+(Section~\ref{sec:digital-power-supply}). Both 3.3~V regulators kept regulating until their input fell
+to about \SI{3.25}{V}, a few tens of millivolts above their output, as their dropout voltages predict
+(\SI{25}{mV} typ for U2, \SI{20}{mV} max for U4).
+\item \textbf{U3} on the bench drives only its own termination R3: $\SI{2.42}{V}/\SI{120}{\ohm} =
+\SI{20.2}{mA}$, plus \SI{1.1}{mA} own current. In the system it also drives the far termination, so it
+draws more (Section~\ref{sec:rs422-interface}).
+\item \textbf{The button signal} read \SI{39}{mV} below V3.3\_D when released, because the multimeter's
+\SI{10}{M\ohm} input and the leakage of TVS6 and TVS7 draw \SI{0.8}{\micro A} through R6.
+\item \textbf{The offset range} of U6, 0.338--\SI{0.978}{V}, is slightly narrower than calculated,
+which fits a trimmer RP1 of \SI{18.9}{k\ohm} instead of \SI{20}{k\ohm}.
+\item \textbf{U1} (stage 8) gave V5 = \SI{4.970}{V} at \SI{10}{V} and \SI{4.974}{V} at \SI{24}{V} input,
+inside 4.925--\SI{5.075}{V} (LM22670 datasheet, p.~5), and switched at \SI{528}{kHz}
+(400--\SI{600}{kHz}, p.~5).
+\end{itemize}
+
+\paragraph{Buck converter at light load.} On the bench, V5 carried only the board's \SI{24}{mA}. U1 drew
+\SI{19.32}{mA} at \SI{10}{V} and \SI{12.53}{mA} at \SI{24}{V}, an efficiency of \SI{62}{\percent} and
+\SI{40}{\percent} for the board's \SI{120}{mW}, because U1's own \SI{3.4}{mA} (quiescent current, p.~5) is
+a large share of so small an input power. At the system load the efficiency is higher
+(Section~\ref{sec:sys-current}). At this load the inductor current also falls to zero before the next
+cycle (discontinuous mode), which happens when the load current is below half the inductor's ripple
+current $\Delta I_L = (V_\mathrm{IN} - V_\mathrm{OUT})\,D/(L f)$. At \SI{10}{V} input, with the measured
+duty cycle $D = \SI{51}{\percent}$, L1 = \SI{100}{\micro H} and $f = \SI{528}{kHz}$,
+$\Delta I_L/2 \approx \SI{24}{mA}$, equal to the board's load, so the converter is at the boundary. The
+small ringing on the switch node before each turn-on confirms that the current reaches zero: L1 then
+rings with the parasitic capacitances. In the assembled system the buck runs in continuous mode
+(Section~\ref{sec:sys-ripple}). V5 fell below \SI{4.9}{V} only at an input of \SI{5.39}{V}, so at this
+load U1 needs about \SI{0.4}{V} above its output, although its specified input range starts at
+\SI{8}{V}.
+The first REF2033 failed during the tests and was replaced (Appendix~\ref{app:asm-faults}).
+
+The supply ripple and the RS-422 interface of the assembled boards are tested in Section~\ref{sec:hw-tests}.
+
+\subsection{The Assembled Boards}\label{sec:asm-photos}
+
+\todo{Photos of both assembled boards, top and bottom (Figure~\ref{fig:asm-photos}).}
+
+\begin{figure}[H]
+\centering
+\fbox{\parbox[c][4cm][c]{0.9\linewidth}{\centering Photos of both assembled boards, top and bottom}}
+\caption{The two assembled ELE340\_GRSN boards, top and bottom.}
+\label{fig:asm-photos}
+\end{figure}

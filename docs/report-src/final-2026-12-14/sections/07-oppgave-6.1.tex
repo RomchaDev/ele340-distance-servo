@@ -1,0 +1,33 @@
+\section{Board Development Process}\label{sec:task61}
+
+ELE340\_GRSN (Section~\ref{sec:grsn}) was developed from a given circuit draft and component list. The
+board was made in the following stages; the layout and the assembly are described in
+Sections~\ref{sec:task64} and~\ref{sec:task66}.
+
+\begin{enumerate}
+\item \textbf{Schematic capture.}
+The complete circuit was drawn in KiCad, including component values, reference designators,
+connectors, and test points. Connections were checked against the draft, and the Electrical Rules
+Check (ERC) was used to find errors.
+
+\item \textbf{Footprint selection and PCB layout.}
+Footprints were selected or created from the component datasheets. The components were arranged on a
+two-layer board, and copper tracks were routed to implement the schematic. Placement and routing
+account for noise, current paths, manufacturing limits, and access for soldering. The layout was
+checked with the Design Rules Check (DRC).
+
+\item \textbf{Manufacturing files.}
+Gerber files for the board layers and drill files for the holes were exported for manufacturing.
+
+\item \textbf{Milling and drilling.}
+The board was manufactured with the laboratory's LPKF equipment, which removes copper to isolate
+tracks and pads and machines the holes and the board outline.
+
+\item \textbf{Assembly and testing.}
+Components were mounted and soldered stage by stage. Connections and solder joints were inspected
+before power was applied, and each stage was tested: the supply voltages, the communication interface,
+and the sensor signal processing, compared with the expected values.
+\end{enumerate}
+
+Loose integrated circuits were handled with an ESD wrist strap at an ESD workstation, to avoid damage
+from electrostatic discharge.

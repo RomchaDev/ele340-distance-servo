@@ -1,0 +1,122 @@
+\section{LinMot Output}\label{sec:fw-linmot}
+
+The control node moves the LinMot with step and direction pulses, keeps track of its position by
+counting the pulses, and keeps it within its travel. It also runs the operating modes that move the
+LinMot and the recorder that logs the motion for the PC.
+
+\subsection{Drive and Signals}\label{sec:fw-linmot-drive}
+
+The LinMot drive (C1100) runs in \emph{position indexing} mode: every rising edge on its step input moves
+its target position by one increment of \SI{5}{\micro m} in the direction given by the direction input,
+and the drive's own position controller makes the motor follow. The pulse frequency therefore sets the
+speed, \SI{200}{Hz} for \SI{1}{mm/s}, and when no pulses arrive the drive holds its position.
+Table~\ref{tab:fw-linmot-drive} lists the drive settings, made once with the configuration program
+LinMot Talk.
+
+\begin{table}[H]
+\centering
+\caption{Settings of the LinMot drive C1100.}
+\label{tab:fw-linmot-drive}
+\begin{tabular}{p{0.32\linewidth} p{0.58\linewidth}}
+\toprule
+Setting & Value \\ \midrule
+\raggedright Run mode & \raggedright position indexing with velocity and acceleration interpolator,
+master encoder step/direction \tabularnewline
+\raggedright Resolution & \raggedright \SI{5}{\micro m} per pulse, zero position offset \SI{0}{mm} \tabularnewline
+\raggedright Speed and acceleration limits & \raggedright \SI{1.0}{m/s} and \SI{10}{m/s^2}, above the
+firmware's limits, so the firmware decides the motion \tabularnewline
+\raggedright Homing & \raggedright search for the mechanical stop in the negative direction, then move to
+\SI{0}{mm}, \SI{10}{mm} from the stop \tabularnewline
+\raggedright Position limit & \raggedright maximum = stroke, \SI{210}{mm} \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+TIM3 generates the step pulses on PB4 (Section~\ref{sec:fw-timer}), and PB5 sets the direction; the
+LinMot card turns both into RS-422 for the drive's input X13 (Section~\ref{sec:grsn-linmot}). A low
+direction signal moves the LinMot in the drive's positive direction, away from the homing stop and
+towards the target, which was checked on the assembled servo. The direction changes only while no pulses
+are output.
+
+\paragraph{Speed limit and ramp.} The MAX3084 transmitters of the LinMot card are rated for
+\SI{500}{kbit/s}, that is \SI{250}{kHz} pulses or \SI{1.25}{m/s} at \SI{5}{\micro m} per pulse. The
+firmware limits the speed to \SI{500}{mm/s} (\SI{100}{kHz}), well inside both this rating and the drive's
+own limit, and changes it at most at \SI{5000}{mm/s^2}, half the drive's acceleration limit, so the motor
+is never asked for a jump it cannot make. The drive follows the pulses closely: its oscilloscope in LinMot
+Talk showed a lag of \SI{0.38}{mm} behind the demanded position at \SI{150}{mm/s}, about \SI{2.5}{ms},
+which is small against the dead time of the loop (Section~\ref{sec:ctrl-plant}).
+
+\paragraph{Position.} Every pulse starts with an update event of TIM3, which also clocks the 32-bit timer
+TIM2 through an internal trigger connection, so TIM2 counts exactly the pulses sent, in hardware. The
+firmware adds the new counts with the sign of the direction, which gives the LinMot's position relative
+to the zero. At start-up \texttt{LinMot\_Init} sends one update event with the output held low and checks
+that TIM2 counts it. The position is only as good as the drive's following, and the drive reports no
+errors back. A drive that does not follow, for example after its reset before it is homed again, is
+therefore recognised from the distance: the error fails to shrink while the LinMot is commanded towards
+the setpoint, and the control node stops the servo (Section~\ref{sec:fw-err-classes}).
+
+\subsection{Zero and Soft Limits}\label{sec:fw-linmot-zero}
+
+The drive gives the firmware no position, so the zero is set by a procedure: the user homes the drive
+with its Home button, which leaves the slider at the drive's \SI{0}{mm}, and then takes the zero, either
+with ``Take zero here'' in the PC application, which writes the stroke (register 21), or by holding the
+sensor node's USER button for \SI{3}{s}, which uses the last stroke (Section~\ref{sec:fw-panel}). Both
+make the current position the zero and set soft limits from 0 to the stroke minus \SI{5}{mm}. Every mode
+that moves the LinMot needs a zero taken since power-up.
+
+Towards a limit, the LinMot's speed is capped at $v = \sqrt{2 a d}$, where $a$ is the acceleration limit
+and $d$ the remaining distance, so the ramp ends exactly at the limit; at \SI{500}{mm/s} and
+\SI{5000}{mm/s^2} the braking distance is \SI{25}{mm}. The ramp and the braking run as their own
+operation every \SI{1}{ms} (\texttt{LinMot\_Update}), not only when a new speed is set, because the
+controller sets a speed only once per new distance, and without new distances (a target out of range)
+the pulses would run on until the distance timeout. The drive's own position limit is a second layer.
+\texttt{LinMot\_Stop} forces the step output low and stops TIM3 at once; the emergency stop calls it from
+its interrupt (Section~\ref{sec:fw-estop}).
+
+\subsection{Operating Modes}\label{sec:fw-linmot-modes}
+
+The PC selects the mode with the command register (register 1), and register 5 shows the state. A mode
+starts only from stopped and only with a zero taken and the sensor link working. The control node's
+USER button starts the running mode, and the USER button, the e-stop and every error that blocks running
+stop any mode (Section~\ref{sec:fw-err-classes}).
+\begin{itemize}
+\item \textbf{Stopped} (0): no pulses.
+\item \textbf{Running} (1): the selected controller (Section~\ref{sec:ctrl-list}) sets the speed once
+per distance. It also needs a stored calibration curve.
+\item \textbf{Calibrating} (3): the LinMot moves to the position the PC writes (register 20) at most at
+\SI{20}{mm/s}, for the calibration of Section~\ref{sec:fw-sensor-cal}.
+\item \textbf{Open-loop test} (4): the LinMot runs at the test speed the PC writes (register 105,
+$\pm\SI{500}{mm/s}$) without a controller, for the step test of Section~\ref{sec:ctrl-ident}. A run ends
+by itself at the soft limit, and a negative speed returns to the zero.
+\end{itemize}
+In calibration and open-loop mode the LinMot stops if the PC sends no request for \SI{1}{s}, because then
+nobody records the motion any more.
+
+\subsection{Recorder}\label{sec:fw-linmot-rec}
+
+A poll of the control node over USB takes about \SI{16}{ms} and varies, because the USB-serial converter
+FT232R collects bytes for up to \SI{16}{ms} before passing them on. Timing a response from the PC would
+therefore add errors of the size of the dead time to be measured. The control node records instead:
+while the PC has started the recorder (register 107), every voltage frame stores one sample with the
+control node's \SI{1}{ms} tick (Table~\ref{tab:fw-rec}) in a ring of the last 800 samples (\SI{8}{s},
+\SI{8}{KB} of RAM). A PC write of the test speed or the setpoint stamps the time of the step
+(register 109). The PC reads the samples through a window of 24 samples (registers 111--230) while the
+recording runs; it can read about 1500 samples per second against the 100 recorded. On the assembled
+servo the samples were \SI{10.0}{ms} apart on average (7--\SI{13}{ms}, the arrival jitter of the
+frames), and the step was stamped correctly.
+
+\begin{table}[H]
+\centering
+\caption{One recorder sample (five 16-bit values).}
+\label{tab:fw-rec}\label{tab:ctrl-rec}
+\begin{tabular}{l l}
+\toprule
+Value & Unit \\ \midrule
+time since the start of the recording & ms \\
+distance (\texttt{0x8000}: no valid distance) & \SI{0.1}{mm} \\
+sensor voltage & \SI{0.1}{mV} \\
+LinMot position (pulse count) & \SI{0.1}{mm} \\
+speed command & mm/s \\
+\bottomrule
+\end{tabular}
+\end{table}

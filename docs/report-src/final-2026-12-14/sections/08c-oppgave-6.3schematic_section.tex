@@ -1,0 +1,117 @@
+% Task 6.4, schematic. Included from 09-oppgave-6.4.tex with \input{sections/08c-oppgave-6.3schematic_section}
+\subsection{Schematic}
+\label{sec:lay-schematic}
+
+We drew the schematic in KiCad~10 from two course documents: the teacher's draft
+(\emph{ELE340\_\allowbreak GRSN skjema rev~1, KT 2026-09}), which gives the circuit and the connections, and the
+component list (\emph{ELE340\_GRSN -- Komponentliste}, 09.09.2026), which gives the part numbers, values
+and packages. We followed the drawing rules from the lectures: signals go from left to right, supplies
+are at the top and ground at the bottom, supply and ground symbols replace long wires, and each
+functional block (supplies, RS-422, push button, analog chain) is drawn on its own. The whole sheet is
+shown in Figure~\ref{fig:sch-full}. The blocks themselves are described in the System Design chapter and
+in Section~\ref{sec:task62}; here we only show how they look in the schematic.
+
+\begin{figure}[p]
+  \centering
+  \IfFileExists{figures/sch_full.pdf}{%
+    \includegraphics[angle=90,width=\linewidth,height=0.88\textheight,keepaspectratio]{figures/sch_full.pdf}%
+  }{\fbox{\parbox{0.8\linewidth}{\centering Missing: figures/sch\_full.pdf}}}
+  \caption{The complete GRSN schematic (one A3 sheet), plotted from KiCad.}
+  \label{fig:sch-full}
+\end{figure}
+
+\paragraph{Symbols.} Most symbols come from the KiCad library. Five parts had no matching symbol, so we
+drew them in our own project library, with the pin numbers from the datasheet of the exact part
+(Table~\ref{tab:lay-symbols} and Figure~\ref{fig:sch-symbols}). Before the layout we checked that the
+pin numbers of each symbol match the pad numbers of its footprint (Section~\ref{sec:lay-footprints}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Symbols we drew ourselves.}
+  \label{tab:lay-symbols}
+  \begin{tabular}{@{}p{0.22\linewidth}p{0.70\linewidth}@{}}
+    \toprule
+    Part & Pins \tabularnewline
+    \midrule
+    U1 LM22670     & \raggedright 1 BOOT, 2 NC, 3 RT/SYNC, 4 FB, 5 EN, 6 GND, 7 VIN, 8 SW, 9 thermal pad \tabularnewline
+    U2 MC33275     & \raggedright 1 VIN, 2 GND, 3 VOUT, 4 GND (tab) \tabularnewline
+    U4 REF2033     & \raggedright 1 VBIAS, 2 GND, 3 EN, 4 IN, 5 VREF \tabularnewline
+    U6 LT1789-1    & \raggedright 1 and 8 RG, 2 $-$IN, 3 $+$IN, 4 $-$VS, 5 REF, 6 OUT, 7 $+$VS \tabularnewline
+    TVS2--TVS7 PESD3V3U1UT & \raggedright 1 cathode, 2 cathode, 3 common anode \tabularnewline
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\reportfigure[\linewidth]{sch_custom_symbols.pdf}{The five symbols in our library
+\texttt{ELE340\_symbols}. Red numbers are pin numbers, green text is pin names. Rendered from the
+library file with a script generated with AI (Claude).\label{fig:sch-symbols}}
+
+\paragraph{The blocks in the schematic.}
+Figure~\ref{fig:sch-supplies} shows the supplies. JMP1 selects whether the \SI{24}{V} input comes from
+J1 or from the DA15 connector J2. TVS1 and C1--C2 sit at the input of the buck converter U1, which
+makes V5 with L1, D1 and C4. From V5, the LDO U2 makes V3.3\_D for the digital side, and the reference
+U4 makes V3.3\_A and VBIAS for the analog side. The capacitors are drawn next to the pins they decouple,
+and each rail has a test point (TP1, TP2, TP10, TP11).
+
+\begin{figure}[H]
+  \centering
+  \IfFileExists{figures/sch_buck.pdf}{\includegraphics[width=0.75\linewidth]{figures/sch_buck.pdf}}{\fbox{Missing: sch\_buck.pdf}}\\[4pt]
+  \IfFileExists{figures/sch_ldo_ref.pdf}{\includegraphics[width=0.88\linewidth]{figures/sch_ldo_ref.pdf}}{\fbox{Missing: sch\_ldo\_ref.pdf}}
+  \caption{Supplies. Top: \SI{24}{V} input and buck converter U1 (V5). Bottom: LDO U2 (V3.3\_D) and
+  reference U4 (V3.3\_A, VBIAS).}
+  \label{fig:sch-supplies}
+\end{figure}
+
+Figure~\ref{fig:sch-analog} shows the analog chain. The sensor connects at J3 (pin~1 V5, pin~2
+ground, pin~3 signal). The signal goes through JMP2, the TVS diodes TVS2--TVS3 and the RC filter
+R8, R9, C14 to the switched-capacitor filter U5. Its clock FILTER\_CLK comes in through JMP3, R7 and
+TVS4--TVS5. The amplifier U6 then gives SENSOR\_OUT. The divider R11, RP1, R12 between VBIAS and AGND
+feeds the $-$IN input of U6, so that the offset can be trimmed. Pin~2 of J3 is also the one point where
+AGND is joined to GND (bottom left in the figure).
+
+\reportfigure[\linewidth]{sch_analog.pdf}{Analog chain: sensor connector J3, protection, RC filter,
+switched-capacitor filter U5 and amplifier U6.\label{fig:sch-analog}}
+
+Figure~\ref{fig:sch-interfaces} shows the digital side. The RS-422 transceiver U3 has the termination
+resistors R1 and R3 on its inputs and the series resistors R2 and R4 on TX and RX. The push button SW1
+has the pull-up R6 to V3.3\_D and the series resistor R5, and TVS6--TVS7 protect the BUTTON line. The
+two mikroBUS sockets MB1 and MB2 take BUTTON, TX, RX, SENSOR\_OUT and FILTER\_CLK to the MCU card, and
+the DA15 connector J2 carries the supply and the RS-422 pairs to the outside.
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[c]{0.30\linewidth}
+    \centering
+    \IfFileExists{figures/sch_button_da15.pdf}{\includegraphics[width=\linewidth]{figures/sch_button_da15.pdf}}{\fbox{Missing}}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.68\linewidth}
+    \centering
+    \IfFileExists{figures/sch_interfaces.pdf}{\includegraphics[width=\linewidth]{figures/sch_interfaces.pdf}}{\fbox{Missing}}
+  \end{minipage}
+  \caption{Digital side. Left: push button SW1 and DA15 connector J2. Right: RS-422 transceiver U3
+  and the mikroBUS sockets MB1 and MB2.}
+  \label{fig:sch-interfaces}
+\end{figure}
+
+\paragraph{Choices in the schematic.}
+\begin{itemize}
+  \item \textbf{One ground net.} As in the draft, the analog ground AGND is joined to GND at one point,
+        pin~2 of J3. KiCad then treats both as one net. We did not add a net tie only to hide the ERC
+        warning this gives. Keeping the return currents apart is a layout task (rule P6 in
+        Section~\ref{sec:layout}).
+  \item \textbf{R10 not fitted.} The component list gives R10 as ``inf'', so the gain of U6 is~1. We
+        marked R10 as ``do not populate'' (crossed out in Figure~\ref{fig:sch-analog}), but kept its
+        footprint, so that the gain can be raised later.
+  \item \textbf{Unused pins.} Unused pins of MB1, MB2 and the ICs carry no-connect flags (blue crosses).
+        NC, RT/SYNC and EN of U1 are left open as in the draft. Pin~3 of the PESD3V3U1UT is not used
+        either, but stays in the symbol, since it exists on the package.
+  \item \textbf{Pin type of VREF.} The VREF pin of U4 is a power output, so the ERC sees that U4 drives
+        the V3.3\_A net.
+\end{itemize}
+
+\paragraph{Checks.} The final electrical rules check (ERC) gave 0 errors and 1 warning: GND and AGND are
+one net, which we intend. We turned off four ERC checks that do not apply to this board: single global
+labels, four-way junctions, SPICE models and footprint filters. A clean ERC only shows that the
+schematic is consistent with itself, not that it matches the draft. We therefore also compared the
+finished drawing with the draft by eye, block by block.

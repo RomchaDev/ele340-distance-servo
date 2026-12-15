@@ -1,0 +1,72 @@
+\subsection{Test Setup}
+All eight tests used the same equipment, software and connections, which this section describes once.
+Each test refers to it and states only the pin it measures and the instrument settings.
+Table~\ref{tab:equipment} lists the equipment and software.
+
+\begin{table}[H]
+\centering
+\caption{Equipment and software used in the platform tests T1--T8.}
+\label{tab:equipment}
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Item & Description\\ \midrule
+Microcontroller board & Discovery board STM32F3DISCOVERY (PCB label MB1035E) with the STM32F303VCT6
+microcontroller, on the MikroElektronika STM32F3 Discovery Shield\\
+Oscilloscope & Keysight InfiniiVision MSO-X 3012T, \SI{100}{\mega\hertz}, \SI{5}{\giga Sa\per\second}\\
+Stopwatch & Mobile phone, resolution \SI{0.01}{\second}\\
+Development tool & \cubever\\
+Compiler & arm-none-eabi-gcc 14.3.1 (GNU Tools for STM32)\\
+Programming tool & STM32CubeProgrammer 2.23.0\\
+Python environment & \pythonver\\
+Python packages & pyserial 3.5, matplotlib 3.11.1, numpy 2.5.2\\
+C program & \texttt{Lokalt styresystem.zip}, the C framework given in the course\\
+Python program & \texttt{main\_aks\_xyz\_loggar.py} from \texttt{P3.zip}, the acceleration logger given in
+the course\\
+Serial port & COM6, assigned to the USB-UART converter FT232RL on the shield\\
+Operating system & Windows 11 Pro, 64-bit\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Connection Scheme}
+The connections were the same in all tests. Figure~\ref{fig:connection} shows them as a diagram and
+Figure~\ref{fig:setup-photo} as a photograph of the setup.
+
+\begin{figure}[H]\centering
+\IfFileExists{figures/tilkoblingsskjema.jpg}{%
+  \includegraphics[width=0.88\linewidth,height=.38\textheight,keepaspectratio]%
+  {figures/tilkoblingsskjema.jpg}}{%
+  \fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+  \texttt{figures} folder:\\[4pt]\texttt{tilkoblingsskjema.jpg}}}}
+\caption{Connections in all platform tests. The microcontroller (STM32F3) and the accelerometer LSM303AGR
+are on the Discovery board, which connects to the PC through its ST-LINK USB connector. The dashed box
+marks the connections made on the shield: USART2 (RX on PA3, TX on PA2, GND) to the USB-UART converter
+FT232R (pins 1, 5 and 7), whose USB connector goes to the PC. The oscilloscope probe (Probe+) is on the
+pin under test, PAX, and its ground (Probe$-$) on GND.}
+\label{fig:connection}
+\end{figure}
+
+\begin{figure}[H]\centering
+\IfFileExists{figures/oppsett-foto.jpg}{%
+  \includegraphics[width=0.88\linewidth,height=.38\textheight,keepaspectratio]%
+  {figures/oppsett-foto.jpg}}{%
+  \fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+  \texttt{figures} folder:\\[4pt]\texttt{oppsett-foto.jpg}}}}
+\caption{Test setup: the Discovery board STM32F3DISCOVERY (blue) on the MikroElektronika STM32F3
+Discovery Shield (green), with the ST-LINK USB cable of the Discovery board (left), the USB cable of the
+shield's USB-UART converter (bottom left), and the oscilloscope probe and its ground clip on pins of the
+Discovery board.}
+\label{fig:setup-photo}
+\end{figure}
+
+The Discovery board sits on the shield, and both connect to the PC by USB: the Discovery board through
+its ST-LINK connector, which programs the microcontroller, and the shield through the connector of its
+USB-UART converter FT232RL. On the shield, the FT232RL is wired to USART2 of the microcontroller, its
+output TXD to PA3 (USART2 RX) and its input RXD to PA2 (USART2 TX)~\cite[p.~6]{um-shield}. The
+accelerometer on this board revision is an LSM303AGR~\cite[Table~9, p.~37]{um1570}.\footnote{The
+framework addresses the accelerometer with the driver of the LSM303DLHC, the part on earlier board
+revisions. It read correct accelerations from the LSM303AGR in Test T5.}
+
+For the oscilloscope measurements, the probe tip sits on the pin under test and the ground clip on a GND
+pin of the Discovery board. As task 5.3 requires~\cite[Sec.~5.3, p.~8]{course-tasks}, we connected the
+probe only while the board was powered off.

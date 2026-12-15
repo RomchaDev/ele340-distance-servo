@@ -1,0 +1,134 @@
+\section{System Design}
+
+\subsection{Module breakdown}
+The system is split into the five modules listed in Table~\ref{tab:modules}.
+
+\begin{table}[H]
+\centering
+\caption{Module breakdown.}
+\label{tab:modules}
+\begin{tabularx}{\linewidth}{>{\bfseries}l l >{\raggedright\arraybackslash}X}
+\toprule
+ID & Module & Realisation\\ \midrule
+M1 & Sensor node, on the movable platform & STM32F3Discovery + STM32F3Discovery Shield + \texttt{ELE340\_GRSN}, firmware in C\\
+M2 & Control node, stationary & STM32F3Discovery + STM32F3Discovery Shield + \texttt{ELE340\_GRSN} + LinMot card (mikroBUS slot MB3) + USB-UART module UM232R, firmware in C\\
+M3 & Motor driver & LinMot servo drive C1100-GP-XC-0S-000, configured with LinMot Talk\\
+M4 & Actuator and frames & LinMot linear motor PS01-23x80F-HP-R20, fixed frame, movable platform\\
+M5 & Supervisory application & Python on PC\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Interfaces}
+The interfaces between the modules are listed in Table~\ref{tab:interfaces}.
+
+\begin{table}[H]
+\centering
+\caption{Interfaces between the modules.}
+\label{tab:interfaces}
+\begin{tabularx}{\linewidth}{>{\bfseries}l >{\bfseries}l >{\raggedright\arraybackslash}X}
+\toprule
+From & To & Interface\\ \midrule
+Distance sensor & M1 & Analogue voltage via J3 into the \texttt{ELE340\_GRSN} analogue front end (filter MAX7407, amplifier LT1789), then ADC\\
+Accelerometer & M1 & I2C, on the Discovery board\\
+M1 & M2 & RS-422, one differential pair per direction, ADM3488 transceivers, USART; DA15 cable\\
+M2 & M3 & \SI{50}{\percent} duty square wave whose frequency sets the speed, plus a direction signal; both converted to RS-422 by the LinMot card (MAX3084) and fed to the drive's RS-422 input X13\\
+M2 & M5 & UART through the FT232R (UM232R module), USB virtual COM port\\
+M5 & M3 & RS232 system port (X19), LinMot Talk, for configuration only\\
+\SI{24}{\volt} supply & M1, M2 & \SI{24}{\volt} DC into J1 of each \texttt{ELE340\_GRSN} (on the sensor node alternatively through the DA15 cable, selected with JMP1)\\
+Emergency stop & M2 & Push button on the device, read by M2 on a GPIO input; M2 stops the actuator immediately\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Module functions}
+M3 and M4 are off-the-shelf hardware and are described in Table~\ref{tab:modules}. The programmable modules do the following.
+
+\textbf{M1 -- Sensor node}
+\begin{itemize}[nosep,leftmargin=*]
+\item Filters the distance sensor's voltage with an analogue low-pass filter and samples it at a fixed interval.
+\item Reads the accelerometer.
+\item Transmits the sensor voltage (every \SI{10}{ms}) and the acceleration to the control node.
+\item Shows the selected controller on its LEDs and sends the gestures of its USER button (next controller,
+take the zero) to the control node.
+\end{itemize}
+
+\textbf{M2 -- Control node}
+\begin{itemize}[nosep,leftmargin=*]
+\item Receives sensor data and converts the voltage to a distance with the calibration curve.
+\item Computes the deviation from the setpoint.
+\item Runs the selected controller from a list of up to five stored in flash, at a constant sample
+interval.
+\item Generates the frequency and direction outputs.
+\item Enforces speed and acceleration limits.
+\item Evaluates fault conditions and stops the actuator when the shutdown criteria are met.
+\item Stops the actuator immediately when the emergency stop is pressed.
+\item Exchanges commands and telemetry with M5.
+\item Reports every error condition to the PC with its own id and shows the running state, the links,
+faults and warnings on its LEDs.
+\end{itemize}
+
+\textbf{M5 -- Supervisory application}
+\begin{itemize}[nosep,leftmargin=*]
+\item Sets the setpoint.
+\item Starts and stops the servo.
+\item Logs data to file.
+\item Plots distance, setpoint and deviation in real time.
+\item Displays status and every error condition by name.
+\item Calibrates the sensor, measures the plant's step response, and measures and compares the
+controllers against the quantitative targets, which also serves as the tracking summary (wish).
+\end{itemize}
+
+\subsection{Microcontroller resources}
+Both nodes are supplied from one \SI{24}{\volt} supply; the supply rails are described in Section~\ref{sec:grsn}. The peripherals each node needs are listed in Table~\ref{tab:mcu-resources}; the STM32F303\-VCT6 on the STM32F3\-DISCOVERY board has all of them.
+
+\begin{table}[H]
+\centering
+\caption{Peripherals required by each node.}
+\label{tab:mcu-resources}
+\begin{tabularx}{\linewidth}{>{\bfseries}l X}
+\toprule
+Node & Required peripherals\\ \midrule
+M1 & ADC for the distance sensor, I2C for the accelerometer, USART for RS-422, timer for the sample timebase, GPIO for the LEDs\\
+M2 & Two USARTs (RS-422 and PC link), timer for the motor frequency output, timer for the control timebase, GPIO for the direction signal, the LEDs and the emergency-stop input\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Diagnostics and test access}
+\begin{itemize}[nosep,leftmargin=*]
+\item Test points on \texttt{ELE340\_GRSN}: V5 (TP1), V3.3\_D (TP2), V3.3\_A (TP10), VBIAS (TP11), the RS-422 and UART lines (TP3 to TP8), the push button (TP9), the distance-sensor signal chain (TP12 to TP17) and ground (TG1, TG2, TGA).
+\item Five LEDs on the control node show the running state, the sensor link, the PC link, faults and
+warnings; the sensor node's LEDs show the selected controller (Section~\ref{sec:fw-panel}).
+\item Every error condition is reported to the PC with its own id, also when it lasted shorter than one
+poll (Section~\ref{sec:fw-errors}).
+\item All measured and computed values are available on the PC for plotting and logging; the control node
+records every \SI{10}{ms} frame for upload.
+\end{itemize}
+
+\subsection{Functional tests}
+The product is verified by the test series of Part~\ref{part:tests} (overview in
+Table~\ref{tab:sys-series}):
+\begin{itemize}[nosep,leftmargin=*]
+\item Supply rail voltages, ripple and current, compared with the estimates in
+Section~\ref{sec:current-estimate} (series H3, H4).
+\item Timer output and the RS-422 and PC links, with signal quality and latency (series H1, H2).
+\item Distance-sensor characteristic, output steps and accuracy against a ruler (series S2, F1, F2).
+\item Plant identification by an open-loop step response (series S3, F6).
+\item Closed-loop step response, holding accuracy and tracking of a moving object (series S4, F3, F4).
+\item Emergency stop and fault injection: disconnecting the sensor link, losing the PC link, an un-homed
+drive, a target out of range (series S1, S5, F5).
+\item A long run of normal use (series F7).
+\end{itemize}
+
+\subsection{Block diagram}
+Figure~\ref{fig:systemskjema} shows the two nodes in detail, with the peripherals each one uses, the RS-422 link between them, and the power chain from the \SI{24}{\volt} supply down to \SI{3.3}{\volt}.
+
+\begin{figure}[H]\centering
+\IfFileExists{figures/systemdesign-blokkskjema.png}{%
+  \includegraphics[width=\linewidth]{figures/systemdesign-blokkskjema.png}}{%
+  \fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+  \texttt{figures} folder:\\[4pt]\texttt{systemdesign-blokkskjema.png}}}}
+\caption{Block diagram of the sensor node and the control node, with the interfaces and the power chain. Illustrated with the help of Claude.}
+\label{fig:systemskjema}
+\end{figure}

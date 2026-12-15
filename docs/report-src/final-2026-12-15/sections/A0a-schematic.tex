@@ -1,0 +1,37 @@
+\section{Schematic of ELE340\_GRSN}\label{app:sch}
+
+This appendix contains our redrawn schematic of ELE340\_GRSN. Figure~\ref{fig:sch-full} shows the
+complete schematic. Its sub-circuits are described in Section~\ref{sec:grsn}, and the choices we made
+when drawing it in Section~\ref{sec:lay-schematic}. Five components had no symbol in the KiCad library;
+Table~\ref{tab:lay-symbols} lists the pins of the symbols we drew ourselves, with the pin numbers from
+the datasheet of the exact part number, and Figure~\ref{fig:sch-symbols} shows them.
+
+\begin{figure}[p]
+\centering
+\IfFileExists{figures/sch_full.pdf}{%
+\includegraphics[angle=90,width=\linewidth,height=0.88\textheight,keepaspectratio]{figures/sch_full.pdf}%
+}{\fbox{\parbox{0.8\linewidth}{\centering Missing: figures/sch\_full.pdf}}}
+\caption{The complete schematic of ELE340\_GRSN (one A3 sheet), plotted from KiCad.}
+\label{fig:sch-full}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Pins of the five schematic symbols we drew ourselves.}
+\label{tab:lay-symbols}
+\begin{tabular}{@{}p{0.22\linewidth}p{0.70\linewidth}@{}}
+\toprule
+Component & Pins \tabularnewline
+\midrule
+U1 LM22670 & \raggedright 1 BOOT, 2 NC, 3 RT/SYNC, 4 FB, 5 EN, 6 GND, 7 VIN, 8 SW, 9 thermal pad \tabularnewline
+U2 MC33275 & \raggedright 1 VIN, 2 GND, 3 VOUT, 4 GND (tab) \tabularnewline
+U4 REF2033 & \raggedright 1 VBIAS, 2 GND, 3 EN, 4 IN, 5 VREF \tabularnewline
+U6 LT1789-1 & \raggedright 1 and 8 RG, 2 $-$IN, 3 $+$IN, 4 $-$VS, 5 REF, 6 OUT, 7 $+$VS \tabularnewline
+TVS2--TVS7 PESD3V3U1UT & \raggedright 1 cathode, 2 cathode, 3 common anode \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\reportfigure[\linewidth]{sch_custom_symbols.pdf}{The five symbols in our library
+\texttt{ELE340\_symbols}. Red numbers are pin numbers, green text is pin names.\label{fig:sch-symbols}}

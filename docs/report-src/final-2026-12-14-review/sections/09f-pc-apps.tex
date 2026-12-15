@@ -1,0 +1,139 @@
+\section{PC Application}\label{sec:pc-apps}
+
+The distance servo runs without a PC: the operator panels of both nodes start and stop it, select the
+controller and take the zero (Section~\ref{sec:fw-panel}). A PC is needed only for the tasks that
+measure or configure the servo. One Python program, the PC application \texttt{pid\_app.py}, covers
+them all; it uses PySide6 for the windows and pyqtgraph for the plots. The PC application talks to the
+control node over USB with Modbus RTU (Section~\ref{sec:fw-modbus}) and finds the control node by
+itself: whenever a USB-serial converter FT232R is plugged in, the application connects to it. This
+section describes the operation modes of the PC application, its errors window and its structure.
+
+\subsection{Operation Modes}\label{sec:pc-app-modes}
+
+The top bar of the window holds the dropdown ``Operation mode'', the connection, the servo state, the
+distance and the position of the linear motor. The mode can be changed only while nothing runs. The
+button ``Rig\ldots'' opens a dialog with the stroke and the button ``Take zero here'', which writes the
+stroke after the LinMot drive has been homed (Section~\ref{sec:fw-linmot-zero}). The PC application has
+four operation modes: Operate, Compare, Step response and Calibrate.
+
+Operate runs the servo until it is stopped. Figure~\ref{fig:pc-operate} shows the Operate mode on the
+simulator. The operator sets the desired distance (300--\SI{1000}{mm}), selects the controller from the
+list stored in the control node (Section~\ref{sec:ctrl-list}), and starts and stops the servo. The
+buttons Edit, Add and Delete change the controller list while the servo is stopped. The PC application
+keeps no copy of the list, and it refuses a controller with the same settings as another one. The
+charts show the last \SI{30}{s} of the distance and of the speed command. The collapsible card
+``Targets'' shows the performance targets P1--P6 (Section~\ref{sec:targets}) of the selected controller
+and starts Measure, which runs the same test sequence for every controller. In this sequence, the servo
+holds \SI{500}{mm} for \SI{13}{s} with the target still, steps to \SI{450}{mm} and back, \SI{4}{s} at
+each distance, and stops. The PC application computes P1--P3 from the recorded steps and P5 from the
+last \SI{10}{s} of the hold, and P4 and P6 from the plant model with the gains of the controller
+(Section~\ref{sec:ctrl-demo}). Every run is logged to a CSV file from the recorder of the control node
+(Section~\ref{sec:fw-linmot-rec}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/pc-operate.png}
+\caption{Operate mode on the simulator: the flagship controller holds \SI{500}{mm} while the target
+moves by $\pm\SI{60}{mm}$ with a period of \SI{4}{s} (from 4 to \SI{20}{s}). Left: desired distance,
+controller, Start/Stop and the targets of the selected controller from its last Measure (green ticks:
+met). Right: distance (blue) and desired distance (dashed), and the speed command below; time axis in
+the time of the control node.}
+\label{fig:pc-operate}
+\end{figure}
+
+Compare puts the measured controllers side by side, as Figure~\ref{fig:pc-compare} shows. It holds the
+settings of the selected controller, which can be changed and saved into the list, the Measure button,
+the two steps of every ticked measurement on top of each other, and a table of the targets with one
+column per controller.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/pc-compare.png}
+\caption{Compare mode on the simulator with the three preset controllers measured (blue 1: Kalman filter
+and Smith predictor, $K_p = 8$; red 2: low-pass, $K_p = 4$; green 3: Kalman filter without Smith
+predictor, $K_p = 3$). Left: settings of the selected controller and the list of measurements. Right: the
+\SI{500}{} $\rightarrow$ \SI{450}{} $\rightarrow$ \SI{500}{mm} steps of Measure (desired distance dashed),
+the speed command, and the targets with a tick (met) or a cross (missed) per controller. The rig results
+are in Section~\ref{sec:ctrl-demo}.}
+\label{fig:pc-compare}
+\end{figure}
+
+Step response identifies the plant (Section~\ref{sec:ctrl-ident}). Figure~\ref{fig:pc-step} shows it
+after three runs. The mode runs a series of open-loop runs at the chosen speed, fits each run when it
+ends, overlays the ticked runs with their mean, and shows the plant gain $K$ and the dead time $\tau$ as
+mean $\pm$ standard deviation. The button ``Use for the model'' builds the plant model from the ticked
+runs, which then gives P4 and P6 and drives the simulator.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/pc-step.png}
+\caption{Step response mode on the simulator after three runs at \SI{100}{mm/s}. Left: speed, travel
+and number of runs, the runs with $K$ and $\tau$ of each fit, and the plant as mean $\pm$ standard
+deviation; ``Use for the model'' builds the model from the ticked runs. Right: the change of the
+distance in every run (dots, one color per run) after the speed step at $t = 0$, and the mean fit
+(black line).}
+\label{fig:pc-step}
+\end{figure}
+
+Calibrate measures the curve of the distance sensor with the linear motor as the ruler, fits it and
+writes it to the control node (Section~\ref{sec:fw-sensor-cal}). Figure~\ref{fig:pc-calibrate} shows
+the mode with a stored calibration opened from its file.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/pc-calibrate.png}
+\caption{Calibrate mode with the calibration of 17 November 2026 opened from its file. Left: the sweep
+settings, the error of the curve (RMS and maximum) and its valid range, the polynomial degree and
+``Write to control node''. Right: measured voltage over the distance (gray) with the fitted curve
+(blue), and the error of the curve over the distance below. The State badge is red because an error
+occurred since the last Clear (Figure~\ref{fig:pc-errors}).}
+\label{fig:pc-calibrate}
+\end{figure}
+
+\subsection{Errors Window}\label{sec:pc-app-errors}
+
+The control node reports each error condition as one bit, both while it is active and latched until the
+PC application clears it (Section~\ref{sec:fw-err-ids}). The PC application turns the State badge red
+while a condition that blocks running or holds the servo is active or has occurred since the last Clear,
+and orange for warnings only. A click on the badge opens the errors window, shown in
+Figure~\ref{fig:pc-errors}. It lists every condition by name, the active ones first, then the ones that
+occurred and cleared, each with its time, its effect and what to do. Clear forgets the cleared entries,
+in the PC application and in the control node. The names and texts are kept in the PC application only,
+so the firmware sends just the bits, and the wording can change without new firmware.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/pc-errors.png}
+\caption{Errors window on the simulator after the target was moved out of reach, too far and too close
+while the servo ran. Each entry gives the condition, when it occurred, its effect (all three hold the
+movable platform still) and what to do.}
+\label{fig:pc-errors}
+\end{figure}
+
+\subsection{Structure}\label{sec:pc-app-structure}
+
+Five design choices shape the PC application. First, one worker thread owns the serial link: it does
+the polling, the runs of every mode and the writes to the control node, so the window never waits for
+the link. The module \texttt{servo\_link.py} holds the register map and the error names, and it has to
+match the register map of the firmware (Table~\ref{tab:fw-regs}).
+
+Second, the PC application keeps one measurement per controller. Every Measure is saved at once to a
+file named after the settings of the controller, for example
+\texttt{kalman-smith\_\allowbreak kp8\_\allowbreak ti0\_\allowbreak td0\_\allowbreak sa300.json}. Measuring again replaces the file, and Operate and
+Compare show the same data.
+
+Third, a simulator, \texttt{servo\_sim.py}, can replace the control node, the linear motor and the
+sensor behind the same interface. It runs the controllers of the firmware, stepped every \SI{1}{ms}, the
+speed and acceleration limits of the linear motor, the hold of the sensor output of
+28.7--\SI{47.9}{ms} with frame noise and a slow drift, the error bits and the recorder. We tested the PC
+application, its modes and the calibration against the simulator before they ran on the rig.
+
+Fourth, the PC application offers its functions as tools over HTTP, reachable only on the PC itself
+(port 8773), for example ``take the zero'', ``Measure'' or ``screenshot''. Our scripts and the AI
+assistant Claude Code~\cite{sw-claudecode} used these tools to run test series and to take the
+screenshots in this report (Section~\ref{sec:ai}). The tools that move the rig were only run with a
+person at it.
+
+Fifth, a separate command-line tool, \texttt{bringup.py}, supports the first start of a rig: single moves
+of the linear motor, and checks of the sensor link and of the voltage noise, before any calibration
+exists.

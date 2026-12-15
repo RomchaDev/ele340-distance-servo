@@ -1,0 +1,136 @@
+\section{Test Strategy and Quantitative Targets}\label{sec:targets}
+
+The finished distance servo is tested against the functions of Table~\ref{tab:functions} and against
+quantitative targets for its performance. This section describes how the servo gives access for
+testing, which test series verify it, and which targets the closed-loop tests must meet.
+
+\subsection{Test Access and Diagnostics}\label{sec:test-access}
+The servo was designed so that its signals and states can be checked during the tests, with and
+without the PC:
+\begin{itemize}[nosep,leftmargin=*]
+\item Test points on \texttt{ELE340\_GRSN} give access to the supply rails V5 (TP1), V3.3\_D (TP2),
+V3.3\_A (TP10) and VBIAS (TP11), the RS-422 and UART lines (TP3 to TP8), the stop button (TP9), the
+analog chain of the distance sensor (TP12 to TP17) and ground (TG1, TG2, TGA). Their places are shown in
+the schematic in Appendix~\ref{app:sch}.
+\item Five LEDs on the control node show the running state, the sensor link, the PC link, faults and
+warnings, and the sensor node's LEDs show the selected controller (Section~\ref{sec:fw-panel}).
+\item Every error condition is reported to the PC application with its own error id, also when it
+lasted shorter than one poll of the PC application (Section~\ref{sec:fw-errors}).
+\item All measured and computed values are available in the PC application for plotting and logging,
+and the control node records every \SI{10}{ms} frame for upload.
+\end{itemize}
+
+\subsection{Test Series}\label{sec:test-strategy}
+Part~\ref{part:tests} verifies the servo in test series, from the hardware of each board to the
+assembled servo (overview in Table~\ref{tab:sys-series}). The hardware test series HT1--HT4 cover the
+timer output, the RS-422 and PC links with their signal quality and latency, and the voltage, ripple
+and current of the supply rails, compared with the estimates of Section~\ref{sec:current-estimate}. The
+system test series ST1--ST5 cover the error paths, the distance sensor's characteristic and output
+steps, the identification of the plant by an open-loop step response, the closed-loop performance and
+the error indication. The final test series FT1--FT7 repeat the calibration, measure the accuracy of
+the distance against a ruler, repeat the closed-loop measurements with the final calibration, test the
+stop button and the fault reactions while the servo runs, and end with a long run of normal use.
+
+\subsection{Quantitative Targets}\label{sec:targets-perf}
+The performance targets in Table~\ref{tab:targets-perf} are derived from datasheets, the known limits
+of the system and the design method, and all apply at a desired distance of 450--\SI{550}{mm}. The
+results of the closed-loop tests of the final servo and their comparison with these targets are
+presented in Section~\ref{sec:ctrl-tests}.
+
+The expected closed-loop behavior follows from the delays and the gain of the loop. The distance
+sensor updates its output every \SI{38.3}{ms} and holds it in between~\cite[Fig.~1,
+p.~4]{ds-gp2y0a02}. The \SI{40}{Hz} filter, one voltage frame every \SI{10}{ms} and the control
+node's \SI{1}{ms} operations add a few milliseconds, so the dead time of the measurement is expected
+at 40--\SI{60}{ms}; the course lecture on the control system expects about \SI{40}{ms} in the sensor
+alone~\cite{lec1028-pid}. With half the \SI{10}{ms} control period for the zero-order hold of the
+controller output, the design delay is $\theta \approx \SI{65}{ms}$, and the largest about
+\SI{0.1}{s}. The linear motor moves a fixed distance per step pulse, so the plant gain is expected near
+$K = 1$. SIMC tuning~\cite{skogestad2003,lec1104-simc} with the closed-loop time constant
+$T_c = \theta$ then gives a proportional gain $K_p = 1/(2K\theta) \approx \SI{7.7}{s^{-1}}$. The sensor
+noise is expected at $\varepsilon \approx \SI{3}{mm}$ at \SI{500}{mm}
+(Section~\ref{sec:fw-sensor-noise}). A target that stops is noticed by the controller one blind time
+$t_b$ later, which is the dead time plus the time to detect the change: about \SI{0.1}{s}, and
+\SI{0.13}{s} at the largest delay.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Performance targets, at a desired distance of 450--\SI{550}{mm}.}
+\label{tab:targets-perf}
+\begin{tabular}{l p{0.21\linewidth} p{0.45\linewidth} p{0.16\linewidth}}
+\toprule
+ID & Target & Derivation & Test \\ \midrule
+P1 & \raggedright Rise time (10--\SI{90}{\percent}) of a \SI{50}{mm} setpoint step $\le \SI{0.3}{s}$ &
+\raggedright The SIMC closed loop is first order with $T_c = \theta$ after the dead time~\cite{skogestad2003}, so
+10--\SI{90}{\percent} takes $2.2\,T_c \approx \SI{0.15}{s}$; the rest is margin for the
+acceleration limit of \SI{5000}{mm/s^2} that the control node applies to the speed command, and for the
+slower end. &
+\raggedright \SI{50}{mm} setpoint step (Measure) \tabularnewline
+P2 & \raggedright Overshoot $\le \SI{5}{mm}$ after a setpoint step and after a moving target stops &
+\raggedright After a stop the movable platform runs on at the speed it followed blindly for $t_b$. That speed is
+limited to $\varepsilon/t_b = \SI{30}{mm/s}$, which at the largest delay gives
+$\SI{30}{mm/s}\cdot\SI{0.13}{s} \approx \SI{4}{mm}$, rounded up. & \raggedright same, and hand
+tests \tabularnewline
+P3 & \raggedright Settling time $\le \SI{1}{s}$ & \raggedright The fast part settles within a few $T_c$;
+the rest is margin for the sensor's steps. Settled = staying within $\pm$ the larger of \SI{5}{\percent}
+of the step and three times the standstill wander. & \raggedright same \tabularnewline
+P4a & \raggedright Steady lag $\le \SI{8}{mm}$ behind a target at \SI{30}{mm/s} & \raggedright A P
+controller lags $v/(K K_p)$, \SI{4}{mm} at \SI{30}{mm/s}; doubled for the deadbands and the sensor's
+steps. Steady lag = mean error over the last \SI{1}{s} of a \SI{3}{s} move at constant speed. &
+\raggedright computed from the plant model, hand tests \tabularnewline
+P4b & \raggedright Steady lag $\le \SI{25}{mm}$ behind a target at \SI{100}{mm/s} & \raggedright Same
+formula, \SI{13}{mm}, doubled. & \raggedright same \tabularnewline
+P5 & \raggedright Fixed target: steady-state error $\le \SI{3}{mm}$, speed jitter $\le \SI{10}{mm/s}$ &
+\raggedright An integrating plant with a P controller leaves no lasting offset beyond the sensor noise
+$\varepsilon$; a platform that visibly jitters at a still target is not acceptable. Jitter = standard
+deviation of the speed command. & \raggedright hold before the step (Measure) \tabularnewline
+P6a/b & \raggedright Phase margin $\ge \SI{45}{\degree}$ at the design delay, $\ge \SI{30}{\degree}$ at
+the largest & \raggedright Usual design range for a well-damped loop~\cite{astrom2006}. With a Smith predictor the dead time is
+out of the loop, so the margin is rated at the residual delay: 7.5 and \SI{27.5}{ms}. & \raggedright
+computed with the measured delay \tabularnewline
+P6c & \raggedright Worst amplification of target motion $\le 1.4$ & \raggedright The distance must not
+swing more than \SI{3}{dB} beyond a target that swings, at any frequency; the target is seen one dead time
+late even with a Smith predictor (Section~\ref{sec:ctrl-margins}). & \raggedright computed \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+P4 cannot be measured with a fixed target and the rig has no second sensor, so it is computed from the
+plant model with the sensor's noise and output steps (Section~\ref{sec:ctrl-model}), and the hand tests
+check it. Any
+controller that does not overshoot a stop lags at least $v\,t_b - \varepsilon$, so the lag behind a target
+faster than about \SI{30}{mm/s} cannot vanish; P4 limits how much more than that is allowed.
+
+Table~\ref{tab:targets-limits} lists the limits of the finished servo: the ranges, the speed, the
+accuracy and the fault reactions as implemented in the firmware; Table~\ref{tab:targets-check} shows which of them the tests confirm.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Limits of the finished distance servo, as implemented and tested.}
+\label{tab:targets-limits}
+\begin{tabular}{p{0.30\linewidth} p{0.62\linewidth}}
+\toprule
+Quantity & Limit \\ \midrule
+\raggedright Measuring range & \raggedright 180--\SI{1150}{mm}, the calibrated range
+(Section~\ref{sec:fw-sensor-cal}) \tabularnewline
+\raggedright Setpoint range & \raggedright 300--\SI{1000}{mm}; a target closer than about \SI{9}{cm} reads
+as 180--\SI{280}{mm}, so the servo backs away from it \tabularnewline
+\raggedright Measurement accuracy & \raggedright set by the calibration (Section~\ref{sec:fw-sensor-cal}) and by half an
+output step of the sensor, about $\pm\SI{4}{mm}$ at \SI{500}{mm} and $\pm\SI{10}{mm}$ at \SI{750}{mm}
+(Section~\ref{sec:fw-sensor-steps}); measured with a ruler in Section~\ref{sec:sys-final-ruler}
+\tabularnewline
+\raggedright Platform speed and acceleration & \raggedright $\le \SI{500}{mm/s}$ and
+$\le \SI{5000}{mm/s^2}$ (Section~\ref{sec:fw-linmot-drive}), so the fastest target the servo can follow moves
+at \SI{0.5}{m/s} \tabularnewline
+\raggedright Travel & \raggedright the stroke set for the rig, \SI{210}{mm} by default \tabularnewline
+\raggedright Fault reactions & \raggedright distance older than \SI{100}{ms}: speed 0 (hold); sensor link
+lost for \SI{150}{ms}: stop; drive not following, no curve, no zero or stop button pressed: refused and stopped, the
+stop button at once (interrupt); target out of range, or out of reach for \SI{0.5}{s}: hold until it is valid and reachable again;
+PC lost for \SI{1}{s} in the calibration and open-loop test modes: stop
+(Section~\ref{sec:fw-err-classes}) \tabularnewline
+\raggedright Supply current & \raggedright $\le \SI{0.2}{A}$ at \SI{24}{V} for both nodes
+(Section~\ref{sec:grsn}) \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}

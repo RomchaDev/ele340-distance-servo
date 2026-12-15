@@ -1,0 +1,54 @@
+\subsection{Test Setup}
+The equipment and software used during the tests are listed in Table~\ref{tab:equipment}. Each test refers to this table instead of repeating the list.
+
+\begin{table}[H]
+\centering
+\caption{Equipment and software used during testing.}
+\label{tab:equipment}
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Item & Description\\ \midrule
+Microcontroller board & \board\\
+Oscilloscope & Keysight InfiniiVision MSOX3012T, \SI{100}{\mega\hertz}, \SI{5}{\giga Sa\per\second}\\
+Stopwatch & Mobile phone, resolution \SI{0.01}{\second}\\
+Development tool & \cubever\\
+Compiler & arm-none-eabi-gcc 14.3.1 (GNU Tools for STM32)\\
+Programming tool & STM32CubeProgrammer 2.23.0\\
+Python environment & \pythonver\\
+Python packages & pyserial 3.5, matplotlib 3.11.1, numpy 2.5.2\\
+C program file & \texttt{Lokalt styresystem.zip}, the provided C framework\\
+Python program file & \texttt{main\_aks\_xyz\_loggar.py} from \texttt{P3.zip}, the provided Python logger\\
+Serial port & COM6 (FTDI USB-to-UART circuit on the shield board)\\
+Operating system & Windows 11 Pro, 64-bit\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Connection scheme}
+The same physical connection was used in all tests. It is drawn in Figure~\ref{fig:connection} and photographed in Figure~\ref{fig:setup-photo}. Each test refers to these figures and states only which pin the probe was connected to.
+
+\begin{figure}[H]\centering
+\IfFileExists{figures/tilkoblingsskjema.jpg}{%
+  \includegraphics[width=0.88\linewidth,height=.38\textheight,keepaspectratio]%
+  {figures/tilkoblingsskjema.jpg}}{%
+  \fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+  \texttt{figures} folder:\\[4pt]\texttt{tilkoblingsskjema.jpg}}}}
+\caption{Connection scheme used in all tests.}
+\label{fig:connection}
+\end{figure}
+
+\begin{figure}[H]\centering
+\IfFileExists{figures/oppsett-foto.jpg}{%
+  \includegraphics[width=0.88\linewidth,height=.38\textheight,keepaspectratio]%
+  {figures/oppsett-foto.jpg}}{%
+  \fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+  \texttt{figures} folder:\\[4pt]\texttt{oppsett-foto.jpg}}}}
+\caption{Photograph of the physical test setup.}
+\label{fig:setup-photo}
+\end{figure}
+
+The STM32F3 Discovery board is mounted on the UiS shield board. Both boards are connected to the PC: the Discovery board through the ST-LINK USB connector, and the shield board through the FTDI USB connector on the shield. The accelerometer on the Discovery board is an LSM303AGR.\footnote{The provided framework addresses the accelerometer with the older LSM303DLHC driver. The two circuits are register-compatible for the acceleration registers used in this work, so the driver functions work unchanged.}
+
+During oscilloscope measurements, the probe tip is connected to the pin under test on the Discovery board, and the probe ground clip is connected to a GND pin on the same board. The pin used is stated in the header of each test.
+
+The probe was always connected while the board was powered off.

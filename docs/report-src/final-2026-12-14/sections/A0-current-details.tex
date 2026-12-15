@@ -1,0 +1,717 @@
+\section{Current Consumption Details}\label{app:cur}
+
+This appendix holds the estimate behind every value in Section~\ref{sec:task62}: the current of each
+part of ELE340\_GRSN and of the loads connected to it, the current that the amplifier U6 delivers to the
+ADC, the current limits and heating of the regulators, and the capacitors around them. The function of
+each part is described in Section~\ref{sec:grsn}, the basis for the estimates in
+Section~\ref{sec:current-assumptions}.
+
+\subsection{Current per Part}\label{app:cur-parts}
+
+The parts are described in the order loads first, regulators last, so that each regulator section can
+add up the loads it supplies.
+
+\subsubsection{Push-Button Input (SW1)}
+\label{sec:push-button}
+
+\paragraph{Current.} When SW1 is released, no current flows through R6. When it
+is pressed, R6 is connected between V3.3\_D and ground:
+\(\SI{3.3}{V}/\SI{47}{\kilo\ohm}\approx\SI{70}{\micro\ampere}\). The input of
+the microcontroller draws practically no current.
+
+\paragraph{Result.} At most \SI{70}{\micro\ampere} from V3.3\_D, only while the
+button is pressed. This is about \SI{0.1}{\percent} of the total on V3.3\_D
+(Section~\ref{sec:digital-power-supply}), so it is left out of the totals.
+
+\subsubsection{RS-422 Interface (U3)}
+\label{sec:rs422-interface}
+
+\paragraph{Current.} U3 is supplied from V3.3\_D. Its current consists of two
+parts:
+\[
+I_\mathrm{U3} = I_\mathrm{CC} + I_\mathrm{line},
+\qquad
+I_\mathrm{line} = \frac{V_\mathrm{OD}}{R_\mathrm{L}}
+\]
+\begin{itemize}
+\item \(I_\mathrm{CC}\) is the current U3 needs for its own operation:
+\SI{1.1}{mA} typ, \SI{2.2}{mA} max (ADM3488, Table~2, p.~4, driver active,
+no load).
+\item \(I_\mathrm{line}\) is the current the driver pushes through the
+termination resistors. \(V_\mathrm{OD}\) is the driver's differential
+output voltage, i.e.\ the voltage between TX+ and TX\(-\), and
+\(R_\mathrm{L}\) is the total resistance connected between these wires.
+\end{itemize}
+
+\textbf{Load resistance.} Each pair is terminated at both ends
+(Figure~\ref{fig:rs422-termination}). The driver therefore sees three
+resistances in parallel: R3 on its own board, R1 on the other board, and the
+input resistance of the receiver on the other board
+(\(R_\mathrm{IN}\geq\SI{12}{\kilo\ohm}\); ADM3488, Table~2, p.~4):
+\[
+R_\mathrm{L} = \SI{120}{\ohm}\parallel\SI{120}{\ohm}\parallel\SI{12}{\kilo\ohm}
+= \SI{59.7}{\ohm}
+\]
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/cur-rs422-termination.png}
+\caption{Load seen by the RS-422 driver of one board: R3 on its own board,
+R1 and the receiver's input resistance \(R_\mathrm{IN}\) on the other
+board, all in parallel. The same circuit exists in the opposite direction,
+from the other board's driver to R3 and R1 of this board.}
+\label{fig:rs422-termination}
+\end{figure}
+
+\textbf{Typical line current.} The driver is not an ideal voltage source: the
+more current it delivers, the lower its output voltage becomes. The black curve
+in Figure~\ref{fig:adm3488-loadline} shows this relationship, taken from the
+datasheet. The load resistance follows Ohm's law,
+\(I=V_\mathrm{OD}/R_\mathrm{L}\), which is the blue straight line. The driver
+and the load are connected to the same two wires, so they always have the same
+voltage and carry the same current. Only one point satisfies both the driver
+curve and Ohm's law: the point where the two lines cross. At any other voltage
+they disagree. At \SI{1.5}{V}, for example, the driver could deliver about
+\SI{88}{mA}, but the load would only draw \SI{25}{mA}, so the voltage rises
+until the two currents are equal. The lines cross at
+\(V_\mathrm{OD}\approx\SI{2.2}{V}\), which gives
+\(I_\mathrm{line}\approx\SI{37}{mA}\). The datasheet curve shows typical
+behaviour, so this is the typical value.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cur-adm3488-loadline.png}
+\caption{ADM3488 (U3) driver output current versus differential output voltage
+(black; ADM3488, Figure~11, p.~9, typical characteristic). Blue: the
+\SI{59.7}{\ohm} load, \(I=V_\mathrm{OD}/\SI{59.7}{\ohm}\). Red: the
+operating point, \(V_\mathrm{OD}\approx\SI{2.2}{V}\),
+\(I\approx\SI{37}{mA}\).}
+\label{fig:adm3488-loadline}
+\end{figure}
+
+\textbf{Maximum line current.} The datasheet guarantees only a minimum
+\(V_\mathrm{OD}\) (at least \SI{1.5}{V} with a \SI{60}{\ohm} load; ADM3488,
+Table~2, p.~4), not a maximum. The output voltage can, however, never exceed
+the supply voltage of U3, which gives the worst case
+\(I_\mathrm{line}\leq\SI{3.3}{V}/\SI{59.7}{\ohm}=\SI{55.3}{mA}\).
+
+\paragraph{Result.} The RS-422 interface draws
+\(1.1+37=\SI{38.1}{mA}\) typ and \(2.2+55.3=\SI{57.5}{mA}\) max from V3.3\_D.
+This is the same on both nodes, since each node transmits to the other.
+
+\subsubsection{Distance-Sensor Signal Conditioning (U5, U6)}
+\label{sec:distance-sensor-conditioning}
+
+\paragraph{Distance sensor (V5, sensor node only).} The Sharp GP2Y0A02YK0F draws
+an average supply current of \SI{33}{mA} typ, \SI{50}{mA} max (Sharp datasheet,
+``Electro-optical Characteristics'', p.~3, \(V_\mathrm{CC}=\SI{5}{V}\)). The
+sensor draws this current in short pulses, each time its infrared LED fires.
+The datasheet recommends a capacitor of at least \SI{10}{\micro\farad} close to
+the sensor (``Advice for the power supply'', p.~6); on the board this is C13.
+C13 supplies the short pulses, so the regulator only has to deliver the
+average current. The average current is therefore the value that matters for
+the supply, and \SI{50}{mA} is used as maximum.
+
+\paragraph{Filter U5 (MAX7407, V3.3\_A).} The supply current into the VDD pin
+is \SI{2}{mA} typ, \SI{3.5}{mA} max (MAX7407, ``Electrical Characteristics ---
+MAX7404/MAX7407 (continued)'', p.~4, \(V_\mathrm{DD}=\SI{3}{V}\), no load). The
+datasheet gives this current only at \SI{3}{V}; the filter runs at
+\SI{3.3}{V}, which is within its allowed range of \SIrange{2.7}{3.6}{V} (same
+table), so the \SI{3}{V} values are used. The output of U5 feeds only the
+input of U6, which draws practically no current, so the no-load value applies.
+Currents into the other pins:
+\begin{itemize}
+\item SHDN (shutdown) pin: connected to V3.3\_A to keep the filter
+permanently switched on. Its leakage (at most \SI{10}{\micro\ampere}, same
+table) is below \SI{0.3}{\percent} of the supply current and is left out.
+\item OS pin: connected to VBIAS, so its current is counted under VBIAS
+below.
+\item Clock input: driven by the microcontroller, so its current is part of
+the \SI{100}{mA} of the Discovery board.
+\end{itemize}
+
+\paragraph{Amplifier U6 (LT1789, V3.3\_A).} The supply current is
+\SI{67}{\micro\ampere} typ at \SI{25}{\celsius} and \SI{115}{\micro\ampere} max
+over \SIrange{0}{70}{\celsius} (LT1789, ``Electrical Characteristics'',
+pp.~3--4). The part used, LT1789CS8-1, is specified for
+\SIrange{0}{70}{\celsius}, so the maximum over this range is used. The
+current into the REF pin (\SI{2.7}{\micro\ampere}) and into each input (at
+most \SI{40}{nA}) is negligible and left out (LT1789, p.~3). The output drives
+only the ADC input of the microcontroller.
+
+\paragraph{ADC input (MB2 pin 1).} At every conversion, U6 charges the ADC's
+internal sampling capacitor of \SI{5}{pF} typ (STM32F303 datasheet,
+Table~66 ``ADC characteristics'', p.~104). A capacitor that is recharged \(f\) times per
+second draws the same average current as a resistor
+\(R_\mathrm{eq}=1/(f\,C_\mathrm{ADC})\). The sensor node converts at
+\SI{4}{kHz}, so
+\(R_\mathrm{eq}=1/(\SI{4}{kHz}\cdot\SI{5}{pF})=\SI{50}{\mega\ohm}\), and even if
+the capacitor is recharged over the full \SI{3.3}{V} at every conversion, the
+average current is at most \(\SI{3.3}{V}/\SI{50}{\mega\ohm}\approx\SI{66}{nA}\).
+In addition, the pin (PB1) leaks at most \SI{0.2}{\micro\ampere} in analogue
+mode (STM32F303 datasheet, Table~52 ``I/O static characteristics'', p.~85).
+Together this is below \SI{0.3}{\micro\ampere}, about \SI{0.25}{\percent} of the
+\SI{115}{\micro\ampere} maximum supply current of U6, so it is left out. The
+peak current of each charge and whether U6 charges the capacitor in time are
+covered in Section~\ref{app:cur-adc}.
+
+\paragraph{Loads on VBIAS.} VBIAS is \SI{1.65}{V} (REF2033, ``Device Comparison
+Table'', p.~3).
+\begin{itemize}
+\item Divider R11--RP1--R12:
+\(\SI{1.65}{V}/(\SI{20}{\kilo\ohm}+\SI{20}{\kilo\ohm}+\SI{10}{\kilo\ohm})
+=\SI{33}{\micro\ampere}\). The full \SI{20}{\kilo\ohm} of RP1 lies between
+its two end terminals regardless of the wiper position, so the current does
+not depend on how RP1 is set.
+\item OS pin of U5: at most \SI{10}{\micro\ampere} (MAX7407, ``Electrical
+Characteristics --- MAX7404/\allowbreak MAX7407'', p.~3). This is included, because it
+is almost a third of the divider current.
+\item Negative input of U6 (from the RP1 wiper): at most \SI{40}{nA}, left
+out.
+\end{itemize}
+
+\paragraph{Result.} The distance sensor draws \SI{33}{mA} typ and \SI{50}{mA}
+max from V5 (sensor node only). The filter and amplifier draw
+\SI{2.07}{mA} typ and \SI{3.62}{mA} max from V3.3\_A, and the divider and OS
+pin draw \SI{0.03}{mA} typ and \SI{0.04}{mA} max from VBIAS.
+
+\subsubsection{LinMot Card (Control Node Only)}
+\label{sec:linmot-card}
+
+\paragraph{Current.} Each MAX3084 on the card (Figure~\ref{fig:linmot-card}) draws its own supply
+current plus the line current, in the same way as the transceiver on ELE340\_GRSN
+(Section~\ref{sec:rs422-interface}):
+\begin{itemize}
+\item Own supply current \(I_\mathrm{CC}\): \SI{475}{\micro\ampere} typ,
+\SI{1000}{\micro\ampere} max (MAX3084, ``DC Electrical Characteristics
+(continued)'', p.~3, no load). The datasheet covers a family of similar
+chips and gives several values; the highest is used.
+\item Load resistance: R5 (or R6) on the card in parallel with the input
+termination of the LinMot drive, taken as \SI{120}{\ohm}:
+\(R_\mathrm{L}=\SI{120}{\ohm}\parallel\SI{120}{\ohm}=\SI{60}{\ohm}\).
+\item Typical line current: as for the ADM3488
+(Section~\ref{sec:rs422-interface}), the driver and the load share the same
+voltage and current, so the operating point is where the driver curve
+crosses the load line \(I=V_\mathrm{OD}/R_\mathrm{L}\)
+(Figure~\ref{fig:max3084-loadline}). The current axis of this graph is
+logarithmic, so the straight load line appears curved. The crossing gives
+\(V_\mathrm{OD}\approx\SI{2.3}{V}\) and
+\(I_\mathrm{line}\approx\SI{2.3}{V}/\SI{60}{\ohm}\approx\SI{38}{mA}\).
+\item Maximum line current: the datasheet specifies no maximum output
+voltage for a loaded driver. Without any load the output voltage is at most
+\SI{5}{V} (MAX3084, ``DC Electrical Characteristics'', p.~2), so the worst
+case is \(I_\mathrm{line}\leq\SI{5}{V}/\SI{60}{\ohm}=\SI{83.3}{mA}\).
+\item R3 and R4 carry at most \SI{33}{\micro\ampere} each. This current comes
+from the microcontroller pins, so it is part of the \SI{100}{mA} of the
+Discovery board.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{figures/cur-max3084-loadline.png}
+\caption{MAX3084 (U1, U2 on the LinMot card) driver output current versus differential output voltage
+(black; MAX3084, Typical Operating Characteristics, p.~8). Blue: the
+\SI{60}{\ohm} load, \(I=V_\mathrm{OD}/\SI{60}{\ohm}\), curved because the
+current axis is logarithmic. Red: the operating point,
+\(V_\mathrm{OD}\approx\SI{2.3}{V}\), \(I\approx\SI{38}{mA}\).}
+\label{fig:max3084-loadline}
+\end{figure}
+
+\paragraph{Result.} The LinMot card draws
+\(2\times(0.475+38)\approx\SI{77}{mA}\) typ and
+\(2\times(1.0+83.3)=\SI{168.6}{mA}\) max from V5 (control node only).
+
+\subsubsection{Analogue Power Supply and Voltage Reference (U4)}
+\label{sec:analogue-power-supply}
+
+\paragraph{Current.} U4 works as a linear regulator: it passes the current of
+its loads straight through and turns the voltage difference into heat. Its
+input current is therefore the current of its loads plus its own consumption:
+\(I_\mathrm{in}=I_\mathrm{out}+I_\mathrm{own}\).
+\begin{itemize}
+\item Loads: the filter U5 and the amplifier U6 on V3.3\_A, and the divider
+and U5's OS pin on VBIAS (Section~\ref{sec:distance-sensor-conditioning}).
+\item Own consumption: \SI{360}{\micro\ampere} typ, \SI{460}{\micro\ampere}
+max over \SIrange{-40}{125}{\celsius} (REF2033, Section~7.5 ``Electrical
+Characteristics'', ``Power Supply'', p.~5).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Current drawn by U4 (REF2033) from V5, the same on both nodes.
+The loads are described in Section~\ref{sec:distance-sensor-conditioning}.}
+\label{tab:u4-input}
+\begin{tabular}{llrr}
+\toprule
+Output & Component & Typical [mA] & Max [mA] \\
+\midrule
+V3.3\_A & Filter U5 (MAX7407) & 2.00 & 3.50 \\
+& Amplifier U6 (LT1789) & 0.07 & 0.12 \\
+VBIAS & Divider R11--RP1--R12 & 0.03 & 0.03 \\
+& OS pin of U5 & 0.00 & 0.01 \\
+-- & Own consumption of U4 & 0.36 & 0.46 \\
+\midrule
+\multicolumn{2}{l}{\textbf{U4 input current (from V5)}} & \textbf{2.46} & \textbf{4.12} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Result.} U4 draws \SI{2.46}{mA} typ and \SI{4.12}{mA} max from V5.
+
+\subsubsection{Digital 3.3~V Supply (U2)}
+\label{sec:digital-power-supply}
+
+\paragraph{Current.} Like U4, U2 is a linear regulator, so its input current is
+the current of its loads plus its own consumption. Its only significant load is
+the RS-422 interface (Section~\ref{sec:rs422-interface}); the push button is
+left out (Section~\ref{sec:push-button}).
+
+The own consumption of U2 is called ground current, because it leaves the
+regulator through its GND pin. It rises with the load current, because the
+regulator's internal transistor needs a drive current that grows with the
+current it passes. The datasheet specifies it only without load:
+\SI{125}{\micro\ampere} typ, \SI{200}{\micro\ampere} max (MC33275,
+``Electrical Characteristics'', section ``Current Parameters'', p.~3). Under
+load it is given only as graphs (Figures~\ref{fig:mc33275-fig9}
+and~\ref{fig:mc33275-fig10}):
+\begin{itemize}
+\item At an input voltage of \SI{5}{V} it is \SI{0.84}{mA} at \SI{50}{mA}
+load and \SI{1.82}{mA} at \SI{100}{mA} load (Figure~\ref{fig:mc33275-fig9}).
+Linear interpolation between these points gives \SI{0.67}{mA} at the
+typical load of \SI{38.1}{mA}, and \SI{0.99}{mA} at the maximum load of
+\SI{57.5}{mA}.
+\item The ground current is higher at low temperature. At \SI{0}{\celsius},
+the lowest temperature considered (as for U6), it is about
+\SI{7}{\percent} higher than at \SI{25}{\celsius}
+(Figure~\ref{fig:mc33275-fig10}). The maximum is therefore increased to
+\(0.99\times1.07\approx\SI{1.06}{mA}\).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/cur-mc33275-fig9.png}
+\caption{MC33275 (U2) ground current versus input voltage (MC33275,
+Figure~9, p.~6). Dashed: input voltage \SI{5}{V}. Red:
+\SI{0.84}{mA} at \SI{50}{mA} load and \SI{1.82}{mA} at \SI{100}{mA}
+load.}
+\label{fig:mc33275-fig9}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/cur-mc33275-fig10.png}
+\caption{MC33275 (U2) ground current versus ambient temperature (MC33275,
+Figure~10, p.~6). Red, \SI{50}{mA} curve: \SI{0.95}{mA} at
+\SI{0}{\celsius} and \SI{0.89}{mA} at \SI{25}{\celsius}.}
+\label{fig:mc33275-fig10}
+\end{minipage}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Current drawn by U2 (MC33275) from V5, the same on both nodes.}
+\label{tab:u2-input}
+\begin{tabular}{lrr}
+\toprule
+Component & Typical [mA] & Max [mA] \\
+\midrule
+RS-422 interface U3 (Section~\ref{sec:rs422-interface}) & 38.1 & 57.5 \\
+Own consumption of U2 (ground current) & 0.67 & 1.06 \\
+\midrule
+\textbf{U2 input current (from V5)} & \textbf{38.8} & \textbf{58.6} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Result.} U2 draws \SI{38.8}{mA} typ and \SI{58.6}{mA} max from V5.
+
+\subsubsection{5~V Supply (U1)}
+\label{sec:5v-supply}
+
+\paragraph{Total current on V5.} Table~\ref{tab:v5} adds up everything supplied
+from V5: the loads outside the board, the distance sensor, and the input
+currents of the two \SI{3.3}{V} regulators.
+
+\begin{table}[H]
+\centering
+\caption{Total current on V5 per node. The values of U2 and U4 include
+everything they supply.}
+\label{tab:v5}
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{Sensor node [mA]} & \multicolumn{2}{c}{Control node [mA]} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Component & Typical & Max & Typical & Max \\
+\midrule
+Discovery board and shield (given) & 100 & 100 & 100 & 100 \\
+Distance sensor (Section~\ref{sec:distance-sensor-conditioning}) & 33 & 50 & -- & -- \\
+LinMot card (Section~\ref{sec:linmot-card}) & -- & -- & 77 & 168.6 \\
+U2 input (Table~\ref{tab:u2-input}) & 38.8 & 58.6 & 38.8 & 58.6 \\
+U4 input (Table~\ref{tab:u4-input}) & 2.46 & 4.12 & 2.46 & 4.12 \\
+\midrule
+\textbf{Total V5} & \textbf{174.2} & \textbf{212.7} & \textbf{218.2} & \textbf{331.3} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Current from the 24~V input.} U1 supplies V5 from the
+\SI{24}{V} input. Unlike the linear regulators, a switching regulator does not
+pass its output current through to the input. It converts power: the input
+power equals the output power divided by the efficiency \(\eta\), the fraction
+of the input power that reaches the output. The rest is lost as heat, including
+U1's own consumption. The input current is therefore
+\[
+I_\mathrm{24V} = \frac{\SI{5}{V}\cdot I_\mathrm{5V}}{\eta\cdot\SI{24}{V}}.
+\]
+Because the voltage is reduced from \SI{24}{V} to \SI{5}{V}, the input current
+is much lower than the output current. For example, the sensor node draws
+\SI{174.2}{mA} at \SI{5}{V}, i.e.\ \SI{0.87}{W}. At \(\eta=\SI{70}{\percent}\),
+U1 takes \(\SI{0.87}{W}/0.7=\SI{1.24}{W}\) from the input, which at \SI{24}{V}
+is only \SI{51.9}{mA}.
+
+The efficiency is read from Figure~\ref{fig:lm22670-fig1}. On the \SI{24}{V}
+curve it is about \SI{74}{\percent} at \SI{0.25}{A}. The efficiency falls at
+low load, and the V5 currents here (\SIrange{0.17}{0.33}{A}) are at the low end
+of or below the plotted range, so \(\eta=\SI{70}{\percent}\) is used. The graph
+is for a \SI{3.3}{V} output. With a \SI{5}{V} output the efficiency is
+normally higher, because most losses stay roughly the same while more power is
+delivered, so this estimate is on the safe side. U1's own consumption (quiescent
+current, \SI{3.4}{mA} typ; LM22670, Section~6.6 ``Electrical
+Characteristics'', p.~5) is part of the losses included in \(\eta\), so it is
+not added separately.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{figures/cur-lm22670-fig1.png}
+\caption{LM22670 (U1) efficiency versus output current (LM22670, Figure~1, p.~6;
+output voltage \SI{3.3}{V}). Red: \SI{74}{\percent} at \SI{0.25}{A} on the
+\(V_\mathrm{IN}=\SI{24}{V}\) curve.}
+\label{fig:lm22670-fig1}
+\end{figure}
+
+\paragraph{Result.} U1 draws \SI{51.9}{mA} typ and \SI{63.3}{mA} max from the
+\SI{24}{V} supply on the sensor node, and \SI{65.0}{mA} typ and \SI{98.6}{mA}
+max on the control node.
+
+\subsection{Current from the Amplifier U6 into the ADC}\label{app:cur-adc}
+
+U6 (LT1789) drives the ADC input PB1 through MB2 pin~1 directly, without a series resistor or a
+capacitor (Figure~\ref{fig:sch-analog}). ADC3 converts PB1 with 12 bits once per
+rising edge of TIM4, at \SI{4}{kHz}, with a sampling time \(t_\mathrm{S}\) of 181.5 ADC cycles,
+\SI{2.52}{\micro\second} at \SI{72}{MHz} (Section~\ref{sec:fw-cubemx-timers}). At the start of
+\(t_\mathrm{S}\) the ADC connects its sampling capacitor (\(C_\mathrm{ADC}=\SI{5}{pF}\) typ; STM32F303
+datasheet, Table~66 ``ADC characteristics'', p.~104) to PB1, and U6 has to charge it from the voltage
+it held before to the input voltage before \(t_\mathrm{S}\) ends. This charge flows as a short current
+pulse once per conversion, so the current U6 delivers grows with the sample rate.
+
+\paragraph{Average current.} The charge per conversion is at most \(C_\mathrm{ADC}\cdot\SI{3.3}{V} =
+\SI{16.5}{pC}\), which at \SI{4}{kHz} gives at most \SI{66}{nA}
+(Section~\ref{sec:distance-sensor-conditioning}). With our sampling time, the fastest possible rate is
+one conversion every \(181.5+12.5=194\) cycles (\SI{2.69}{\micro\second}), \SI{371}{kHz}, which would
+raise the average to at most \SI{6.1}{\micro\ampere}, about \SI{9}{\percent} of U6's own supply current
+(\SI{67}{\micro\ampere} typ). Only at the ADC's highest rate of \SI{5.14}{MSPS} (Table~66, shortest
+sampling time) would the worst case, \SI{85}{\micro\ampere}, exceed U6's own supply current.
+
+\paragraph{Charging within the sampling time.} The STM32F303 datasheet does not give the input current
+for different sample rates. Instead, it gives the largest resistance \(R_\mathrm{AIN}\) the source may
+have so that the sampling capacitor still charges to the accuracy of the ADC within \(t_\mathrm{S}\)
+(Table~67 ``Maximum ADC \(R_\mathrm{AIN}\)'', p.~105). The limit grows with the sampling time and
+depends on the resolution and on the channel group. PB1 belongs to the ``other channels'' (Table~67,
+note~3, p.~106: PA2, PA6, PB1, PB12), the group with the lowest limits.
+Table~\ref{tab:cur-rain} gives the 12-bit rows around our setting.
+
+\begin{table}[H]
+\centering
+\caption{Largest source resistance \(R_\mathrm{AIN}\) for 12-bit conversions on the ``other channels''
+(PB1), ADC clock \SI{72}{MHz} (STM32F303xB/xC datasheet, Table~67, p.~105). Bold: the sensor node's
+setting.}
+\label{tab:cur-rain}
+\begin{tabular}{rrr}
+\toprule
+Sampling time [cycles] & \(t_\mathrm{S}\) [\si{\micro\second}] & \(R_\mathrm{AIN}\) max [\si{\kilo\ohm}] \\
+\midrule
+19.5 & 0.27 & 1.5 \\
+61.5 & 0.85 & 4.7 \\
+\textbf{181.5} & \textbf{2.52} & \textbf{15} \\
+601.5 & 8.35 & 47 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+U6 is not a fixed resistance. Within its bandwidth, its feedback holds the output voltage, but a pulse
+as short as \(t_\mathrm{S}\) lies above that bandwidth, where the output behaves like its output
+impedance. This is about \SIrange{4}{5}{\kilo\ohm} between \SI{50}{kHz} and \SI{100}{kHz}, the highest
+frequency the datasheet shows (LT1789, ``Output Impedance vs Frequency'', p.~10, typical
+characteristic at \(V_\mathrm{S}=\SI{5}{V}\), the closest supply to our \SI{3.3}{V}). This is about a
+third of the \SI{15}{\kilo\ohm} allowed at our sampling time, so the capacitor charges completely
+within \(t_\mathrm{S}\). At 61.5 cycles the limit (\SI{4.7}{\kilo\ohm}) would leave no margin, which is
+why the sensor node uses a long sampling time. The current at the start of \(t_\mathrm{S}\) is at most
+\(\SI{3.3}{V}/\SI{4.5}{\kilo\ohm}\approx\SI{0.7}{mA}\), below the \SI{2.2}{mA} that U6 can source
+into a short circuit (LT1789, ``3V and 5V Electrical Characteristics'', row \(I_\mathrm{SC}\), p.~4).
+
+The sample rate is set by the filter clock (Section~\ref{sec:fw-timer}); a faster rate would bring no
+new information, because the sensor updates its output only every \SIrange{28}{48}{ms}. The
+\SI{250}{\micro\second} between two samples would also leave room for the longest setting, 601.5
+cycles, which allows \SI{47}{\kilo\ohm}. We kept 181.5 cycles, because its limit is already three times U6's output impedance.
+
+\subsection{Regulator Limits}\label{app:cur-limits}
+
+For each regulator, this section gives the highest output current it can deliver according to its
+datasheet and the heat it produces at the maximum load from Table~\ref{tab:current-summary}, so that a
+thermal shutdown before the current limit is excluded too.
+
+\subsubsection{5~V Supply (U1)}
+\label{sec:u1-limit}
+
+\paragraph{Rated current.} U1 (LM22670) is specified for load currents up to
+\SI{3}{A} (LM22670, title and Section~3 ``Description'', p.~1).
+
+\paragraph{Current limit.} U1 protects itself by limiting the peak current
+through its internal switch to \(I_\mathrm{CL}=\SI{3.35}{A}\) min over
+\SIrange{-40}{125}{\celsius}, \SI{4.2}{A} typ (LM22670, Section~6.6
+``Electrical Characteristics'', row \(I_\mathrm{CL}\), p.~5). The switch
+current is the current through the inductor L1. This current rises while the
+switch is on and falls while it is off, so it varies around the load current
+(the ripple), and its peak is the load current plus half of the ripple. The
+highest load current before the limit is reached is therefore lower than
+\(I_\mathrm{CL}\) (LM22670, Section~7.4.3 ``Current Limit'', Equation~5,
+p.~12):
+\[
+I_\mathrm{out,max} \approx I_\mathrm{CL}
+- \frac{V_\mathrm{in}-V_\mathrm{out}}{2\,L\,f_\mathrm{sw}}\cdot\frac{V_\mathrm{out}}{V_\mathrm{in}}
+= \SI{3.35}{A} - \frac{\SI{24}{V}-\SI{5}{V}}{2\cdot\SI{100}{\micro\henry}\cdot\SI{500}{kHz}}\cdot\frac{\SI{5}{V}}{\SI{24}{V}}
+\approx \SI{3.35}{A}-\SI{0.04}{A} = \SI{3.31}{A}.
+\]
+\(L=\SI{100}{\micro\henry}\) is L1 (Figure~\ref{fig:sch-supplies}).
+\(f_\mathrm{sw}=\SI{500}{kHz}\) is the switching frequency: the RT/SYNC pin of
+U1 is not connected on the board, and with this pin floating U1 switches at
+its internal frequency of \SI{500}{kHz} typ (LM22670, Section~7.3.3
+``Switching Frequency Adjustment and Synchronization'', p.~10). Even in the
+worst case, the current limit is thus above the rated \SI{3}{A}, so \SI{3}{A}
+is the maximum load current of U1.
+
+\paragraph{Heat.} The power lost in the converter is the difference between
+input and output power. On the control node at maximum load, this is
+\(\SI{24}{V}\cdot\SI{98.6}{mA}-\SI{5}{V}\cdot\SI{331.3}{mA}
+=\SI{2.37}{W}-\SI{1.66}{W}=\SI{0.71}{W}\). Part of it is lost in D1 and L1,
+but even if all of it were lost in U1, its junction (the silicon inside the
+package) would become only
+\(\SI{0.71}{W}\cdot\SI[per-mode=symbol]{60}{\celsius\per\watt}\approx\SI{43}{\celsius}\) warmer
+than the surrounding air. \SI[per-mode=symbol]{60}{\celsius\per\watt} is the thermal resistance
+from junction to air of the package used, HSOP-8 (LM22670, Section~6.5
+``Thermal Information'', DDA package, p.~4). Even at an ambient temperature of
+\SI{70}{\celsius}, the junction stays at about \SI{113}{\celsius}, below the
+maximum operating junction temperature of \SI{125}{\celsius} (LM22670,
+Section~6.4 ``Recommended Operating Conditions'', p.~4).
+
+\paragraph{Result.} U1 can deliver \SI{3}{A}. The maximum load is
+\SI{212.7}{mA} (\SI{7.1}{\percent}) on the sensor node and \SI{331.3}{mA}
+(\SI{11.0}{\percent}) on the control node.
+
+\subsubsection{Digital 3.3~V Supply (U2)}
+\label{sec:u2-limit}
+
+\paragraph{Rated current.} U2 (MC33275) is specified for an output current of
+\SI{300}{mA} (MC33275, ``Maximum Ratings'', row Output Current, p.~2). Its
+internal current limit is \SI{450}{mA} typ (MC33275, ``Electrical
+Characteristics'', row Current Limit, p.~3). No minimum is given for the
+current limit, so \SI{300}{mA} is the maximum load current of U2.
+
+\paragraph{Heat.} A linear regulator turns the voltage difference between its
+input and output into heat, so its temperature can limit the current before
+the current limit does. At maximum load, U2 dissipates
+\[
+P = (V_\mathrm{in}-V_\mathrm{out})\,I_\mathrm{out} + V_\mathrm{in}\,I_\mathrm{GND}
+= (\SI{5}{V}-\SI{3.3}{V})\cdot\SI{57.5}{mA} + \SI{5}{V}\cdot\SI{1.06}{mA}
+\approx \SI{0.10}{W},
+\]
+where \(I_\mathrm{GND}\) is the ground current from
+Section~\ref{sec:digital-power-supply}. U2 is the SOT-223 version (suffix ST
+in MC33275ST-3.3T3G), whose thermal
+resistance from junction to air is \SI[per-mode=symbol]{245}{\celsius\per\watt} (MC33275,
+``Maximum Ratings'', Case 318E (SOT-223), p.~2). The junction therefore
+becomes about \(\SI{0.10}{W}\cdot\SI[per-mode=symbol]{245}{\celsius\per\watt}\approx\SI{25}{\celsius}\)
+warmer than the air, far below the maximum junction temperature of
+\SI{150}{\celsius} (same table). At \SI{25}{\celsius} ambient, the package
+can dissipate at most
+\((\SI{150}{\celsius}-\SI{25}{\celsius})/\SI[per-mode=symbol]{245}{\celsius\per\watt}\approx\SI{0.5}{W}\),
+which at a voltage difference of \SI{1.7}{V} corresponds to about
+\SI{300}{mA}. The full rated current is therefore only available at room
+temperature; at the actual load this does not matter.
+
+\paragraph{Result.} U2 can deliver \SI{300}{mA}. The maximum load is
+\SI{57.5}{mA} (\SI{19.2}{\percent}) on both nodes.
+
+\subsubsection{Analogue Power Supply and Voltage Reference (U4)}
+\label{sec:u4-limit}
+
+\paragraph{Rated current.} U4 (REF2033) can deliver \SI{20}{mA} from each of
+its two outputs, V3.3\_A and VBIAS (REF2033, Section~9.3.3 ``Load Current'',
+p.~17). Both outputs are protected by a short-circuit current limit of
+\SI{50}{mA} typ (REF2033, Section~7.5 ``Electrical Characteristics'', row
+\(I_\mathrm{SC}\), p.~5).
+
+\paragraph{Heat.} U4 dissipates
+\((\SI{5}{V}-\SI{3.3}{V})\cdot\SI{3.62}{mA}
++(\SI{5}{V}-\SI{1.65}{V})\cdot\SI{0.04}{mA}
++\SI{5}{V}\cdot\SI{0.46}{mA}\approx\SI{9}{mW}\), where the last term is its
+own consumption (Table~\ref{tab:u4-input}). With a thermal resistance of
+\SI[per-mode=symbol]{193.6}{\celsius\per\watt} (REF2033, Section~7.4 ``Thermal Information'',
+p.~4), this heats the junction by less than \SI{2}{\celsius}, which is
+negligible.
+
+\paragraph{Result.} U4 can deliver \SI{20}{mA} from each output. The maximum
+load is \SI{3.62}{mA} (\SI{18.1}{\percent}) on V3.3\_A and \SI{0.04}{mA}
+(\SI{0.2}{\percent}) on VBIAS, on both nodes.
+
+\subsection{Capacitor Setup}\label{app:cur-caps}
+
+This section compares the capacitors around U1, U2 and U4
+(Figure~\ref{fig:sch-supplies}) with the setup recommended in their
+datasheets, and describes the consequences of each deviation. The capacitors have three
+functions:
+\begin{itemize}
+\item An \textbf{input capacitor} supplies the fast current changes drawn
+by the regulator, so the supply line only has to deliver the average
+current.
+\item An \textbf{output capacitor} keeps the output voltage steady when the
+load current changes. In a regulator, it is also part of the control
+loop, so its value decides whether the regulator is stable. An unstable
+regulator oscillates: its output voltage swings instead of staying
+constant.
+\item A small \textbf{bypass capacitor} (\SIrange{0.1}{1}{\micro\farad})
+placed close to a pin removes high-frequency disturbances that a
+larger capacitor does not remove as well.
+\end{itemize}
+
+\subsubsection{5~V Supply (U1)}
+\label{sec:u1-capacitors}
+
+\paragraph{Recommended setup} (LM22670, Section~8.2.1.2 ``Detailed Design
+Procedure'', pp.~18--19, and Section~9 ``Power Supply Recommendations'',
+p.~20):
+\begin{itemize}
+\item Input: sized for the input ripple (Equation~14, p.~18). The
+datasheet sets no ripple limit. Its example for \SI{3}{A} uses
+\SI{6.8}{\micro\farad} (Figure~19, p.~17), which gives a ripple of
+\(V_\mathrm{ri}\approx I_\mathrm{out}/(4\,f_\mathrm{sw}\,C_\mathrm{in})
+=\SI{3}{A}/(4\cdot\SI{500}{kHz}\cdot\SI{6.8}{\micro\farad})\approx\SI{0.22}{V}\).
+For the same ripple at the maximum load of \SI{331.3}{mA}, the required
+capacitance is
+\(C_\mathrm{in}\approx\SI{331.3}{mA}/(4\cdot\SI{500}{kHz}\cdot\SI{0.22}{V})\approx\SI{0.75}{\micro\farad}\).
+In addition, a small \SIrange{0.47}{1}{\micro\farad} capacitor directly
+at the VIN and GND pins and, if the supply is more than a few inches
+away, a \SI{47}{\micro\farad} or \SI{100}{\micro\farad} capacitor.
+\item Bootstrap: \SI{10}{nF} between BOOT and SW.
+\item Output: typically \SI{100}{\micro\farad} or more. For stability,
+the product of inductance and output capacitance should be about
+\(1.1\times10^{-9}\) (Section~7.3.6, Equation~3, p.~11). With
+L1 = \SI{100}{\micro\henry}, this gives
+\(C_\mathrm{out}\approx1.1\times10^{-9}/\SI{100}{\micro\henry}=\SI{11}{\micro\farad}\).
+\end{itemize}
+
+\paragraph{Board setup.}
+\begin{itemize}
+\item Input: C1 (\SI{4.7}{\micro\farad}) and C2 (\SI{1}{\micro\farad}).
+\item Bootstrap: C3 (\SI{10}{nF}).
+\item Output: C4 (\SI{10}{\micro\farad}), with L1 = \SI{100}{\micro\henry}.
+\end{itemize}
+
+\paragraph{Differences and consequences.}
+\begin{itemize}
+\item \textbf{No \SI{47}{\micro\farad} or \SI{100}{\micro\farad}
+capacitor at the input.} The \SI{24}{V} arrives through a cable, which
+has inductance. Together with the small input capacitors, it forms a
+resonant circuit that is hardly damped, so the input voltage can
+overshoot when the supply is plugged in. The large capacitor would damp
+this ringing (LM22670, Section~8.2.1.2.3, p.~19). The suppressor diode
+TVS1 limits such voltage spikes.
+\item \textbf{C4 is \SI{10}{\micro\farad} instead of the typical
+\SI{100}{\micro\farad}.} The typical value applies to designs with a small
+inductor, such as the \SI{3}{A} example with \SI{8.2}{\micro\henry}. For
+L1 = \SI{100}{\micro\henry}, the stability rule gives
+\SI{11}{\micro\farad}, so C4 matches the value calculated for this board.
+The output ripple also stays small, because the large inductor keeps the
+ripple current low. The only consequence of the small capacitance is a
+slower response to sudden load changes (LM22670, Section~8.2.1.2.2
+``Inductor'', p.~18), which are small on this board.
+\item C1 and C2 follow the recommendations. Together they have
+\SI{5.7}{\micro\farad}, well above the required \SI{0.75}{\micro\farad},
+so the input ripple is only
+\(\SI{331.3}{mA}/(4\cdot\SI{500}{kHz}\cdot\SI{5.7}{\micro\farad})\approx\SI{29}{mV}\)
+(\SI{0.1}{\percent} of \SI{24}{V}).
+\item C3 follows the recommendation. It is fully recharged in every
+switching cycle only if the load is at least about \SI{5}{mA} (LM22670,
+Section~7.3.5 ``Boot-Strap Supply'', p.~11); the load on V5 is always
+above \SI{100}{mA}.
+\end{itemize}
+
+\subsubsection{Digital 3.3~V Supply (U2)}
+\label{sec:u2-capacitors}
+
+\paragraph{Recommended setup} (MC33275, ``Applications Information'',
+``External Capacitors'', p.~8):
+\begin{itemize}
+\item Output: at least \SI{0.33}{\micro\farad} for the \SI{3.3}{V}
+version, as close as possible to U2 (at least \SI{0.68}{\micro\farad} if
+further away than \SI{2}{cm}).
+\item Input: at least \SI{0.33}{\micro\farad} directly at the input pin,
+to improve the response to load changes and to reduce the sensitivity to
+long supply wiring.
+\end{itemize}
+
+\paragraph{Board setup.}
+\begin{itemize}
+\item Input: C5 (\SI{10}{\micro\farad}) and C6 (\SI{100}{nF}).
+\item Output: C7 (\SI{100}{nF}) and C8 (\SI{10}{\micro\farad}).
+\end{itemize}
+
+\paragraph{Differences and consequences.} There is no deviation. Input and
+output capacitance are well above the recommended minimum. C8 alone also
+meets the \SI{0.68}{\micro\farad} required if the output capacitor is further
+than \SI{2}{cm} from U2, so the placement is not critical. The larger output
+capacitance improves the response to load changes and reduces the output noise
+(MC33275, ``Output Noise'', p.~8).
+
+\subsubsection{Analogue Power Supply and Voltage Reference (U4)}
+\label{sec:u4-capacitors}
+
+\paragraph{Recommended setup} (REF2033, Section~11 ``Power-Supply
+Recommendations'', p.~24, Section~12.1 ``Layout Guidelines'', p.~25, and
+Section~7.5 ``Electrical Characteristics'', ``Capacitive Load'', p.~5):
+\begin{itemize}
+\item Input: a bypass capacitor of \SIrange{0.1}{10}{\micro\farad}.
+\item A \SI{0.1}{\micro\farad} capacitor at each of VIN, VREF and VBIAS,
+close to the device.
+\item Each output is stable with \SIrange{0}{10}{\micro\farad}.
+\end{itemize}
+
+\paragraph{Board setup.}
+\begin{itemize}
+\item Input: C10 (\SI{100}{nF}).
+\item VREF output (V3.3\_A): C11 (\SI{100}{nF}) and C12
+(\SI{10}{\micro\farad}).
+\item VBIAS output: no capacitor.
+\end{itemize}
+
+\paragraph{Differences and consequences.}
+\begin{itemize}
+\item \textbf{VREF: \SI{10.1}{\micro\farad} in total, slightly above the
+maximum of \SI{10}{\micro\farad}.} Above this value, the datasheet does
+not guarantee stability (REF2033, Section~7.5, ``Capacitive Load'', p.~5). The excess is only \SI{1}{\percent}, which is
+within the tolerance of the capacitors, so an actual problem is unlikely.
+If U4 did oscillate, the oscillation on V3.3\_A would disturb the sensor
+signal through the supply of the filter U5 and the amplifier U6.
+\item \textbf{VBIAS: the recommended \SI{0.1}{\micro\farad} capacitor is
+missing.} This does not affect stability, since U4 is stable without an output capacitor (REF2033,
+Section~7.5 ``Electrical Characteristics'', ``Capacitive Load'', p.~5). However, high-frequency disturbances on VBIAS are not
+filtered: without a capacitor, the output impedance of VBIAS at
+\SI{100}{kHz} is about \SI{20}{\ohm}, compared with below \SI{1}{\ohm}
+with a capacitor (REF2033, Figure~37, p.~12). Such disturbances reach the
+sensor signal directly, because VBIAS sets the operating point of the filter U5 and
+the reference voltage of the amplifier U6
+(Section~\ref{sec:grsn-sensor}). The effect is expected
+to be small.
+\item The input capacitor C10 follows the recommendations.
+\end{itemize}

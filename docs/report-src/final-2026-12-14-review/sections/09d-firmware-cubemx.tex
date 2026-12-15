@@ -1,0 +1,83 @@
+\section{Microcontroller Configuration}\label{sec:fw-cubemx}
+
+Both nodes run on the STM32F303VCT6 microcontroller of an STM32F3DISCOVERY board. We set up the clock, the pins and the peripherals in ST's configuration tool STM32CubeMX, with one project per node, and the tool generates the initialization code. This section lists the settings that our code relies on.
+
+\subsection{Clock}\label{sec:fw-cubemx-clock}
+
+Both nodes use the clock tree in Figure~\ref{fig:fw-clock}. The \SI{8}{\mega\hertz} clock comes from the ST-LINK programmer on the Discovery board and enters the microcontroller as the external clock HSE in bypass mode~\cite[Sec.~6.10.1, p.~21]{um1570}. The phase-locked loop (PLL) multiplies it by 9 to \SI{72}{\mega\hertz}, the maximum system clock~\cite[p.~1]{ds-stm32f303}. The internal oscillator HSI cannot reach this frequency: it feeds the PLL with \SI{4}{\mega\hertz}, which the largest factor of 16 makes \SI{64}{\mega\hertz}~\cite[Fig.~2, p.~17]{ds-stm32f303}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-clock.png}
+\caption{Clock tree of both nodes, as set in CubeMX. Red: used by the control node only, green: by the sensor node only, navy: by both. Gray: outside the microcontroller. The APB1 timers get twice the APB1 clock, because the APB1 prescaler is not 1.}
+\label{fig:fw-clock}
+\end{figure}
+
+The core, SysTick and the DMA controllers run at \SI{72}{\mega\hertz}. APB1 is limited to \SI{36}{\mega\hertz}, which clocks USART2 and USART3; the timers TIM3 and TIM4 on APB1 get twice that, \SI{72}{\mega\hertz} (Section~\ref{sec:fw-timer-pwm}). ADC3 gets \SI{72}{\mega\hertz} directly from the PLL, its maximum~\cite[Table~66, p.~104]{ds-stm32f303}. I2C1 runs from the HSI, because its exact frequency does not matter.
+
+\subsection{Timers and ADC}\label{sec:fw-cubemx-timers}
+
+TIM3 (control node) and TIM4 (sensor node) count up from the internal clock, with channel 1 in PWM mode on its pin. CubeMX leaves prescaler and period at their defaults, because \texttt{pwm\_out} sets PSC, ARR, CCR1 and the preload bits itself (Section~\ref{sec:fw-timer}). On the control node, the 32-bit timer TIM2 counts the step pulses: TIM3 passes every period to TIM2 through the internal trigger ITR2, so the firmware knows the position of the linear motor without an interrupt per pulse (Section~\ref{sec:fw-linmot}). TIM2 is set up in \texttt{linmot.c} and not in CubeMX, because only that file uses it.
+
+ADC3 converts PB1 with 12 bits on every rising edge of TIM4, at \SI{4}{\kilo\hertz}. DMA2 channel 5 writes each result into the same variable (circular mode with continuous DMA requests, DMA interrupts off), so the conversions run without the processor and the variable always holds the newest sample (Section~\ref{sec:fw-sensor}). Each conversion first connects the sampling capacitor of the ADC, \SI{5}{\pico\farad}, to PB1 for the sampling time, so that it charges to the input voltage, and then converts the held voltage in 12.5 ADC cycles~\cite[Table~66, pp.~104--105]{ds-stm32f303}. We set a sampling time of 181.5 cycles, the second-longest. The longer the capacitor is connected, the more completely it charges through the output of the amplifier U6 (LT1789) on ELE340\_GRSN. At 181.5 cycles the output impedance of U6 is well below the largest source resistance that the datasheet allows (Appendix~\ref{app:cur-adc}). A conversion then takes 194 cycles, \SI{2.7}{\micro\second} at \SI{72}{\mega\hertz}, and is finished long before the next trigger \SI{250}{\micro\second} later (TIM4 at \SI{4}{\kilo\hertz}).
+
+\subsection{Pins}\label{sec:fw-cubemx-pins}
+
+Table~\ref{tab:fw-pins} lists the pins that our firmware uses. They follow from the connections of ELE340\_GRSN, which sits in the mikroBUS sockets 1 and 2 of the shield. CubeMX sets up four LEDs that both nodes use. The other LEDs are set up by the module that drives them, so that a regeneration of the code cannot change them. The pins PE8--PE15 reach only the pass-through headers of the shield, not a mikroBUS socket, so the LEDs do not collide with ELE340\_GRSN or the LinMot card~\cite[pp.~6--7]{um-shield}.
+
+\begin{table}[H]
+\centering
+\caption{Pins used by the firmware. Node: C = control node, S = sensor node.}
+\label{tab:fw-pins}
+\begin{tabular}{p{0.13\linewidth} l p{0.37\linewidth} p{0.28\linewidth}}
+\toprule
+Pin & Node & Function & Setting \\ \midrule
+PD8, PD9 & C, S & \raggedright USART3 TX, RX: RS-422 link between the nodes & \raggedright alternate function \tabularnewline
+PA0 & C, S & \raggedright USER button: start and stop (C); next controller and zero (S) & \raggedright input, no pull \tabularnewline
+\raggedright PE8, PE9, PE10, PE15 & C, S & \raggedright LEDs LD4, LD3, LD5, LD6 (Section~\ref{sec:fw-err-leds}) & \raggedright output, push-pull, low at start \tabularnewline
+\raggedright PE10--PE14 & C & \raggedright LEDs LD5, LD7, LD9, LD10, LD8 & \raggedright set up by \texttt{Health\_Init} \tabularnewline
+\raggedright PE11, PE12, PE14 & S & \raggedright LEDs LD7, LD9, LD8: controller ids (Section~\ref{sec:fw-panel}) & \raggedright set up by \texttt{Panel\_Init} \tabularnewline
+PA2, PA3 & C & \raggedright USART2 TX, RX: link to the PC application (Modbus RTU) & \raggedright alternate function \tabularnewline
+PB4 & C & \raggedright TIM3 channel 1: step pulses to the LinMot drive & \raggedright PWM generation \tabularnewline
+PB5 & C & \raggedright direction signal to the LinMot drive & \raggedright output, push-pull \tabularnewline
+PF4 & C & \raggedright stop button SW1 on ELE340\_GRSN & \raggedright EXTI line 4, falling edge, no pull (pull-up R6 on ELE340\_GRSN) \tabularnewline
+PF4 & S & \raggedright SW1 on the sensor node's ELE340\_GRSN, not used & \raggedright input, no pull \tabularnewline
+PD12 & S & \raggedright TIM4 channel 1: clock of the filter MAX7407 & \raggedright PWM generation \tabularnewline
+PB1 & S & \raggedright ADC3 input 1: distance signal from ELE340\_GRSN & \raggedright analog, single-ended \tabularnewline
+PB6, PB7 & S & \raggedright I2C1 SCL, SDA: accelerometer on the Discovery board (LSM303DLHC or LSM303AGR by board revision, same registers) & \raggedright alternate function, open drain \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Communication}\label{sec:fw-cubemx-comm}
+
+USART3 (RS-422 link, both nodes) and USART2 (link to the PC application, control node) run at \num{115200}~baud, 8N1 (Section~\ref{sec:fw-baud}). USART3 transmits and receives on both nodes, one RS-422 pair per direction. Their receive DMA channels run in circular mode, so reception never stops (Section~\ref{sec:fw-uart}), and their interrupts are enabled for the HAL's receive-event and transmit-complete callbacks. I2C1 runs in standard mode, \SI{100}{\kilo\hertz}, to the accelerometer.
+
+\subsection{Interrupt Priorities}\label{sec:fw-cubemx-nvic}
+
+The interrupt controller of the microcontroller (NVIC) lets an interrupt with a lower priority number interrupt one with a higher number at once. Table~\ref{tab:fw-nvic} lists the priorities we set for the interrupts that the firmware uses. The stop button has the highest priority, so it stops the step pulses even while another interrupt runs (Section~\ref{sec:fw-estop}). SysTick has the lowest: it only marks operations as due, and a short delay does not change which operations run (Section~\ref{sec:fw-periodic}). The sensor node uses the same priorities, without the stop button.
+
+\begin{table}[H]
+\centering
+\caption{Preemption priorities of the interrupts we use; 0 is the highest.}
+\label{tab:fw-nvic}
+\begin{tabular}{l c c}
+\toprule
+Interrupt & Control node & Sensor node \\ \midrule
+EXTI line 4 (stop button SW1) & 0 & -- \\
+USART2, USART3 and their receive DMA channels & 5 & 5 \\
+DMA2 channel 5 (ADC3) & -- & 5 \\
+SysTick & 15 & 15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Flash Pages}\label{sec:fw-cubemx-flash}
+
+The control node keeps two records in the last two \SI{2}{\kilo\byte} pages of its \SI{256}{\kilo\byte} flash: the calibration curve at \texttt{0x0803F800} and the controller list at \texttt{0x0803F000}. The linker script limits the program to the \SI{252}{\kilo\byte} below them, so a larger program fails to link instead of overwriting the records. Each record carries a layout number and a CRC-16 checksum. An invalid curve leaves the servo uncalibrated, and an invalid list loads the preset controllers (Section~\ref{sec:fw-err-ids}). Erasing a page stops the processor for the duration of the erase, so the firmware writes a record only while the servo is stopped.
+
+\subsection{Generated Code}\label{sec:fw-cubemx-gen}
+
+CubeMX regenerates \texttt{main.c}, the interrupt handlers and the peripheral setup on every change and keeps only the code between its \texttt{USER CODE} comments. Our code therefore lives in its own folders, and the generated files contain only the three calls shown in Section~\ref{sec:fw-arch}. Each node is an STM32CubeIDE project with four build configurations: Debug and Release for the normal firmware, and TestComm and TestTimers, which define \texttt{COMM\_TEST} or \texttt{TIMER\_TEST} and replace the operation list with a test (Sections~\ref{sec:fw-commtest} and~\ref{sec:fw-timer-test}).
+
+Generating code removes the project root from the source folders of the STM32CubeIDE project, so our folders are no longer compiled and linking fails. After every regeneration, we therefore add the root again under Project Properties, Paths and Symbols, Source Location, in every build configuration.

@@ -1,0 +1,44 @@
+\section{Needs Specification}\label{sec:needs}
+Development of the distance servo started with a complete specification of the system, based on the
+project description and the tasks of the course~\cite{course-content,course-tasks}. This part gives
+it in four steps: the needs of the user (this section), the functions that meet them
+(Section~\ref{sec:functions}), the system design that realizes the functions
+(Section~\ref{sec:sysdesign}), and the test strategy with the quantitative targets that the finished
+servo is tested against (Section~\ref{sec:targets}).
+
+The servo must continuously keep the distance from a movable platform to an object that moves along
+one axis. Table~\ref{tab:needs} lists the needs. ``Must'' marks a requirement and ``should'' a wish.
+N1--N9 are requirements. Wishes carry the suffix s in their ID (for example N10s), so that the ID
+alone shows that they may not be implemented.
+
+\begin{longtable}{@{}>{\bfseries}p{12mm}p{\dimexpr\linewidth-12mm-2\tabcolsep\relax}@{}}
+\caption{Needs specification.}\label{tab:needs}\\
+\toprule
+ID & Need\\ \midrule
+\endfirsthead
+\toprule
+ID & Need\\ \midrule
+\endhead
+\multicolumn{2}{@{}l}{\textit{Control}}\\
+N1 & The system must control the position of the movable platform continuously and rapidly, so that the distance to the object varies as little as possible.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textit{Operation}}\\
+N2 & The user must be able to set and view a desired distance.\\
+N3 & The user must be able to start and stop the system easily.\\
+N4 & The system must have a physical emergency stop on the device itself, available at all times.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textit{Information}}\\
+N5 & The system must display the current distance to the object and its deviation from the desired distance.\\
+N6 & The system must log central data and variables during operation.\\
+N7 & The system must indicate its operating state and report faults to the user.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textit{Safety and quality}}\\
+N8 & The system must enter a safe state automatically if it can no longer measure the distance or communicate internally.\\
+N9 & The system must be reliable and user-friendly.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textit{Wishes}}\\
+N10s & Signals and data needed for testing and measurement should be easily accessible.\\
+N11s & The system should be modular, so that functions can be added or replaced later.\\
+N12s & The system should provide a summary of tracking performance at the end of a session.\\
+\bottomrule
+\end{longtable}

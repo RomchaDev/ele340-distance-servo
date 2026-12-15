@@ -1,0 +1,237 @@
+\section{Assembly Test Records}\label{app:asm-records}
+
+This appendix holds all readings from the stage tests in Section~\ref{sec:asm-results}.
+Table~\ref{tab:asm-records} sums them up, including readings from the soldering log that the plan
+has no field for. Section~\ref{app:asm-faults} describes the faults found during assembly, and
+Section~\ref{app:asm-plan} contains the
+plan pages as they were filled in during soldering.
+
+\subsection{Summary of Readings}
+
+Short-circuit test points, all measured unpowered against TG2: A = TP1 (V5), B = TP2 (V3.3\_D),
+C = TP10 (V3.3\_A), D = TP11 (VBIAS), E = JMP1 pin 2 (buck input, from stage 8). OL = open, above the
+multimeter range. Where a reading climbed while capacitors charged, the first and last value are given.
+Voltages are measured against TG2 with the Fluke 179, currents with the Fluke 179 in series with the
+supply.
+
+\small
+\begin{longtable}{@{}l>{\raggedright}p{0.3\linewidth}>{\raggedright\arraybackslash}p{0.52\linewidth}@{}}
+\caption{Readings of the stage tests. Power tests with \SI{5}{V} into TP1 unless stated.}
+\label{tab:asm-records}\\
+\toprule
+Stage & Short test & Power test \\
+\midrule
+\endfirsthead
+\toprule
+Stage & Short test & Power test \\
+\midrule
+\endhead
+0 & A--D OL & -- \\
+1 & A--D OL; 13 of 13 vias continuous & -- \\
+2 & A \SI{0.881}{M\ohm}, B 141.7 $\to$ \SI{143.2}{k\ohm}, C, D OL &
+    \SI{0.11}{mA}; TP1 \SI{4.995}{V}, TP2 \SI{3.289}{V}; TP2 \SI{3.247}{V} at \SI{3.25}{V} input \\
+3 & with the damaged U4: A \SI{8.85}{k\ohm}, C \SI{56}{k\ohm}. With the new U4: A \SI{0.736}{M\ohm},
+    B \SI{148}{k\ohm}, C 90 $\to$ \SI{500}{k\ohm}, D \SI{266}{k\ohm} &
+    first power-up \SI{0.47}{mA}, TP10 \SI{3.307}{V}, TP11 \SI{1.651}{V}; with the damaged U4
+    \SI{29}{mA}; with the new U4 \SI{0.46}{mA}, TP1 \SI{4.998}{V}, TP2 \SI{3.289}{V}, TP10
+    \SI{3.300}{V}, TP11 \SI{1.650}{V}; U4 drops out at \SI{3.25}{V} input; C12 \SI{9.1}{\micro F}
+    measured before fitting \\
+4 & A \SI{0.73}{M\ohm}, B \SI{150.1}{k\ohm}, C 120 $\to$ \SI{500}{k\ohm}, D \SI{267}{k\ohm} &
+    driver input open \SI{21.66}{mA}. High: \SI{21.60}{mA}, TX+ \SI{2.534}{V}, TX$-$ \SI{0.116}{V},
+    $V_\mathrm{OD}$ $+$\SI{2.418}{V}. Low: \SI{21.66}{mA}, TX+ \SI{0.10}{V}, TX$-$ \SI{2.53}{V},
+    $V_\mathrm{OD}$ \SI{-2.43}{V}. Receiver output TP5 \SI{3.288}{V} with the receiver inputs open.
+    Before the splash was removed: \SI{23}{mA} open, \SI{90}{mA} high with TX+ at \SI{0}{V} \\
+5 & A \SI{0.75}{M\ohm}, B \SI{147.6}{k\ohm}, C 480 $\to$ \SI{500}{k\ohm}, D \SI{267.3}{k\ohm} &
+    released \SI{21.65}{mA}, TP9 \SI{3.250}{V}; pressed \SI{21.72}{mA}, TP9 \SI{0.000}{V} \\
+6 & A \SI{0.743}{M\ohm}, B \SI{147.9}{k\ohm}, C 515 $\to$ \SI{520}{k\ohm}, D \SI{266}{k\ohm} &
+    \SI{23.88}{mA}; TP10 \SI{3.300}{V}, TP11 \SI{1.650}{V} \\
+7 & A \SI{0.74}{M\ohm}, B \SI{149}{k\ohm}, C \SI{458.4}{k\ohm}, D \SI{41.33}{k\ohm} &
+    \SI{23.99}{mA}; TP11 \SI{1.650}{V}; TP15 \SI{0.338}{V} to \SI{0.978}{V} \\
+8 & A \SI{8.65}{k\ohm}, B \SI{149}{k\ohm}, C \SI{387.2}{k\ohm}, D \SI{39.75}{k\ohm}, E \SI{473}{k\ohm};
+    D1 \SI{0.2}{V}, TVS1 \SI{0.645}{V} (diode test) &
+    \SI{10}{V} into J1: \SI{19.32}{mA}; TP1 \SI{4.970}{V}, TP2 \SI{3.290}{V}, TP10 \SI{3.300}{V},
+    TP11 \SI{1.650}{V}; switch node \SI{528}{kHz}, duty cycle \SI{51.1}{\percent}.
+    TP1 below \SI{4.9}{V} at \SI{5.39}{V} input, input current \SI{29}{mA} (higher than at \SI{10}{V}, since the converter draws about
+    constant power). \SI{24}{V} into J1: \SI{12.53}{mA},
+    TP1 \SI{4.974}{V} \\
+9 & as stage 8; MB1/MB2 pin 10 to TP1 and pins 8, 9 to TG2 continuous & -- \\
+\bottomrule
+\end{longtable}
+\normalsize
+
+The stage 8 page also has a first ripple reading on TP1: \SI{18}{mV} peak-to-peak with the 20~MHz
+bandwidth limit (\SI{66}{mV} without it). It was taken with a different probe setup and includes the
+probe pickup described in Section~\ref{sec:asm-ripple}. The final ripple values are in
+Table~\ref{tab:asm-ripple}.
+
+\subsection{Faults Found During Assembly}\label{app:asm-faults}
+
+The stage tests found three assembly faults. Each was repaired before the next stage.
+
+\paragraph{Stage 3, analog reference U4 damaged.} U4 (REF2033) should give 3.298--\SI{3.302}{V} on V3.3\_A
+and 1.649--\SI{1.651}{V} on VBIAS (Section~\ref{sec:asm-results}). At the first power-up U4 drew \SI{0.47}{mA} and gave \SI{3.307}{V} and
+\SI{1.651}{V}. \SI{3.307}{V} is \SI{5}{mV} above the maximum, which made us suspicious about U4's state from the very beginning, but
+could also be a multimeter error.
+
+During the following measurements the supply current jumped to \SI{29}{mA}, and unpowered TP1 read
+\SI{8.85}{k\ohm} to ground instead of \SI{0.88}{M\ohm} after stage 2. We removed C10, C5 and C6 one at
+a time: the reading did not change, and all three measured their nominal values off the board. Off the
+board, U4 read \SI{8}{k\ohm} from its input to its ground pin, against more than \SI{1}{M\ohm} on a new
+REF2033. With the new REF2033 and the capacitors refitted, TP1 read \SI{0.74}{M\ohm} again, U4 drew
+\SI{0.35}{mA}, and V3.3\_A and VBIAS were \SI{3.300}{V} and \SI{1.650}{V}. This confirms that U4 was
+the fault.
+
+Possible causes are a probe slipping across U4's closely spaced pins while powered, or a voltage spike
+above the REF2033's absolute maximum input of \SI{6}{V} when the supply leads were connected with the
+output on. We wore ESD wrist straps throughout, so ESD is unlikely. The incident shows how
+sensitive these parts are, and why probes should touch only test pins and the supply output must stay
+off until all connections are made.
+
+\paragraph{Stage 4, solder splash on TX+.} With the driver input of the transceiver U3 tied high, its
+positive output TX+ stayed at \SI{0}{V} and the supply current rose to \SI{90}{mA}: a solder splash on
+the bottom side shorted TX+ to ground. The ADM3488 driver is short-circuit protected (ADM3488
+datasheet, Table~2, driver short-circuit output current, p.~4) and survived. Since then, both sides of the board were inspected after every stage.
+
+\paragraph{Stage 6, solder bridges.} The bridge check found two solder bridges: one on the pins of the
+filter U5 and one on its clock net, where R7, TVS4, TVS5 and TP13 had to be lifted to reach it. Both
+were removed before power-up.
+
+\subsection{Supply Ripple After Assembly}\label{app:asm-ripple}\label{sec:asm-c8}
+
+The first ripple check of the control node's board showed a smooth wave of about \SI{35}{mV} on V3.3\_D
+that was not locked to the buck converter (Figure~\ref{fig:asm-c8}a), which pointed to a poorly damped
+regulator loop. A few added capacitors reduced the wave, and the capacitance measured on the rail was far
+below the design value: C8 had been fitted with \SI{10}{nF} instead of \SI{10}{\micro F}. With the correct
+capacitor the oscillation was gone (Figure~\ref{fig:asm-c8}d). Table~\ref{tab:asm-ripple} gives the
+ripple of the board alone after the fix.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/asm-c8-fault.png}
+\caption{Ripple on V3.3\_D of the control node's board (yellow; green: V5 as timing reference). (a) With
+C8 = \SI{10}{nF}: a \SI{35}{mV} wave. (b) V3.3\_A at the same time: flat. (c) With \SI{9}{nF} added:
+smaller. (d) With C8 = \SI{10}{\micro F}: no oscillation.}
+\label{fig:asm-c8}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lllrr@{}}
+\toprule
+Rail & Probe tip & Ground clip & Band [mV] & Floor [mV] \\
+\midrule
+V5 & TP1 & TG1 & 10.5 & 6.75 \\
+V3.3\_D & TP2 & TG2 & 5.25 & 6.75 \\
+V3.3\_A & TP10 & TP16 & 6.50 & 6.75 \\
+VBIAS & TP11 & TP16 & 5.25 & 6.75 \\
+\bottomrule
+\end{tabular}
+\caption{Ripple on the supply rails of the control node's board alone, \SI{24}{V} into J1, read between
+cursors around the repeating band. Floor: tip and clip both on the ground pin used for that rail.}
+\label{tab:asm-ripple}
+\end{table}
+
+\subsection{Additional Oscilloscope Captures}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/asm-app-scope.png}
+\caption{Oscilloscope captures referred to in Section~\ref{sec:asm-ripple}. (a) Floor at TG1, next
+to the buck: band \SI{6.75}{mV}. (b) Floor at TG2: band \SI{6.75}{mV}. Green in (a) and (b): V5 as timing reference. (c) V3.3\_D with C8 = \SI{10}{nF} and
+\SI{6}{nF} added across TP2--TG2: the oscillation is reduced to about \SI{25}{mV}, and the orange cursors
+are left from the capture without added capacitance.}
+\label{fig:asm-app-scope}
+\end{figure}
+
+\subsection{RS-422 Loopback Test}\label{app:asm-rs422}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/rs422-loopback-wiring.png}
+\caption{Loopback wiring on J2, front view of the connector. (a) Normal loopback: TX+ to RX+ and TX$-$
+to RX$-$. (b) Pairs swapped for the polarity check: TX+ to RX$-$ and TX$-$ to RX+.}
+\label{fig:asm-rs422-wiring}
+\end{figure}
+
+Setup as in Section~\ref{sec:asm-rs422}: the board on the shield with the Discovery, \SI{24}{V} into J1,
+the sensor node's TestComm firmware, and loopback wires on J2 (Figure~\ref{fig:asm-rs422-wiring}).
+Before powering up, the loopback on the control node's board was checked with the multimeter: TP6--TP3
+(TX+ to RX+) and TP7--TP4 (TX$-$ to RX$-$) both read \SI{0.2}{\ohm}, and TP6--TP7 read
+\SI{60}{\ohm}, the two \SI{120}{\ohm} terminations R3 and R1 in parallel. For each wiring, we pressed the USER button several times and watched LD3.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Wiring on J2 & Expected & Result \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Control node's board}} \\
+Loopback, 11--13 and 4--5 & LD3 toggles on every press & toggled on every press \\
+Pairs swapped, 11--5 and 4--13 & LD3 does not toggle & did not toggle \\
+\multicolumn{3}{@{}l}{\textit{Sensor node's board}} \\
+Loopback, 11--13 and 4--5 & LD3 toggles on every press & \todo{result} \\
+Pairs swapped, 11--5 and 4--13 & LD3 does not toggle & \todo{result} \\
+\bottomrule
+\end{tabular}
+\caption{Results of the RS-422 loopback test on both boards.}
+\label{tab:asm-rs422}
+\end{table}
+
+\subsection{Filled Soldering and Test Plan}\label{app:asm-plan}
+
+The following pages are the board reference and the stage pages 0--9 of the soldering plan described
+in Section~\ref{sec:asm-plan}, as filled in during soldering. The readings are in blue. Page numbers
+in the page footers are those of the original plan document.
+
+\includepdf[pages=-,scale=0.88,pagecommand={\thispagestyle{fancy}}]{figures/asm-filled-plan.pdf}
+
+\subsection{Sensor Node's Board}\label{app:asm-board2}
+
+\todo{Readings of the sensor node's board's stage tests (filled plan or table in the same form as
+Table~\ref{tab:asm-records}).}
+
+\paragraph{Supply ripple.} Measured as in Section~\ref{sec:asm-ripple}: board alone, \SI{24}{V} into J1.
+On this board TG2 is the ground pin next to the buck and TG1 the one on the digital side, so the ground
+clips differ from Table~\ref{tab:asm-ripple} for the same rails. The measurement was made on another
+oscilloscope (Agilent MSO-X 3012A), and the band is the 5--95\,\% spread of the samples, the median
+of five acquisitions, instead of cursors placed by eye. After the V5 reading the second probe's ground
+lead was left unconnected to avoid a ground loop.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lllrr@{}}
+\toprule
+Rail & Probe tip & Ground clip & Band [mV] & Floor [mV] \\
+\midrule
+V5 & TP1 & TG2 & 8.04 & 22.51 \\
+V3.3\_D & TP2 & TG1 & 4.83 & 4.82 \\
+V3.3\_A & TP10 & TP16 & 4.83 & 4.82 \\
+VBIAS & TP11 & TP16 & 4.83 & 4.82 \\
+\bottomrule
+\end{tabular}
+\caption{Ripple on the supply rails of the sensor node's board, board alone, \SI{24}{V} into J1. Columns as in
+Table~\ref{tab:asm-ripple}.}
+\label{tab:asm-ripple-board2}
+\end{table}
+
+The result matches the control node's board: the 3.3~V and 1.65~V rails are at their floor, and V5 is a few mV above
+the floors at TG1 and TP16 (\SI{6.43}{mV} in a first reading with the V5 probe alone). The buck switched
+at \SI{524.9}{kHz}. Only the floor at TG2 differs: a \SI{22.5}{mV} sawtooth locked to the switching
+frequency, against \SI{6.75}{mV} on the control node's board. With the clip left on TG2 and the tip moved to TP1, the
+same probe measured V5 with a band of only \SI{8.04}{mV}, so the sawtooth is pickup from L1 in the probe's
+ground-lead loop, not a voltage on the board; TG2 sits next to L1 on this board. A probe with a broken
+ground lead (a 30--\SI{68}{mV} sawtooth and a \SI{4}{V} offset) was found and replaced during the test.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/asm-b2-ripple.png}
+\caption{Ripple on the sensor node's board, board alone, \SI{24}{V} into J1, \SI{1}{\micro s/div}. Yellow: the
+rail under test at \SI{10}{mV/div}, ground clip as in Table~\ref{tab:asm-ripple-board2}. Green: V5 at
+\SI{20}{mV/div} as timing reference, with its ground lead unconnected, so its noise is not ripple.
+(a) V5, band \SI{8.04}{mV}. (b) V3.3\_D, (c) V3.3\_A and (d) VBIAS, each with a band of \SI{4.83}{mV},
+equal to the floor. Orange cursors: the band (5--95\,\% of the samples) and one switching period.}
+\label{fig:asm-ripple-board2}
+\end{figure}

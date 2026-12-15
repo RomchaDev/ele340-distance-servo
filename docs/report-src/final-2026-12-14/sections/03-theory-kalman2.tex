@@ -1,0 +1,362 @@
+% Theory chapter: Kalman filter with two states (distance and target speed).
+% Figures: figures/kf-cycle.png. Citations use the keys of sections/references.tex (simon2006).
+
+\section{Theory: Estimating Distance and Target Speed with a Kalman Filter}\label{sec:kf2}
+
+The distance sensor (GP2Y0A02YK0F) gives a noisy distance, and the target in front of it is moved by
+hand. The controller needs the distance without the noise and without lag. A Kalman filter gives such
+an estimate. It predicts the next distance with a model of the system and then corrects the prediction
+with the measurement, and it weights the two by how uncertain each of them is. The same filter also
+estimates the speed of the target, which no sensor measures.
+
+This chapter builds the filter step by step. Section~\ref{sec:kf2-var} recalls variance and covariance,
+which the filter uses to describe uncertainty. Section~\ref{sec:kf2-1d} shows the idea with one state and
+one worked step. Section~\ref{sec:kf2-ss} and Section~\ref{sec:kf2-alg} give the general model and the
+algorithm. Section~\ref{sec:kf2-model} sets up the model of our servo with two states, and
+Section~\ref{sec:kf2-step} computes one step of it by hand.
+
+\subsection{Variance and Covariance}\label{sec:kf2-var}
+
+A quantity with random errors, such as the sensor output for a target that stands still, scatters around
+its mean value $\mu$. The variance $\sigma^2$ is the mean of the squared deviations from $\mu$, and the
+standard deviation $\sigma$ is its square root:
+\begin{equation}
+  \sigma^2 = \frac{1}{N}\sum_{i=1}^{N} (x_i-\mu)^2 .
+\end{equation}
+$\sigma$ has the unit of the quantity and tells how far a value typically lies from the mean. The filter
+works with variances, because the variances of independent errors add. If a prediction has an error of
+\SI{3}{\milli\metre} and an independent measurement one of \SI{4}{\milli\metre}, their sum has the
+variance $3^2+4^2=\SI{25}{\milli\metre\squared}$, that is \SI{5}{\milli\metre}, and not
+\SI{7}{\milli\metre}, since the two errors partly cancel. The cross term $2ab$ of $(a+b)^2$ averages to
+zero when $a$ and $b$ are independent.
+
+When the filter estimates two quantities at once, a variance for each is not enough. It also needs to
+know whether their errors are linked, which the covariance $\mathrm{cov}(a,b)$, the mean of
+$(a-\mu_a)(b-\mu_b)$, describes. A positive covariance means that when $a$ is larger than its mean, $b$
+tends to be larger too. The covariance matrix collects all of it:
+\begin{equation}
+  P = \begin{bmatrix} \sigma_a^2 & \mathrm{cov}(a,b) \\ \mathrm{cov}(a,b) & \sigma_b^2 \end{bmatrix} .
+\end{equation}
+The diagonal holds the variances, the off-diagonal elements the covariance, and the matrix is symmetric.
+With $n$ estimated quantities it is an $n\times n$ matrix.
+
+\subsection{The Idea with One State}\label{sec:kf2-1d}
+
+Assume for now that the filter estimates only the distance $d$ to a target that stands still, while the
+LinMot carrying the sensor moves. Every sample, that is every $T_s=\SI{10}{\milli\second}$, the filter
+keeps two numbers: the estimate $\hat{d}$ and its variance $P$. One sample has two parts.
+
+\paragraph{Predict.} The LinMot pulse counter tells exactly how far the LinMot moved towards the target
+since the last sample, the travel $u$. If the target stands still, the distance became $u$ shorter:
+\begin{equation}
+  \bar{d} = \hat{d} - u , \qquad \bar{P} = P + Q .
+\end{equation}
+The bar marks a prediction made before the new measurement. The model is not exact, since the target
+may move a little, so the variance grows by $Q$, the variance of the model error over one sample.
+
+\paragraph{Correct.} The sensor now gives the measurement $z$, whose noise has the variance $R$. The
+filter moves the prediction towards the measurement by the share $K$:
+\begin{equation}
+  K = \frac{\bar{P}}{\bar{P}+R} , \qquad
+  \hat{d} = \bar{d} + K\,(z-\bar{d}) , \qquad
+  P = (1-K)\,\bar{P} .
+\end{equation}
+The Kalman gain $K$ lies between 0 and 1 and compares the two uncertainties. If the prediction is less
+certain than the sensor ($\bar{P}>R$), $K$ is close to 1 and the estimate follows the measurement. If the
+sensor is the noisier one, $K$ is close to 0 and the estimate stays near the prediction. The difference
+$z-\bar{d}$ is how much the measurement surprises the filter. After the correction the filter knows more
+than before, so $P$ drops.
+
+\paragraph{Example.} Table~\ref{tab:kf2-1d} shows one step with $R=\SI{1}{\milli\metre\squared}$ (the
+sensor noise at \SI{400}{\milli\metre}, Section~\ref{sec:kf2-noise}) and $Q=\SI{0.25}{\milli\metre\squared}$.
+The numbers are made up for the example, with a true distance of \SI{399}{\milli\metre} after the
+step.
+
+\begin{table}[H]
+  \centering
+  \caption{One step of the one-state filter: the estimate before the step, the prediction, the
+    measurement and the corrected estimate. The true distance after the step is
+    \SI{399}{\milli\metre}.}
+  \label{tab:kf2-1d}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Quantity & Computation & Value \\
+    \midrule
+    Estimate before the step & $\hat{d}$, $P$ & \SI{401.2}{\milli\metre}, \SI{1}{\milli\metre\squared} \\
+    LinMot travel & $u$ & \SI{1.0}{\milli\metre} \\
+    Prediction & $\bar{d}=401.2-1.0$, $\bar{P}=1+0.25$ & \SI{400.2}{\milli\metre}, \SI{1.25}{\milli\metre\squared} \\
+    Measurement & $z$ & \SI{398.6}{\milli\metre} \\
+    Kalman gain & $K=1.25/(1.25+1)$ & \num{0.556} \\
+    Estimate after the step & $\hat{d}=400.2+0.556\cdot(398.6-400.2)$ & \SI{399.3}{\milli\metre} \\
+    Variance after the step & $P=(1-0.556)\cdot1.25$ & \SI{0.556}{\milli\metre\squared} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The estimate (\SI{399.3}{\milli\metre}) is closer to the true distance than both the prediction
+(\SI{400.2}{\milli\metre}) and the measurement (\SI{398.6}{\milli\metre}). The variance fell from
+\SI{1.25}{\milli\metre\squared} to \SI{0.556}{\milli\metre\squared}, below that of the sensor alone.
+Over the following samples $K$ falls further, until the growth by $Q$ and the drop in the correction
+balance, so the estimate is smoothed more than any single measurement.
+
+\paragraph{Limit of one state.} This model assumes that the target stands still. When the hand moves the
+target with the speed $v$, the distance changes by $vT_s$ every sample, which the prediction misses, and
+the correction takes only the share $K$ of that change. In steady state the estimate lags the true
+distance by
+\begin{equation}
+  e_\mathrm{lag} = v\,T_s\,\frac{1-K}{K} .
+\end{equation}
+With the numbers above $K$ settles at \num{0.39}, so at $v=\SI[per-mode=symbol]{100}{\milli\metre\per\second}$
+the lag is \SI{1.6}{\milli\metre}. At \SI{800}{\milli\metre} the sensor is noisier
+($R=\SI{36}{\milli\metre\squared}$), $K$ settles at \num{0.08}, and the lag grows to
+\SI{11.5}{\milli\metre}. A larger $Q$ raises $K$ and shortens the lag, but then more sensor noise passes
+through. The two-state model in Section~\ref{sec:kf2-model} removes this trade-off for a target that
+moves at a steady speed.
+
+\subsection{State-Space Model}\label{sec:kf2-ss}
+
+The general filter describes the system with a state vector $x$, the smallest set of quantities from
+which the next sample can be predicted. The model in discrete time is
+\begin{equation}
+  x_k = A\,x_{k-1} + B\,u_k + w_k , \qquad z_k = H\,x_k + v_k ,
+  \label{eq:kf2-ss}
+\end{equation}
+where $k$ is the sample number, $A$ describes how the state develops on its own, $B$ how the known
+input $u$ acts on it, and $H$ which part of the state the sensor measures. $w_k$ is the model error and
+$v_k$ the measurement noise. Both are random with zero mean, and their covariance matrices are $Q$ and
+$R$. $P$ is the covariance matrix of the error of the estimate $\hat{x}$. With $n$ states and one
+measurement, $A$, $P$ and $Q$ are $n\times n$, $B$ and $K$ are $n\times1$, $H$ is $1\times n$, and $z$
+and $R$ are single numbers.
+
+\subsection{The Kalman Filter Algorithm}\label{sec:kf2-alg}
+
+Every sample runs the five steps below (Figure~\ref{fig:kf2-cycle}). They are the one-state equations of
+Section~\ref{sec:kf2-1d}, written with matrices.
+
+\begin{enumerate}
+  \item Predict the state with the model: $\bar{x}_k = A\,\hat{x}_{k-1} + B\,u_k$.
+  \item Predict its covariance: $\bar{P}_k = A\,P_{k-1}A^\mathsf{T} + Q$. The term $APA^\mathsf{T}$
+    carries the old uncertainty through the model. An uncertain speed, for example, becomes an
+    uncertain distance one sample later. $Q$ adds what the model does not know.
+  \item Compute the Kalman gain: $K_k = \bar{P}_k H^\mathsf{T}\,(H\bar{P}_kH^\mathsf{T}+R)^{-1}$.
+    $H\bar{P}_kH^\mathsf{T}$ is the variance of the predicted measurement, so with one measurement the
+    inverse is a division by a number.
+  \item Correct the state: $\hat{x}_k = \bar{x}_k + K_k\,(z_k - H\bar{x}_k)$. $H\bar{x}_k$ is the
+    measurement the filter expects, and every state gets its own share of the difference.
+  \item Correct the covariance: $P_k = (I - K_kH)\,\bar{P}_k$, where $I$ is the identity matrix.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/kf-cycle.png}
+  \caption{One sample of the Kalman filter. The prediction (steps 1--2) uses the model and the LinMot
+    travel $u$ from the pulse counter (grey, hardware). The correction (steps 3--5) uses the measurement
+    $z$ from the distance sensor (green, sensor node). The estimate $\hat{x}$ goes to the PID controller
+    and, with $P$, into the prediction of the next sample. Red boxes run on the control node.}
+  \label{fig:kf2-cycle}
+\end{figure}
+
+\subsection{Model of Our Servo}\label{sec:kf2-model}
+
+\paragraph{States, input and measurement.} To predict the distance one sample ahead, the filter must
+know how fast the target moves, so the state holds the distance and the target speed:
+\begin{equation}
+  x = \begin{bmatrix} d \\ v \end{bmatrix} ,
+\end{equation}
+where $d$ is the distance from the sensor to the target in millimetres, and $v$ the target speed in
+millimetres per second, positive when the target moves away. The input $u$ is the LinMot travel since
+the last sample, positive towards the target. The sensor measures only $d$.
+
+\paragraph{Model.} During one sample the target moves $vT_s$ away and the LinMot moves $u$ closer. For
+the speed, the model assumes that the hand keeps it, since a hand cannot change its speed much within
+\SI{10}{\milli\second}:
+\begin{align}
+  d_k &= d_{k-1} + T_s\,v_{k-1} - u_k , \\
+  v_k &= v_{k-1} .
+\end{align}
+Written in the form of Equation~\eqref{eq:kf2-ss} this gives
+\begin{equation}
+  A = \begin{bmatrix} 1 & T_s \\ 0 & 1 \end{bmatrix} , \qquad
+  B = \begin{bmatrix} -1 \\ 0 \end{bmatrix} , \qquad
+  H = \begin{bmatrix} 1 & 0 \end{bmatrix} ,
+\end{equation}
+with $T_s=\SI{0.01}{\second}$. The upper right element $T_s$ of $A$ is what lets the speed change the
+distance.
+
+\paragraph{Model error $Q$.} The model is wrong only when the hand changes the speed. Let the hand give
+the target a random acceleration $a$ during a sample, with zero mean and the standard deviation
+$\sigma_a$. It moves the distance by $aT_s^2/2$ and changes the speed by $aT_s$:
+\begin{equation}
+  w = G\,a , \qquad G = \begin{bmatrix} T_s^2/2 \\ T_s \end{bmatrix} .
+\end{equation}
+$Q$ is the covariance matrix of $w$. Its elements are the means of $w_d^2$, $w_dw_v$ and $w_v^2$, which
+gives~\cite{simon2006}
+\begin{equation}
+  Q = \sigma_a^2\,G\,G^\mathsf{T}
+    = \sigma_a^2 \begin{bmatrix} T_s^4/4 & T_s^3/2 \\ T_s^3/2 & T_s^2 \end{bmatrix} .
+\end{equation}
+Both errors come from the same acceleration, so they always have the same sign, and the off-diagonal
+element is positive. This covariance is what later lets a surprise in the measured distance correct the
+speed. A hand typically changes the target speed by about
+\SI[per-mode=symbol]{100}{\milli\metre\per\second} within \SI{0.1}{\second}, so we start from $\sigma_a=\SI[per-mode=symbol]{1000}{\milli\metre\per\second\squared}$
+and tune it on the rig, which gave \SI[per-mode=symbol]{300}{\milli\metre\per\second\squared}
+(Section~\ref{sec:ctrl-kalman}). The start value gives
+\begin{equation}
+  Q = \begin{bmatrix} 0.0025 & 0.5 \\ 0.5 & 100 \end{bmatrix} ,
+\end{equation}
+in \si{\milli\metre\squared}, \si[per-mode=symbol]{\milli\metre\squared\per\second} and
+\si[per-mode=symbol]{\milli\metre\squared\per\second\squared}. The model error of the distance alone,
+\SI{0.0025}{\milli\metre\squared}, is a hundred times smaller than $Q$ of the one-state filter in
+Section~\ref{sec:kf2-1d}, because the target motion is now part of the model and not of the error.
+
+\paragraph{Measurement noise $R$.}\label{sec:kf2-noise} The sensor noise grows with the distance.
+Table~\ref{tab:kf2-noise} gives its standard deviation from the standstill measurements of the
+calibration \todo{date of the calibration, who measured}, interpolated linearly between the table points
+at the predicted distance. The sensor holds each output for about four frames
+(Section~\ref{sec:ctrl-plant}), so successive frames are not independent measurements, and the firmware uses
+$R=(4\sigma_z)^2=16\,\sigma_z^2$; the example in Section~\ref{sec:kf2-step} uses $R=\sigma_z^2$ for
+simple numbers.
+
+\begin{table}[H]
+  \centering
+  \caption{Standard deviation $\sigma_z$ of the distance sensor for a target standing still, from the
+    standstill parts of the calibration measurement, and the measurement noise variance $R=\sigma_z^2$ used by the filter.}
+  \label{tab:kf2-noise}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Distance [\si{\milli\metre}] & 200 & 400 & 600 & 800 & 1000 & 1200 \\
+    \midrule
+    $\sigma_z$ [\si{\milli\metre}] & 0.5 & 1.0 & 2.5 & 6.0 & 10.0 & 18.0 \\
+    $R$ [\si{\milli\metre\squared}] & 0.25 & 1 & 6.25 & 36 & 100 & 324 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Start values.} At the first sample the filter takes the measurement as the distance and
+assumes that the target stands still, with a large uncertainty for the speed, since the speed is not
+known:
+\begin{equation}
+  \hat{x}_0 = \begin{bmatrix} z_0 \\ 0 \end{bmatrix} , \qquad
+  P_0 = \begin{bmatrix} R & 0 \\ 0 & \sigma_{v0}^2 \end{bmatrix} ,
+\end{equation}
+with $\sigma_{v0}=\SI[per-mode=symbol]{200}{\milli\metre\per\second}$, about the fastest hand movement.
+The off-diagonal elements are zero, since the error of the first measurement and the error of the
+guessed speed are independent. The exact value of $\sigma_{v0}$ matters little, as long as it is large.
+
+\paragraph{Sensor delay.} The sensor, the filter U5 (MAX7407), the ADC and the RS-422 link together show
+a distance that is $N=7$ samples (\SI{70}{\milli\second}) old: the delay after the pulses measured by the
+step test plus the mean age of the sensor's held output (Section~\ref{sec:ctrl-ident-results}). The filter therefore
+estimates the distance the sensor shows now, and uses the LinMot travel from $N$ samples ago as $u_k$,
+so that the prediction and the measurement describe the same moment.
+
+\subsection{One Step by Hand}\label{sec:kf2-step}
+
+This section computes the first step after the start for a target at \SI{400}{\milli\metre}
+($R=\SI{1}{\milli\metre\squared}$). The LinMot stands still ($u=0$), and the sensor shows
+$z=\SI{401}{\milli\metre}$ because the target moved away.
+
+\paragraph{Start.}
+\begin{equation}
+  \hat{x}_0 = \begin{bmatrix} 400 \\ 0 \end{bmatrix} , \qquad
+  P_0 = \begin{bmatrix} 1 & 0 \\ 0 & 40\,000 \end{bmatrix} .
+\end{equation}
+
+\paragraph{Step 1, predict the state.} Each row of $A$ is multiplied with the column $\hat{x}_0$:
+\begin{equation}
+  \bar{x}_1 = \begin{bmatrix} 1 & 0.01 \\ 0 & 1 \end{bmatrix}
+              \begin{bmatrix} 400 \\ 0 \end{bmatrix}
+            + \begin{bmatrix} -1 \\ 0 \end{bmatrix} 0
+            = \begin{bmatrix} 400 + 0.01\cdot0 \\ 0 \end{bmatrix}
+            = \begin{bmatrix} 400 \\ 0 \end{bmatrix} .
+\end{equation}
+With a speed of zero, the model expects the distance to stay at \SI{400}{\milli\metre}.
+
+\paragraph{Step 2, predict the covariance.} First $AP_0$, then $(AP_0)A^\mathsf{T}$, then $Q$ is added
+element by element:
+\begin{equation}
+  AP_0 = \begin{bmatrix} 1 & 400 \\ 0 & 40\,000 \end{bmatrix} , \qquad
+  AP_0A^\mathsf{T} = \begin{bmatrix} 1+400\cdot0.01 & 400 \\ 400 & 40\,000 \end{bmatrix}
+                   = \begin{bmatrix} 5 & 400 \\ 400 & 40\,000 \end{bmatrix} ,
+\end{equation}
+\begin{equation}
+  \bar{P}_1 = \begin{bmatrix} 5.0025 & 400.5 \\ 400.5 & 40\,100 \end{bmatrix} .
+\end{equation}
+Two things happened. The variance of the distance grew from 1 to 5, although $Q_{11}$ is only
+\num{0.0025}. The unknown speed ($\pm\SI[per-mode=symbol]{200}{\milli\metre\per\second}$) can move the
+target $\pm\SI{2}{\milli\metre}$ in one sample, and $2^2=4$ was added. And the covariance of distance
+and speed became 400.5: if the target turns out to be farther away than predicted, it has probably been
+moving away.
+
+\paragraph{Step 3, Kalman gain.} With $H=[1\;\,0]$, $H\bar{P}_1H^\mathsf{T}$ is the upper left element
+of $\bar{P}_1$ and $\bar{P}_1H^\mathsf{T}$ its left column:
+\begin{equation}
+  K_1 = \frac{1}{5.0025+1}\begin{bmatrix} 5.0025 \\ 400.5 \end{bmatrix}
+      = \begin{bmatrix} 0.833 \\ 66.7 \end{bmatrix} .
+\end{equation}
+The first element is the share of the surprise that goes into the distance. The second, in
+\si{\per\second}, tells how much the speed changes per millimetre of surprise. It is not zero only
+because of the covariance 400.5.
+
+\paragraph{Step 4, correct the state.} The surprise is $z-H\bar{x}_1 = 401-400 = \SI{1}{\milli\metre}$:
+\begin{equation}
+  \hat{x}_1 = \begin{bmatrix} 400 \\ 0 \end{bmatrix}
+            + \begin{bmatrix} 0.833 \\ 66.7 \end{bmatrix} 1
+            = \begin{bmatrix} 400.83 \\ 66.7 \end{bmatrix} .
+\end{equation}
+The filter now estimates that the target moves away at
+\SI[per-mode=symbol]{66.7}{\milli\metre\per\second}, from a single distance measurement. One
+measurement does not tell noise from motion, so the estimate is cautious, and the following samples
+refine it.
+
+\paragraph{Step 5, correct the covariance.}
+\begin{equation}
+  I-K_1H = \begin{bmatrix} 0.167 & 0 \\ -66.7 & 1 \end{bmatrix} , \qquad
+  P_1 = (I-K_1H)\,\bar{P}_1 = \begin{bmatrix} 0.833 & 66.7 \\ 66.7 & 13\,378 \end{bmatrix} .
+\end{equation}
+The variance of the distance (\num{0.833}) is below that of the sensor, and the variance of the speed
+fell from \num{40100} to \num{13378}, that is from $\pm200$ to
+$\pm\SI[per-mode=symbol]{116}{\milli\metre\per\second}$, although the speed was never measured.
+
+\subsection{Why Two States}\label{sec:kf2-why}
+
+Both filters use the LinMot travel as input and the same sensor noise. The one-state filter assumes a
+target that stands still, so a moving target appears as model error, and the estimate lags behind
+(Section~\ref{sec:kf2-1d}). The two-state filter has the target speed in its model. After a few samples
+it has found the speed and predicts where the target goes, so a target at a steady speed is followed
+without lag, while the noise is smoothed as before. Only a change of speed is unknown to the model, which
+is why its $Q$ describes the acceleration of the hand and not the motion itself. The speed estimate
+$\hat{v}$ is also available to the controller.
+
+\paragraph{Additions in the firmware.} Three additions protect the estimate. While the averaged
+innovation, the surprise in standard deviations averaged over about three samples, stays beyond 1, the hand
+starts or stops, and $\sigma_a$ is raised 15 times so that the speed estimate follows within a few samples.
+An innovation beyond 3 standard deviations is limited to 3, so a single glitch of the reading moves the
+estimate only a little. A speed estimate beyond \SI[per-mode=symbol]{2000}{\milli\metre\per\second} or
+an invalid number restarts the filter with the next sample.
+
+Table~\ref{tab:kf2-param} lists the values that set the behaviour of the filter.
+
+\begin{table}[H]
+  \centering
+  \caption{Parameters of the two-state Kalman filter and their effect.}
+  \label{tab:kf2-param}
+  \begin{tabular}{@{}l l p{0.46\linewidth}@{}}
+    \toprule
+    Parameter & Value & Effect \\
+    \midrule
+    $\sigma_a$ & \SI[per-mode=symbol]{300}{\milli\metre\per\second\squared} &
+      \raggedright Larger: follows fast hand movements sooner, but the estimates are noisier. Tuned on the rig;
+      15 times larger while the hand starts or stops.
+      \tabularnewline
+    $R(d)$ & $16\,\sigma_z^2$, Table~\ref{tab:kf2-noise} &
+      \raggedright Measured. Larger $R$ makes the filter trust the model more.
+      \tabularnewline
+    $\sigma_{v0}$ & \SI[per-mode=symbol]{200}{\milli\metre\per\second} &
+      \raggedright Uncertainty of the speed at the start only. Has to be large.
+      \tabularnewline
+    $N$ & 7 samples &
+      \raggedright Sensor delay, from the step test.
+      \tabularnewline
+    \bottomrule
+  \end{tabular}
+\end{table}

@@ -1,0 +1,263 @@
+\subsection{Serial Communication to the PC}
+
+\subsubsection{Test T6 -- UART timing on PA2}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Test number & T6\\
+Test name & UART timing on PA2\\
+Date & 06.09.2026\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Measure the bit duration, the message duration, the idle time between messages, and the message period on the TX line, and verify them against the calculated values \SI{8.68}{\micro\second}, \SI{1.56}{\milli\second}, \SI{98.44}{\milli\second} and \SI{100}{\milli\second}\\
+Equipment & See Table~\ref{tab:equipment}\\
+Connection scheme & See Figure~\ref{fig:connection}. Probe tip on \textbf{PA2} (USART2 TX), probe ground clip on \textbf{GND}\\
+Instrument settings & Oscilloscope: channel 1 at \SI{500}{\milli\volt} per division, DC coupling, probe attenuation $10\times$. Edge trigger on channel 1, rising slope, level \SI{1.44}{\volt}. Timebase \SI{20}{\micro\second} per division for the bit duration, \SI{200}{\micro\second} per division for the message duration, and \SI{20}{\milli\second} per division for the idle time. Manual cursors\\
+Software tools & See Table~\ref{tab:equipment}\\
+Program files & \texttt{Lokalt styresystem.zip}, unmodified. \texttt{main\_aks\_xyz\_loggar.py} with the port on line 94 set to \texttt{COM6}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Procedure}
+\begin{enumerate}[nosep]
+\item Power the board off and connect the probe to PA2 and GND.
+\item Power the board on and start the Python logger, then enter \texttt{k} so that the board transmits continuously.
+\item Set the timebase to \SI{20}{\micro\second} per division, place the cursors on one bit, and record the bit duration.
+\item Set the timebase to \SI{200}{\micro\second} per division, place the cursors on the first and last edge of one message, and record the message duration.
+\item Set the timebase to \SI{20}{\milli\second} per division, place the cursors at the end of one message and the start of the next, and record the idle time.
+\item Move the cursors to the start of two consecutive messages and record the message period.
+\end{enumerate}
+
+\textbf{Results}
+
+\begingroup
+\setlength{\intextsep}{4pt}
+\setlength{\textfloatsep}{4pt}
+\setlength{\abovecaptionskip}{4pt}
+\reportfigure[0.60\linewidth]{uart-tx-bittid.jpg}{Measurement of one bit period on PA2.}
+\reportfigure[0.60\linewidth]{uart-tx-meldingslengde.jpg}{Measurement of the duration of one complete message on PA2.}
+\endgroup
+\reportfigure{uart-tx-idletid.png}{Measurement of the idle time between two messages on PA2.}
+
+\textbf{Analysis and conclusion}
+
+USART2 is configured in \texttt{USART2\_oppstart()}:
+
+\begin{lstlisting}[caption={USART2 configuration and pin assignment (\texttt{UART\_metodar.c}, lines 168--171, 198 and 209).},label={lst:usart2-config}]
+USART2_InitStructure.USART_BaudRate = 115200;
+USART2_InitStructure.USART_WordLength = USART_WordLength_8b;
+USART2_InitStructure.USART_StopBits = USART_StopBits_1;
+USART2_InitStructure.USART_Parity = USART_Parity_No;
+
+GPIO_PinAFConfig(GPIOA, GPIO_PinSource2, GPIO_AF_7);   // TX = PA2
+GPIO_PinAFConfig(GPIOA, GPIO_PinSource3, GPIO_AF_7);   // RX = PA3
+\end{lstlisting}
+
+The baud rate gives the duration of one bit:
+\begin{equation}
+t_{bit}=\frac{1}{\SI{115200}{\bit\per\second}}=\SI{8.68}{\micro\second}.
+\end{equation}
+
+Each character is sent as one start bit, eight data bits, and one stop bit. One character therefore takes
+\begin{equation}
+t_{char}=10\cdot t_{bit}=\SI{86.8}{\micro\second}.
+\end{equation}
+
+One message contains 18 characters. How this number follows from the message format is explained in Test T7. The message duration is therefore
+\begin{equation}
+t_{message}=18\cdot t_{char}=\SI{1.56}{\milli\second}.
+\end{equation}
+
+The message period is produced by three parts of the code in two files. SysTick is first set to interrupt every millisecond:
+
+\begin{lstlisting}[caption={SysTick reload value giving a \SI{1}{\milli\second} interrupt (\texttt{avbrots\_metodar.c}, line 49).},label={lst:systick-load}]
+SysTick->LOAD = 72000;   // 72000 counts at 72 MHz = 1 ms
+\end{lstlisting}
+
+The interrupt handler then uses two nested counters:
+
+\begin{lstlisting}[caption={Nested counters in the SysTick interrupt handler (\texttt{avbrots\_metodar.c}, lines 68--83).},label={lst:systick-counters}]
+tikkteljar_sampling++;
+if (tikkteljar_sampling >= 10)          // every 10 ms
+{
+    ny_maaling = 1;
+    tikkteljar_sampling = 0;
+
+    tikkteljar_uartkomm++;              // counts measurements, not milliseconds
+    if (tikkteljar_uartkomm >= 10)      // every 10th measurement
+    {
+        send_maaling = 1;
+        tikkteljar_uartkomm = 0;
+    }
+}
+\end{lstlisting}
+
+The inner counter is placed inside the outer \texttt{if} block. It is therefore incremented once every \SI{10}{\milli\second}, not once every millisecond. The transmission period becomes
+\begin{equation}
+T_{TX}=10\cdot10\cdot\SI{1}{\milli\second}=\SI{100}{\milli\second},
+\qquad f_{TX}=\SI{10}{\hertz}.
+\end{equation}
+
+The idle time between two messages is the remainder of the period:
+\begin{equation}
+t_{idle}=T_{TX}-t_{message}=\SI{100}{\milli\second}-\SI{1.56}{\milli\second}=\SI{98.44}{\milli\second}.
+\end{equation}
+
+The main loop sends one message each time the flag is set:
+
+\begin{lstlisting}[caption={Transmission of one message in the main loop (\texttt{main.c}, lines 122--129).},label={lst:main-send}]
+if (send_maaling)
+{
+    samplenr++;
+    USART2_send_tid8_og_data16x3(samplenr, a_xf_k, a_yf_k, a_zf_k);
+    send_maaling = 0;
+}
+\end{lstlisting}
+
+Measurements are made at \SI{100}{\hertz} and every tenth measurement is transmitted. This is the decimation described in the framework documentation.
+
+The calculated and measured values are compared in Table~\ref{tab:uart-tx}.
+
+\begin{table}[H]
+\centering
+\caption{Calculated and measured UART quantities on PA2.}
+\label{tab:uart-tx}
+\begin{tabular}{lcc}
+\toprule
+Quantity & Calculated & Measured\\ \midrule
+Bit duration & \SI{8.68}{\micro\second} & \SI{8.6}{\micro\second}\\
+Message duration & \SI{1.56}{\milli\second} & \SI{1.62}{\milli\second}\\
+Idle time between messages & \SI{98.44}{\milli\second} & \SI{98.4}{\milli\second}\\
+Message period & \SI{100}{\milli\second} & \SI{100.0}{\milli\second}\\
+Message frequency & \SI{10}{\hertz} & \SI{10.00}{\hertz}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The measured message duration and idle time add up to \SI{100.0}{\milli\second}, which agrees with the period measured directly from one message start to the next.
+
+\textcolor{green!50!black}{\textbf{Passed}} -- all four quantities agree with the calculated values. The measured message duration is \SI{0.06}{\milli\second} longer than calculated, because the transmit function waits for each character to be sent before the next one is written, which adds a short delay between characters.
+
+\subsubsection{Test T7 -- UART message decoding on PA2}\label{sec:tx-decoding}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Test number & T7\\
+Test name & UART message decoding on PA2\\
+Date & 06.09.2026\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Display the content of the transmitted messages with the serial decoder, and verify that it matches the message format defined in the code\\
+Equipment & See Table~\ref{tab:equipment}\\
+Connection scheme & See Figure~\ref{fig:connection}. Probe tip on \textbf{PA2} (USART2 TX), probe ground clip on \textbf{GND}\\
+Instrument settings & Oscilloscope: channel 1 at \SI{500}{\milli\volt} per division, DC coupling, probe attenuation $10\times$. Serial decoder 1 set to UART/RS232: \SI{115200}{\bit\per\second}, 8 data bits, no parity, 1 stop bit, least significant bit first, threshold \SI{1.6}{\volt}, base ASCII. Zoom window \SI{200}{\micro\second} per division. Lister enabled\\
+Software tools & See Table~\ref{tab:equipment}\\
+Program files & \texttt{Lokalt styresystem.zip}, unmodified. \texttt{main\_aks\_xyz\_loggar.py} with the port on line 94 set to \texttt{COM6}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Procedure}
+\begin{enumerate}[nosep]
+\item Keep the probe and the running logger from Test T6.
+\item Enable serial decoder 1 and set the mode to UART/RS232.
+\item Enter the same settings as the microcontroller uses, and set the display base to ASCII.
+\item Zoom in until the individual characters are readable.
+\item Open the Lister window and read the decoded characters and their time stamps.
+\end{enumerate}
+
+\textbf{Results}
+
+\reportfigure{uart-tx-dekoding.jpg}{Decoded characters on PA2, shown both below the signal and in the list view.}
+
+The decoder counted more than 90\,000 frames without errors. The list view showed the sequence \texttt{T}, \texttt{4}, \texttt{9}, \texttt{X}, \texttt{F}, \texttt{F}, \texttt{C}, \texttt{C}, \texttt{Y}, with a spacing of about \SI{89}{\micro\second} between characters.
+
+\textbf{Analysis and conclusion}
+
+The decoded characters are not random values. They follow a fixed structure defined by the transmit function:
+
+\begin{lstlisting}[caption={Construction of one message (\texttt{UART\_metodar.c}, lines 289--334).},label={lst:message-format}]
+USART2_skriv('T');                              // time tag
+USART2_skriv(hex2ascii_tabell[tid1 & 0x0F]);    // 2 hex digits
+USART2_skriv(hex2ascii_tabell[tid0 & 0x0F]);
+
+USART2_skriv('X');                              // x axis tag
+USART2_skriv(hex2ascii_tabell[data3 & 0x0F]);   // 4 hex digits
+USART2_skriv(hex2ascii_tabell[data2 & 0x0F]);
+USART2_skriv(hex2ascii_tabell[data1 & 0x0F]);
+USART2_skriv(hex2ascii_tabell[data0 & 0x0F]);
+
+// the same block is repeated for 'Y' and 'Z'
+\end{lstlisting}
+
+Each message has the format \texttt{TnnXxxxxYyyyyZzzzz}. A letter marks the start of each field, and the values are sent as ASCII hex digits with the most significant digit first. This gives $3+5+5+5=18$ characters, which is the number used in Test T6.
+
+The observed sequence \texttt{T 4 9 X F F C C Y} follows this format. \texttt{T} starts the time field and \texttt{49} is the time value. \texttt{X} starts the $x$ field, \texttt{FFCC} is the acceleration value, and \texttt{Y} starts the next field.
+
+The measured character spacing of \SI{89}{\micro\second} is slightly longer than the calculated \SI{86.8}{\micro\second}, which is the same transmit delay observed in Test T6.
+
+\textcolor{green!50!black}{\textbf{Passed}} -- the decoded content matches the message format defined in the code, and the message length of 18 characters is confirmed.
+
+\subsubsection{Test T8 -- UART command reception on PA3}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\toprule
+Test number & T8\\
+Test name & UART command reception on PA3\\
+Date & 06.09.2026\\
+Performed by & Roman Kozlov, Artur Vasylkov\\
+Goal & Capture the character sent from the PC to the microcontroller when a key is pressed, decode it manually from the waveform, and verify that it is \texttt{0x6B}, the ASCII code for \texttt{k}\\
+Equipment & See Table~\ref{tab:equipment}\\
+Connection scheme & See Figure~\ref{fig:connection}. Probe tip on \textbf{PA3} (USART2 RX), probe ground clip on \textbf{GND}\\
+Instrument settings & Oscilloscope: channel 1 at \SI{500}{\milli\volt} per division, DC coupling, probe attenuation $10\times$. Edge trigger on channel 1, falling slope, level \SI{1.44}{\volt}, single sweep. Timebase \SI{10}{\micro\second} per division. Serial decoder as in Test T7\\
+Software tools & See Table~\ref{tab:equipment}\\
+Program files & \texttt{Lokalt styresystem.zip}, unmodified. \texttt{main\_aks\_xyz\_loggar.py} with the port on line 94 set to \texttt{COM6}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Procedure}
+\begin{enumerate}[nosep]
+\item Power the board off and move the probe from PA2 to PA3.
+\item Power the board on and start the Python logger.
+\item The line idles high, so a falling edge marks the start bit: trigger on falling slope.
+\item Arm a single sweep.
+\item Enter \texttt{k} in the Python program. That single character is the frame captured below.
+\item Read the individual bits from the captured waveform, and compare with the decoded character in the list view.
+\end{enumerate}
+
+\textbf{Results}
+
+\reportfigure{uart-rx-k.jpg}{UART frame for the character \texttt{k} on PA3, shown both as the raw signal with the individual bits marked and in the list view.}
+
+The captured frame consists of one start bit, eight data bits, and one stop bit.
+
+\textbf{Analysis and conclusion}
+
+UART sends the least significant bit first, so the data bits are reversed to obtain the byte value.
+
+\begin{table}[H]
+\centering
+\caption{Manual decoding of the received character.}
+\label{tab:rx-decoding}
+\begin{tabular}{ll}
+\toprule
+Item & Value\\ \midrule
+Start bit & \texttt{0}\\
+Data bits, LSB first & \texttt{1 1 0 1 0 1 1 0}\\
+Data bits, MSB first & \texttt{0 1 1 0 1 0 1 1}\\
+Stop bit & \texttt{1}\\
+Byte value & \texttt{0x6B}\\
+ASCII character & \texttt{k}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The value \texttt{0x6B} is the ASCII code for \texttt{k}. The oscilloscope list view showed the same character.
+
+\textcolor{green!50!black}{\textbf{Passed}} -- the manually decoded value matches both the character that was sent and the value shown by the serial decoder.

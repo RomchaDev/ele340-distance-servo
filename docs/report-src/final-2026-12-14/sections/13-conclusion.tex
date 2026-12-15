@@ -1,0 +1,57 @@
+\section{Conclusion}\label{sec:conclusion}
+
+\subsection{What the Product Does}
+
+The distance servo keeps a sensor at a set distance from a target, and its parts work together in the
+assembled system:
+\begin{itemize}
+\item \textbf{Control.} The flagship controller (Kalman filter with the own motion, Smith predictor,
+$K_p = \SI{8}{s^{-1}}$) meets every quantitative target: a \SI{50}{mm} setpoint step rises in
+\SI{0.15}{s} without overshoot and settles in \SI{0.22}{s}, the slider stands still at a fixed target, and
+it lags a target moving at 30 and \SI{100}{mm/s} by 6.1 and \SI{18.2}{mm} (Section~\ref{sec:ctrl-demo}).
+Without the Kalman filter the lag is two to three times larger; without the Smith predictor the steps
+overshoot by 6--\SI{9}{mm}. The three controllers are stored in the control node and can be switched
+while running.
+\item \textbf{Measurement.} The calibration curve converts the sensor voltage into a distance from 176 to
+\SI{1150}{mm} with an RMS error of \SI{5.1}{mm}; a new voltage reaches the control node every \SI{10}{ms}
+(Section~\ref{sec:fw-sensor}). The accuracy against a ruler is measured in series~F2
+(Section~\ref{sec:sys-final-ruler}): \todo{result}.
+\item \textbf{Supply.} Both nodes run from one \SI{24}{V} supply and together draw about \SI{100}{mA},
+below the estimate; no regulator is loaded above \SI{20}{\percent} of its maximum output current, and the
+ripple on every rail is below what the probe resolves (Sections~\ref{sec:grsn} and~\ref{sec:hw-tests}).
+\item \textbf{Link between the nodes.} The RS-422 link meets the datasheet values in both directions and
+delivers 100 voltage frames per second without losses or receive errors (Section~\ref{sec:sys-comm}).
+\item \textbf{Safety and indication.} The emergency stop stops the LinMot at once. A lost sensor link, a
+missing zero or curve and a drive that does not follow block running; a target too close, too far or out
+of reach makes the slider hold until it is valid again. Every condition reaches the PC with its own id,
+and the LEDs of both nodes show the state without a PC (Section~\ref{sec:fw-errors}).
+\item \textbf{Operation.} The servo runs without the PC: the control node's USER button starts and stops
+it, and the sensor node's USER button selects the controller and takes the zero. The PC application
+calibrates the sensor, identifies the plant, and measures and compares the controllers
+(Section~\ref{sec:pc-apps}).
+\end{itemize}
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item The sensor updates only every \SIrange{28}{48}{ms}, and its output moves in steps of about
+\SI{20}{mV}, which is \SI{7}{mm} at \SI{450}{mm} and over \SI{20}{mm} beyond \SI{850}{mm}
+(Section~\ref{sec:fw-sensor-steps}). The resolution far away is therefore coarse, and the controller's
+deadbands grow with the distance.
+\item Together with the drive, the sensor gives a dead time of about \SI{70}{ms}. No controller can see a
+target stop earlier, so the flagship overshoots fast stops above \SI{350}{mm/s} by up to \SI{13}{mm}
+(Section~\ref{sec:ctrl-demo}).
+\item The LinMot is limited to \SI{500}{mm/s} and \SI{5}{m/s^2}, and the stroke to \SI{210}{mm}; a faster
+or farther target outruns the servo, which then holds at the soft limit.
+\item Below about \SI{17}{cm} the sensor voltage is clipped and below about \SI{9}{cm} it falls again, so
+a very close target can read as a farther one; with setpoints of at least \SI{300}{mm} the controller then
+moves the sensor away from it.
+\item The reading depends on the target's surface: a blue box, most likely because of its surface, read
+150--\SI{500}{mm} too far for 0.1--\SI{0.2}{s}, and the slider followed the wrong reading (Section~\ref{sec:ctrl-limits}).
+\item The drive gives no feedback; a drive fault is only inferred when the distance does not change as
+commanded (Section~\ref{sec:fw-errors}).
+\item When the PC link is lost during calibration or an open-loop test, the LinMot keeps moving until the
+PC timeout of \SI{1}{s} has passed (Section~\ref{sec:sys-errors}).
+\item The VBIAS output has no bypass capacitor, so disturbances on it are not filtered
+(Section~\ref{sec:capacitors}).
+\end{itemize}

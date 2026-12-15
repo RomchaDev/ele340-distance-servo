@@ -1,0 +1,210 @@
+\section{Distance Measurement}\label{sec:fw-sensor}
+
+The sensor node measures the voltage of the distance sensor and sends it to the control node, which
+converts it into a distance with a calibration curve. This chapter follows the signal from the sensor to
+the distance the controller uses and explains the choices made on the way.
+
+\subsection{Sensor and Analogue Chain}\label{sec:fw-sensor-chain}
+
+The Sharp GP2Y0A02YK0F measures distance by triangulation: it sends an infrared beam to the target and
+finds where the reflected spot falls on a position-sensitive detector, which gives an output voltage that
+falls with distance, from about \SI{2.5}{V} at \SI{20}{cm} to about \SI{0.4}{V} at \SI{150}{cm}. It
+measures only every \SI{38.3}{ms} $\pm$ \SI{9.6}{ms} and holds its output in between (GP2Y0A02YK0F
+datasheet, Fig.~1, p.~4), so the distance changes in steps.
+
+The output passes the analogue chain of the interface board (Section~\ref{sec:grsn-sensor}): the
+low-pass filter U5 (MAX7407), the amplifier U6 (LT1789, gain 1), which subtracts the offset set with RP1,
+and the ADC input PB1. RP1 is set to its minimum, about \SI{0.34}{V}, because U6's output cannot go below
+about \SI{0.1}{V}, and a higher offset would cut off the far end of the range. At the near end U6 limits
+at \SI{2.41}{V}, so distances below about \SI{17}{cm} all give the same voltage (Figure~\ref{fig:sens-cal}).
+
+\subsection{Filter, Sampling and Send Rate}\label{sec:fw-sensor-rates}
+
+\paragraph{Send period \SI{10}{ms}.} The sensor node sends the newest voltage every \SI{10}{ms}
+(Section~\ref{sec:fw-stream}). The sensor itself produces a new value only every 28--\SI{48}{ms}, so with
+\SI{10}{ms} a new value reaches the control node at most \SI{10}{ms}, on average \SI{5}{ms}, after it
+appears, which is small against the sensor's own delay. A shorter period would mostly resend the same held
+value and give the controller more computations without new information; a longer one would add its full
+length to the dead time of the loop (Section~\ref{sec:ctrl-plant}). \SI{100}{Hz} is also the measurement
+rate the lecture proposes for this system (lecture 10-28, p.~3).
+
+\paragraph{Filter corner \SI{40}{Hz}.} Sending every \SI{10}{ms} samples the signal at \SI{100}{Hz}.
+Anything in the voltage above half of that, \SI{50}{Hz}, would then appear as a false slow variation
+(aliasing), so it must be removed before the voltage is sampled; this includes mains hum at \SI{50}{Hz}.
+The MAX7407 is an eighth-order elliptic low-pass with a transition ratio of 1.2: it damps by about
+\SI{60}{dB} from 1.2 times its corner frequency on. A corner of \SI{40}{Hz} therefore damps everything from
+\SI{48}{Hz}, below the \SI{50}{Hz} limit, while it still passes the sensor's steps, whose fastest repetition
+is 1/\SI{28}{ms} $\approx$ \SI{36}{Hz}. A lower corner would round off these steps and add delay.
+
+\paragraph{Filter clock \SI{4}{kHz}.} The MAX7407 is a switched-capacitor filter: it replaces resistors by
+small capacitors switched by a clock, so its corner frequency is set by the clock, at 1/100 of the clock
+frequency. TIM4 therefore outputs \SI{4}{kHz} on PD12 (Section~\ref{sec:fw-timer}).
+
+\paragraph{ADC on the filter clock.} The switching leaves small steps at the clock frequency on the
+filter's output (clock feedthrough). The same TIM4 event that clocks the filter therefore also starts every
+ADC conversion, so each sample is taken at the same phase of the clock and the feedthrough appears as a
+constant offset, which the calibration absorbs, instead of as noise. The conversions run in hardware: the
+DMA writes each result into one variable, which always holds the newest sample, and the CPU only reads it
+every \SI{10}{ms} (Listing~\ref{lst:fw-sensor-init}).
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Starting the filter clock and the ADC (\texttt{distance\_sensor.c}).},label={lst:fw-sensor-init},firstnumber=23]
+Result DistanceSensor_Init(void)
+{
+    Result r = PwmOut_Init(&filterClock, &htim4);
+    if (r.code != RES_OK) return r;
+    PwmOut_SetFrequency(&filterClock, SAMPLE_HZ);
+
+    // Calibrate internal ADC error
+    if (HAL_ADCEx_Calibration_Start(&hadc3, ADC_SINGLE_ENDED) != HAL_OK) return RESULT(RES_ERR_HW);
+
+    // The DMA writes every conversion into `sample` (circular, one element). The value is only read
+    // when it is sent, so the DMA interrupts would just cost time at 4 kHz.
+    if (HAL_ADC_Start_DMA(&hadc3, (uint32_t *)&sample, 1) != HAL_OK) return RESULT(RES_ERR_HW);
+    __HAL_DMA_DISABLE_IT(hadc3.DMA_Handle, DMA_IT_TC | DMA_IT_HT);
+
+    return PwmOut_Start(&filterClock);      // clock and ADC trigger on
+}
+\end{lstlisting}
+\end{minipage}
+
+\noindent\begin{minipage}{\linewidth}
+Every \SI{10}{ms} the distance operation converts the newest sample into a voltage in \SI{0.1}{mV} and
+sends it as a voltage frame, without judging it; the control node checks the range
+(Listing~\ref{lst:fw-sensor-op}).
+
+\begin{lstlisting}[caption={The distance operation of the sensor node (\texttt{sensor\_operations.c}).},label={lst:fw-sensor-op},firstnumber=39]
+Result ProcessDistanceOperation(PeriodicOperation *op)
+{
+    if (op->processor != ProcessDistanceOperation) return RESULT(RES_ERR_KIND);
+    DistanceOperationData *d = &op->data.node.distance;
+
+    Result r = DistanceSensor_ReadVoltage(&d->tenthMv);
+    if (r.code != RES_OK) return r;
+    return Report_Voltage(d->tenthMv);      // every reading: the control node judges the range
+}
+\end{lstlisting}
+\end{minipage}
+
+\paragraph{No averaging.} Averaging the 40 samples between two frames was considered to reduce the noise,
+but it would not help. The sensor's own error changes only when its output updates, so all samples between
+two updates carry the same error, and an average removes only the ADC's noise, whose step of
+\SI{0.73}{mV} is far below the sensor's own scatter of about $\pm\SI{20}{mV}$ (Sharp, quoted in lecture
+10-28, p.~1). It would, however, add delay: a \SI{20}{ms} mean shows a new sensor value fully only
+20--\SI{40}{ms} after it appears. The noise that remains is left to the controller, whose Kalman filter
+and deadbands keep the slider still while the target stands (Section~\ref{sec:ctrl-chain}).
+
+\subsection{Calibration}\label{sec:fw-sensor-cal}
+
+The voltage-distance curve depends on the sensor unit, the target surface, the mounting and the offset
+set with RP1, so it is measured on the assembled servo with the LinMot as the ruler, in the Calibrate
+mode of the PC application (Section~\ref{sec:pc-apps}):
+\begin{itemize}
+\item The drive is homed and the target is placed at a measured start distance, and then the
+application writes the stroke, which makes the current position the zero
+(Section~\ref{sec:fw-linmot-zero}).
+\item In calibration mode the LinMot steps the sensor away from the target in \SI{1}{mm} steps; after each
+step it waits \SI{150}{ms}, and the PC reads six new voltage frames. The travel of \SI{210}{mm} covers
+only part of the range, so the measurement runs in rounds: after each round the LinMot returns to the
+zero and the target is moved further away by hand.
+\item The target is placed only roughly in each later round. The rounds overlap by \SI{30}{mm}, and
+since the same distance gives the same voltage, each round is shifted so that its voltages match the
+previous round's in the overlap. Only the first start distance has to be measured.
+\item A polynomial of degree 6 in the voltage is fitted to all points (Figure~\ref{fig:sens-cal}) and
+written to the control node, which checks it and stores it in the last page of its flash memory with a
+checksum, so it survives a power cycle. Without a stored curve the servo refuses to run.
+\end{itemize}
+The curve is valid from 176 to \SI{1150}{mm}, decreases monotonically there, and fits the measured points
+with an RMS error of \SI{5.1}{mm}. The control node converts every voltage frame with it
+(Listing~\ref{lst:fw-sensor-curve}). A distance outside 180--\SI{1150}{mm} is not used, and the
+control node reports the target as too close or too far and holds the slider
+(Section~\ref{sec:fw-err-classes}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/sens-calibration.png}
+\caption{Calibration of the distance sensor with a white target; horizontal axis: distance in mm. Top:
+voltage at PB1 from two calibrations (grey: 200--\SI{1500}{mm}; orange: 50--\SI{300}{mm}) and the fitted
+curve, degree 6 in the voltage, valid 176--\SI{1150}{mm} (blue). Shaded: fold-back below about
+\SI{9}{cm} (purple), the amplifier's limit of \SI{2.41}{V} up to about \SI{17}{cm} (red), and the flat
+far end beyond \SI{1150}{mm} (grey). Bottom: fit minus measured distance.}
+\label{fig:sens-cal}
+\end{figure}
+
+\noindent\begin{minipage}{\linewidth}
+\texttt{Curve\_Convert} normalises the voltage to $x = (u - \text{offset})/\text{scale}$, which keeps a
+high polynomial degree accurate in single-precision floating point, and evaluates the polynomial with
+Horner's scheme, one multiplication and addition per coefficient.
+
+\begin{lstlisting}[caption={Converting a voltage into a distance on the control node (\texttt{curve.c}).},label={lst:fw-sensor-curve},firstnumber=73]
+Result Curve_Convert(float volts, float *mm)
+{
+    if (active.count == 0) return RESULT(RES_NO_DATA);
+    if (active.input == CURVE_INPUT_INVERSE && volts <= 0.0f) return RESULT(RES_NO_DATA);
+    float u = (active.input == CURVE_INPUT_INVERSE) ? 1.0f / volts : volts;
+    float x = (u - active.offset) / active.scale;
+    float d = active.coef[active.count - 1];
+    for (int i = (int)active.count - 2; i >= 0; i--)        // Horner: one multiply-add per coefficient
+        d = d * x + active.coef[i];
+    if (!isfinite(d)) return RESULT(RES_NO_DATA);
+    *mm = d;
+    return RESULT(RES_OK);
+}
+\end{lstlisting}
+\end{minipage}
+
+\subsection{Output Steps}\label{sec:fw-sensor-steps}
+
+The sensor's output does not follow the distance smoothly. With the target fixed and the slider moving
+slowly towards it and back, the output holds a level and then jumps by about \SI{20}{mV}, at the same
+travel in both directions (Figure~\ref{fig:sens-staircase}). Slow open-loop sweeps at four target
+placements over 350--\SI{1130}{mm} gave steps of $19.8 \pm \SI{2.4}{mV}$ over the whole range
+(Figure~\ref{fig:sens-step-law}, right), which points to a quantised output stage inside the sensor; the
+datasheet does not mention it. Because the curve flattens with distance, the same voltage step is a
+larger distance step far away: $7.13\,(d/\SI{450}{mm})^{1.86}$\,mm in the reported distance $d$, about
+\SI{7}{mm} at \SI{450}{mm}, \SI{15}{mm} at \SI{700}{mm} and \SI{20}{mm} at \SI{850}{mm}
+(Figure~\ref{fig:sens-step-law}, left). A reading therefore changes only when the distance has changed by
+up to one step, so a single reading is accurate to half a step, and two neighbouring levels can flicker
+while the target stands near a step. The controller sizes its deadbands with $6\,(d/\SI{450}{mm})^2$\,mm,
+which is 10--\SI{15}{\percent} below the measured steps at 450--\SI{700}{mm} and matches them from about
+\SI{900}{mm} (Section~\ref{sec:ctrl-chain}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/ctrl-sens-staircase.png}
+\caption{Sensor output against the slider's travel with the target fixed, the slider moving towards the
+target (navy) and back (orange) at \SI{5}{mm/s}; the distance falls from about 720 to \SI{610}{mm}. The
+output holds a level and jumps by about \SI{20}{mV}, in both directions at the same travel. Measured on
+26 November 2026.}
+\label{fig:sens-staircase}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/ctrl-sens-step-law.png}
+\caption{Size of the sensor's output steps, measured over four target placements with slow open-loop
+sweeps (green dots). Left: the step in the reported distance, the fit $7.13\,(d/450)^{1.86}$\,mm (orange)
+and the step the firmware assumes for its deadbands, $6\,(d/450)^2$\,mm (navy, dashed). Right: the step in
+voltage, \SI{19.8}{mV} on average over the whole range (dashed).}
+\label{fig:sens-step-law}
+\end{figure}
+
+\subsection{Accuracy and Noise}\label{sec:fw-sensor-noise}
+
+\begin{itemize}
+\item \textbf{Noise.} Each sensor reading has its own error, held until the next reading
+(28.7--\SI{47.9}{ms}), so it appears as bursts of 3--5 equal frames. Its standard deviation is about
+\SI{1}{mm} with the LinMot at rest and 2.5--\SI{3.3}{mm} while it moves, at 450--\SI{500}{mm}. It
+grows with distance, because the curve flattens: at \SI{650}{mm} (\SI{0.54}{V}) single readings jump by
+up to $\pm\SI{15}{mm}$.
+\item \textbf{Scale.} The LinMot moves \SI{5}{\micro m} per pulse under its own position control, so
+its travel is an exact reference for the curve's slope. The step tests of Section~\ref{sec:ctrl-ident}
+measured the change of the distance per LinMot travel: $1.017 \pm 0.011$ at 450--\SI{500}{mm} and
+1.04--1.08 at 450--\SI{570}{mm}, where the curve's local slope is up to \SI{8}{\percent} off. The
+controller uses the value at 450--\SI{550}{mm}, 1.08, as the plant gain $K$
+(Section~\ref{sec:ctrl-plant}). The accuracy of the distance against a ruler is tested in
+Section~\ref{sec:sys-final-ruler}.
+\item \textbf{Near range.} Below about \SI{17}{cm} the voltage is clipped, and below about \SI{9}{cm} the
+sensor's output falls again (fold-back), so a very close target reads like a farther one. The setpoint
+range starts at \SI{300}{mm}, so a target that comes closer makes the controller move the sensor away.
+\end{itemize}

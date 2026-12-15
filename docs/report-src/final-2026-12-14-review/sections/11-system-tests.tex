@@ -1,0 +1,551 @@
+\section{System Tests}\label{sec:sys}
+
+This section describes the tests of the assembled distance servo as a whole: the error paths, the
+sensor calibration, the plant identification, the closed loop and the error indication, followed by the
+final test series planned for the last day before delivery. All series use the setup of
+Section~\ref{sec:sys-setup} and the equipment of Table~\ref{tab:sys-equipment}, and
+Table~\ref{tab:sys-series} lists every series with its result. The logs of all series are listed in
+Appendix~\ref{app:sys}.
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST1 -- Error Paths}\label{sec:sys-errors}
+
+Series ST1 verifies that the faults that the firmware of November 2026 could detect without a stored
+calibration curve stop the linear motor.
+
+\testtable{
+Test series & ST1\\
+Test name & Error paths of the assembled system\\
+Date & 17.11.2026\\
+Performed by & Roman Kozlov\\
+Goal & Verify that a lost sensor link, a lost PC link during calibration and the stop button SW1 are
+detected and stop the linear motor, and that the link LEDs follow the links\\
+Verifies & F17, F18, F19, F20\\
+Equipment & Table~\ref{tab:sys-equipment}\\
+Setup & Section~\ref{sec:sys-setup}; PC on the control node's USB, polling the status every \SI{50}{ms}
+(script \texttt{errtest.py})\\
+Settings & Calibration mode where motion was needed, \SI{20}{mm/s}\\
+Firmware & Normal firmware of both nodes as of 17.11.2026\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Pull the DA15 cable while the servo is stopped, wait about \SI{5}{s}, plug it in again.
+\item Start a calibration move towards \SI{50}{mm} and stop the polling of the PC during the move.
+\item Press the stop button SW1 on the control node during a calibration move, release it, and press the
+control node's USER button.
+\item Watch the link LEDs throughout.
+\end{enumerate}
+
+\textbf{Results.} Pulling the DA15 cable cuts both the supply of the sensor node and the link. The
+sensor link was reported lost, and the control node's sensor-link LED went out while the PC-link LED
+stayed on. After the cable was plugged in again, the sensor node restarted, the error cleared and the
+LED came on, with no receive errors. The lost-frames counter rose by 22 at the reconnection. When the PC
+stopped polling at the end of the test, the PC-link LED went out.
+
+The PC stopped polling at \SI{10.8}{mm}, while the linear motor moved towards \SI{50}{mm} at
+\SI{20}{mm/s}. The control node stopped the calibration by itself, and the movable platform stood at
+\SI{30.8}{mm}. It did not move again.
+
+Pressing SW1 during a calibration move stopped the linear motor at once and set the servo state to the
+stop-button state (state 2 in the state register). After SW1 was released, the state changed to
+stopped and the platform stayed where it was. The USER button did not start the servo again.
+
+\textbf{Analysis.} The lost-frames counter rose at the reconnection because the restarted sensor node
+begins its sequence numbers again, which the control node counts as a gap; no frames were lost on the
+line. The platform traveled \SI{20}{mm} after the PC stopped polling, which is \SI{1.0}{s} at
+\SI{20}{mm/s}, the PC timeout of the control node. The USER button did not start the servo because
+running needs a stored calibration curve. Every fault was thus detected by the node that can see it and
+ended in a stop, as required by N8 and F17--F19.
+
+\textbf{Verdict.} \passed{} -- the error paths work as designed. The same paths with the servo running
+are part of series FT5 (Section~\ref{sec:sys-final-errors}).
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST2 -- Sensor Calibration and Output Steps}\label{sec:sys-cal}
+
+Series ST2 measures the curve that converts the distance sensor's voltage into a distance, and the size
+of the steps in the sensor's output.
+
+\testtable{
+Test series & ST2\\
+Test name & Calibration of the distance sensor and its output steps\\
+Date & 17.11.2026 (calibration), 26.11.2026 (output steps)\\
+Performed by & Roman Kozlov\\
+Goal & Measure the voltage-distance curve with the linear motor as the ruler and store it on the
+control node; measure the size of the sensor's output steps over the range\\
+Verifies & F1, F2\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target clamped to the desk\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken\\
+Settings & Calibration: \SI{1}{mm} steps, \SI{150}{ms} wait, six frames per step, rounds of
+\SI{210}{mm} overlapping by \SI{30}{mm}, polynomial of degree~6. Output steps: open loop at
+\SI{5}{mm/s}, four target placements over 350--\SI{1130}{mm}\\
+Software & PC application, Calibrate (Section~\ref{sec:pc-apps})\\
+Firmware & Normal firmware, calibration mode (command 3) and open-loop mode (command 4)\\
+}
+
+\textbf{Procedure.} The calibration follows Section~\ref{sec:fw-sensor-cal}: the target is placed at a
+measured start distance far from the sensor, the linear motor steps the sensor towards it, and the target
+is moved closer by hand between rounds. For the output steps, the movable platform moved slowly towards the fixed target
+and back, and the reading was recorded against the position of the linear motor.
+
+\textbf{Results.} The curve is valid from 176 to \SI{1150}{mm} and fits the measured points with an RMS
+error of \SI{5.1}{mm} (Figure~\ref{fig:sens-cal}). The sensor's output does not change continuously: it
+holds a level and jumps by about \SI{20}{mV}, which is about \SI{7}{mm} at \SI{450}{mm} and grows
+roughly with the square of the distance (Section~\ref{sec:fw-sensor-steps}).
+
+\textbf{Analysis.} The curve covers the setpoint range of 300--\SI{1000}{mm} with a margin. Its scale
+was checked independently by the plant identification (series ST3): the reading changes by
+$1.017 \pm 0.011$ times the travel of the linear motor at 200--\SI{500}{mm}, and by 1.04--1.08 at
+450--\SI{570}{mm} (Section~\ref{sec:fw-sensor-cal}). The output steps set the
+resolution of the reading and are the reason for the distance-scaled deadbands of the controller
+(Section~\ref{sec:ctrl-design}).
+
+\textbf{Verdict.} \passed{} -- the curve is stored and used by the control node. Its accuracy against an
+independent ruler is measured in series FT2 (Section~\ref{sec:sys-final-ruler}).
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST3 -- Plant Identification}\label{sec:sys-ident}
+
+Series ST3 measures the plant that the controllers are designed for.
+
+\testtable{
+Test series & ST3\\
+Test name & Open-loop step response of the plant\\
+Date & 19.11.2026 and 20.11.2026\\
+Performed by & Roman Kozlov\\
+Goal & Measure the gain $K$ and the dead time $\tau$ of the plant from the commanded speed to the measured
+distance\\
+Verifies & Model for P4 and P6 (Section~\ref{sec:targets-perf})\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target clamped 400--\SI{500}{mm} from the sensor
+at the zero\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken\\
+Settings & Five runs at \SI{100}{mm/s} and five at \SI{150}{mm/s}, \SI{1}{s} standstill before the step,
+recording every \SI{10}{ms} frame with \SI{1}{ms} time stamps\\
+Software & PC application, Step response (Section~\ref{sec:pc-apps})\\
+Firmware & Normal firmware, open-loop mode (command 4) and recorder\\
+}
+
+\textbf{Procedure.} Each run follows Section~\ref{sec:ctrl-ident}: it starts at the zero, steps the
+speed, brakes before the end of the travel and returns. The recording is uploaded and fitted with the
+plant model.
+
+\textbf{Results.} The fits give the plant of Section~\ref{sec:ctrl-ident-results}. The design dead time
+of \SI{66.6}{ms} is the mean plus one standard deviation of the delay after the pulses, plus half a
+sample period.
+
+\textbf{Analysis.} The model reproduces every run without a pattern in the residuals, so the plant is
+described by a gain and a dead time over the tested speeds.
+
+\textbf{Verdict.} \passed{} -- the plant model is identified and used for the controller design.
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST4 -- Closed Loop}\label{sec:sys-closed}
+
+Series ST4 rates the controllers against the performance targets P1--P6 of
+Section~\ref{sec:targets-perf}.
+
+\testtable{
+Test series & ST4\\
+Test name & Closed-loop performance against the targets P1--P6\\
+Date & 19.11.2026 (SIMC settings), 24.11.2026 (hand tests over the range), 26--27.11.2026 (design
+stages), 11.12.2026 (the three demonstration controllers)\\
+Performed by & Roman Kozlov\\
+Goal & Rate each controller against the targets of Section~\ref{sec:targets} and compare the three
+demonstration controllers\\
+Verifies & P1--P6; F6, F7, F10s\\
+Equipment & Table~\ref{tab:sys-equipment}; fixed white matte target about \SI{550}{mm} from the sensor
+at the zero for Measure; a hand as the moving target\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken\\
+Settings & Measure: \SI{13}{s} hold at \SI{500}{mm}, steps to \SI{450}{mm} and back, \SI{4}{s} each.
+Hand tests at \SI{500}{mm}: still, slow steady moves (about \SI{30}{mm/s}), medium moves (about
+\SI{100}{mm/s}) and fast stops\\
+Software & PC application, Operate and Compare (Section~\ref{sec:pc-apps}); logs of every session\\
+Firmware & Normal firmware with the controller list; the three presets\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Select a controller, take the zero, and place the target where Measure shows a valid distance.
+\item Press Measure. The servo holds, steps and stops by itself. P1--P3 and P5 are measured from the
+travel of the linear motor, and P4 and P6 are computed from the gains with the plant model.
+\item Run the hand-test pattern with the same controller.
+\end{enumerate}
+
+\textbf{Results.} Table~\ref{tab:sys-closed} lists the Measure results of the three demonstration
+controllers. Each range covers all Measure runs at the chosen gain on 11.12.2026: four runs of the
+controller without the Kalman filter, five of the controller without the Smith predictor and four of
+the flagship. The step responses and the hand tests are shown in Section~\ref{sec:ctrl-demo}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Measure of the three demonstration controllers at \SI{500}{mm}, all runs at the chosen gain on
+11.12.2026. P4 and P6c are computed from the model; misses of a target in bold.}
+\label{tab:sys-closed}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Controller & $K_p$ [1/s] & P1 rise [s] & P2 [mm] & P3 [s] & P4 30 / 100 [mm] & P6c \\ \midrule
+Without Kalman & 4.0 & 0.18--0.21 & 0.0--0.1 & 0.25--0.41 & \textbf{16.6 / 27.7} & 1.39 \\
+Without Smith & 3.0 & 0.13--0.14 & 4.7--\textbf{8.7} & 0.53--\textbf{1.15} & 6.1 / 23.5 & 1.21 \\
+Flagship & 8.0 & 0.14--0.15 & 0.0 & 0.22--0.23 & 6.1 / 18.2 & 1.34 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Analysis.} The flagship meets every Measure target in every run. Without the Kalman filter, the servo
+lags a moving target 2.7 times more at \SI{30}{mm/s} and 1.5 times more at \SI{100}{mm/s} in the model (P4),
+and two to three times more in the hand tests up to \SI{100}{mm/s}. Without the Smith predictor, the steps overshoot by
+more than \SI{5}{mm} in four of five runs (P2) and creep back, so that three of five runs settle later
+than \SI{1}{s} (P3). No gain of this controller meets P2 (Section~\ref{sec:ctrl-demo}).
+
+\textbf{Verdict.} \passed{} for the flagship. The two reduced controllers fail the targets they are meant
+to show. The final table after the recalibration is measured in series FT4
+(Section~\ref{sec:sys-final-measure}).
+
+% ---------------------------------------------------------------------------------------------
+\subsection{ST5 -- Error Indication}\label{sec:sys-errind}
+
+Series ST5 verifies the error ids of Section~\ref{sec:fw-errors} and the link from the control node back
+to the sensor node, as far as possible without motion.
+
+\testtable{
+Test series & ST5\\
+Test name & Error ids, latching and the link back to the sensor node\\
+Date & 11.12.2026\\
+Performed by & Roman Kozlov\\
+Goal & Verify that each condition reaches the PC application as its own error id, that short events are
+latched until the PC application clears them, that a refused start names its reason, and that the panel
+state reaches the sensor node\\
+Verifies & F12, F20, F21\\
+Equipment & Table~\ref{tab:sys-equipment}\\
+Setup & Section~\ref{sec:sys-setup}; both nodes flashed with the firmware of 11.12.2026; no motion\\
+Settings & PC application polling as in normal use\\
+Software & PC application, errors window (Section~\ref{sec:pc-apps}); the same application on the
+simulator\\
+Firmware & Normal firmware of both nodes as of 11.12.2026\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Before flashing, leave the system idle for \SI{30}{s} and read the link and deadline counters.
+\item Flash both nodes, read the active and latched errors, and try to start the servo.
+\item Disconnect the PC while the sensor node is flashed and a hand moves in the beam; reconnect, read
+the latched errors, clear them, and read them again after \SI{10}{s}.
+\item On the simulator: run at a setpoint the platform cannot reach, move the simulated target beyond
+\SI{1400}{mm}, and take the zero.
+\end{enumerate}
+
+\textbf{Results.} In \SI{30}{s} idle, the link and deadline counters did not grow. After flashing, only
+``No zero taken'' was active, and Start was refused with that reason named. ``Sensor node gets no
+data'' never appeared. While the PC was disconnected, the reset of the sensor node was latched as
+``Sensor node disconnected'' and ``Errors on the sensor link'', and the hand in the beam as ``Target too
+close'' and ``Target too far or no reading''. All four were shown after the PC reconnected, and Clear
+emptied the list; \SI{10}{s} after the Clear only ``No zero taken'' remained. On the simulator, ``No
+zero taken'' cleared when the zero was taken, ``Target too far or no reading'' appeared at
+\SI{1400}{mm} and stayed latched after it cleared, and ``Target out of reach'' appeared while running at
+an unreachable setpoint, with the platform held, and cleared at a reachable one.
+
+\textbf{Analysis.} The counters did not grow in normal use, so the warnings do not fire without a cause.
+The sensor node never reported a missing panel state, so the stream from the control node arrives. The
+ids, the latching and the return stream thus work as designed (Section~\ref{sec:fw-errors}).
+
+\textbf{Verdict.} \passed{} for the parts tested without motion. The conditions that need a running
+servo, the buttons and the LEDs are tested in series FT5 (Section~\ref{sec:sys-final-errors}).
+
+% =============================================================================================
+\subsection{Final Tests}\label{sec:sys-final}
+
+The series in this section are planned for 15.12.2026, after a recalibration of the distance sensor.
+They check what the earlier series could not: the distance against an independent ruler, the closed loop
+after the recalibration, the error indication with the servo running, and a long run. For series FT2 and
+FT3, a steel ruler is taped to the desk along the beam, with its zero at the sensor's front face when the
+movable platform is at the zero. Each series below is marked as planned, and its results are filled in
+after the test.
+
+% ---------------------------------------------------------------------------------------------
+\subsubsection{FT1 -- Recalibration}\label{sec:sys-final-cal}
+
+Series FT1 stores a fresh calibration curve for the final tests.
+
+\testtable{
+Test series & FT1\\
+Test name & Recalibration of the distance sensor\\
+Date & 15.12.2026 (planned)\\
+Performed by & \todo{names}\\
+Goal & Store a fresh curve for the final tests, with the target used in them\\
+Verifies & F1, F2\\
+Equipment & Table~\ref{tab:sys-equipment}; white matte target\\
+Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken (dialog ``Rig\ldots'')\\
+Settings & Calibrate mode: nearest \SI{200}{mm}, farthest \SI{1500}{mm}, step \SI{1}{mm}, degree~6\\
+Software & PC application, Calibrate (Section~\ref{sec:pc-apps})\\
+Firmware & Normal firmware of both nodes as of 11.12.2026\\
+}
+
+\textbf{Procedure.} As in series ST2: Start, place the target as instructed before each round, and
+Continue; check the fit and its error over the distance; write the curve to the control node.
+
+\textbf{Expected results.} A monotonic curve over at least 180--\SI{1150}{mm}, with an RMS error near
+the \SI{5.1}{mm} of series ST2.
+
+\textbf{Results.} \todo{valid range, RMS error, calibration file name.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\subsubsection{FT2 -- Distance Reading Against a Ruler}\label{sec:sys-final-ruler}
+
+Series FT2 measures how accurately the servo reports the distance to a fixed target.
+
+\testtable{
+Test series & FT2\\
+Test name & Static accuracy of the distance reading\\
+Date & 15.12.2026 (planned)\\
+Performed by & \todo{names}\\
+Goal & Measure the error of the reported distance against a ruler over the range, and check the range
+errors at both ends\\
+Verifies & F1, F2, F18\\
+Equipment & Table~\ref{tab:sys-equipment}; steel ruler taped to the desk; white matte target on a stand\\
+Setup & Section~\ref{sec:sys-setup}; servo stopped, platform at the zero; ruler zero at the sensor's
+front face\\
+Settings & Target at 200, 300, 400, 500, 600, 700, 800, 900, 1000 and \SI{1100}{mm} on the ruler,
+square to the beam; three placements at \SI{500}{mm}; then 150 and \SI{1200}{mm}\\
+Software & PC application, Operate (session log)\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item For each position, place the target at the ruler mark, wait \SI{1}{s} and record \SI{3}{s} of the
+reported distance; take the mean and the standard deviation from the session log.
+\item Repeat the placement at \SI{500}{mm} three times, to see how much the placement itself scatters.
+\item Place the target at \SI{150}{mm} and at \SI{1200}{mm} and read the errors window.
+\end{enumerate}
+
+\textbf{Expected results.} An error within twice the RMS error of the calibration, about \SI{10}{mm},
+from 300 to \SI{800}{mm}. Farther away the output steps grow to over \SI{20}{mm}
+(Section~\ref{sec:fw-sensor-steps}), so the error is reported there without a limit. ``Target too
+close'' at \SI{150}{mm} and ``Target too far or no reading'' at \SI{1200}{mm}.
+
+\textbf{Results.} Table~\ref{tab:sys-ruler} collects the reported distances against the ruler.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Reported distance against the ruler, servo stopped (series FT2).}
+\label{tab:sys-ruler}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+Ruler [mm] & Reported, mean [mm] & Std [mm] & Error [mm] \\ \midrule
+200 & \todo{} & \todo{} & \todo{} \\
+300 & \todo{} & \todo{} & \todo{} \\
+400 & \todo{} & \todo{} & \todo{} \\
+500 & \todo{} & \todo{} & \todo{} \\
+600 & \todo{} & \todo{} & \todo{} \\
+700 & \todo{} & \todo{} & \todo{} \\
+800 & \todo{} & \todo{} & \todo{} \\
+900 & \todo{} & \todo{} & \todo{} \\
+1000 & \todo{} & \todo{} & \todo{} \\
+1100 & \todo{} & \todo{} & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\todo{scatter of the three placements at 500 mm; errors shown at 150 and 1200 mm.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\subsubsection{FT3 -- Holding and Following Against a Ruler}\label{sec:sys-final-hold}
+
+Series FT3 measures how accurately the servo holds the setpoint, with the target at known ruler
+positions.
+
+\testtable{
+Test series & FT3\\
+Test name & Accuracy of the distance the servo holds\\
+Date & 15.12.2026 (planned)\\
+Performed by & \todo{names}\\
+Goal & Measure the real distance the servo holds against the setpoint, with the target at known ruler
+positions, after it settled from a setpoint change and after the target was moved\\
+Verifies & F6, F7, P5\\
+Equipment & As in FT2\\
+Setup & As in FT2; flagship controller\\
+Settings & Target at ruler mark $T$; setpoints $T-50$, $T-100$ and $T-150$~mm for $T = 500$ and
+\SI{900}{mm}. Target moved along the ruler 500 $\rightarrow$ 550 $\rightarrow$ 600 $\rightarrow$
+\SI{500}{mm} at the setpoint \SI{400}{mm}\\
+Software & PC application, Operate (session log)\\
+Firmware & As in FT1\\
+}
+
+The linear motor moves one increment of \SI{5}{\micro m} per step pulse (Section~\ref{sec:fw-linmot}),
+so the real distance follows from the ruler mark $T$ of the target and the position $p$ of the linear
+motor, $d = T - p$, without a second sensor.
+
+\textbf{Procedure.}
+\begin{enumerate}[nosep]
+\item Place the target at $T$, set the setpoint $r$ and Start; after \SI{3}{s}, record \SI{3}{s} of $p$
+and of the reported distance; compute $d = T - \bar p$ and the error $d - r$.
+\item Repeat for each setpoint and both values of $T$.
+\item With the servo running at \SI{400}{mm}, move the target by hand from mark to mark and hold it
+there for \SI{3}{s}; compute $d$ after each stop.
+\end{enumerate}
+
+\textbf{Expected results.} $|d - r|$ within the error of series FT2 at the same distance plus the steady
+error of P5 (\SI{3}{mm}); no visible overshoot after the target stops at slow speed.
+
+\textbf{Results.} \todo{table: $T$, $r$, $\bar p$, $d$, $d - r$, reported distance; the three stops of
+the moved target.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\subsubsection{FT4 -- Measure After the Recalibration}\label{sec:sys-final-measure}
+
+Series FT4 repeats the comparison of series ST4 with the final calibration curve.
+
+\testtable{
+Test series & FT4\\
+Test name & Final comparison of the three demonstration controllers\\
+Date & 15.12.2026 (planned)\\
+Performed by & \todo{names}\\
+Goal & Measure P1--P6 of the three presets with the final curve, twice each\\
+Verifies & P1--P6, F10s\\
+Equipment & Table~\ref{tab:sys-equipment}; fixed white matte target\\
+Setup & As in series ST4\\
+Settings & Measure, presets 1--3 with their default gains\\
+Software & PC application, Compare\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.} In Compare, select each preset, run Measure twice, and save the Compare chart and
+table.
+
+\textbf{Expected results.} The pattern of Table~\ref{tab:sys-closed}: the flagship meets every target,
+the controller without the Kalman filter misses P4, and the controller without the Smith predictor
+misses P2.
+
+\textbf{Results.} \todo{Compare table and chart.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\subsubsection{FT5 -- Error Indication and Operator Panel While Running}\label{sec:sys-final-errors}
+
+Series FT5 tests the error conditions that need a running servo, the LEDs and the USER buttons of both
+nodes.
+
+\testtable{
+Test series & FT5\\
+Test name & Error reactions, LEDs and buttons with the servo running\\
+Date & 15.12.2026 (planned)\\
+Performed by & \todo{names}\\
+Goal & Verify the reaction, the LEDs and the errors window of the PC application for every condition
+that needs motion, and the USER buttons of both nodes\\
+Verifies & F12, F17--F21\\
+Equipment & Table~\ref{tab:sys-equipment}; hand as the target\\
+Setup & Section~\ref{sec:sys-setup}; flagship controller; stop button SW1 within reach\\
+Settings & Setpoint \SI{500}{mm} unless stated\\
+Software & PC application, errors window\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.} Table~\ref{tab:sys-f5} lists the cases. For each case, perform the action, note
+the movable platform, the LEDs of both nodes (Table~\ref{tab:fw-leds}) and the errors window, and Clear
+before the next case. Save a screenshot of the errors window with several latched entries.
+
+\textbf{Expected results.} The expected reaction of each case is given in Table~\ref{tab:sys-f5}, with
+the names of the errors as the errors window shows them.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Cases of series FT5 and the expected reaction (Section~\ref{sec:fw-errors}).}
+\label{tab:sys-f5}
+\begin{tabular}{@{}p{0.36\linewidth}p{0.36\linewidth}p{0.2\linewidth}@{}}
+\toprule
+Action & Expected & Result \\ \midrule
+\raggedright Reset the control node, take the zero without homing the drive again, Start &
+\raggedright ``Drive not following'', stop; fault LED on & \todo{} \tabularnewline
+\raggedright Setpoint \SI{300}{mm} with the target at \SI{700}{mm} & \raggedright ``Target out of
+reach'', platform held at the limit; resumes at a reachable setpoint & \todo{} \tabularnewline
+\raggedright Hand pulled out of the beam, then back & \raggedright ``Target too far or no reading'',
+platform held; follows the hand again without a new Start & \todo{} \tabularnewline
+\raggedright Hand closer than \SI{180}{mm} & \raggedright ``Target too close'', platform held & \todo{}
+\tabularnewline
+\raggedright DA15 cable pulled & \raggedright ``Sensor node disconnected'', stop & \todo{}
+\tabularnewline
+\raggedright Stop button SW1 pressed and released & \raggedright Stop at once, ``Stop button SW1
+pressed''; stopped after the release & \todo{} \tabularnewline
+\raggedright USB cable pulled & \raggedright Servo keeps running; PC LED off; latched errors shown after
+reconnecting & \todo{} \tabularnewline
+\raggedright Sensor node USER button: click, and hold \SI{3}{s} while stopped & \raggedright Next
+controller's LED and the selection in the PC application change; all controller LEDs on, zero taken &
+\todo{} \tabularnewline
+\raggedright Control node USER button click & \raggedright Start, and stop at the next click & \todo{}
+\tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Results.} \todo{fill in Table~\ref{tab:sys-f5}; errors window screenshot.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\subsubsection{FT6 -- Step Response With the Final Curve}\label{sec:sys-final-step}
+
+Series FT6 repeats the plant identification of series ST3 with the final calibration curve.
+
+\testtable{
+Test series & FT6\\
+Test name & Repeat of the plant identification\\
+Date & 15.12.2026 (planned)\\
+Performed by & \todo{names}\\
+Goal & Check that $K$ and $\tau$ of the model still hold with the final curve\\
+Verifies & Model for P4 and P6 (Section~\ref{sec:targets-perf})\\
+Equipment & As in series ST3\\
+Setup & As in series ST3\\
+Settings & Five runs at \SI{100}{mm/s} and five at \SI{150}{mm/s}, travel \SI{150}{mm}\\
+Software & PC application, Step response\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.} As in series ST3, in the Step response mode of the PC application.
+
+\textbf{Expected results.} $K$ and the delay after the pulses within one standard deviation of the
+values in Section~\ref{sec:ctrl-ident-results}.
+
+\textbf{Results.} \todo{K and $\tau$ as mean $\pm$ standard deviation.}
+
+\textbf{Verdict.} \planned{}
+
+% ---------------------------------------------------------------------------------------------
+\subsubsection{FT7 -- Long Run}\label{sec:sys-final-long}
+
+Series FT7 checks that the servo runs through ten minutes of normal use.
+
+\testtable{
+Test series & FT7\\
+Test name & Ten minutes of normal use\\
+Date & 15.12.2026 (planned)\\
+Performed by & \todo{names}\\
+Goal & Verify that the servo runs without faults, missed deadlines or link errors for ten minutes of
+following a hand\\
+Verifies & F19, F21\\
+Equipment & Table~\ref{tab:sys-equipment}; hand as the target\\
+Setup & Section~\ref{sec:sys-setup}; flagship controller\\
+Settings & Setpoint \SI{500}{mm}; the hand moves, stops and leaves the beam at times\\
+Software & PC application, Operate and errors window\\
+Firmware & As in FT1\\
+}
+
+\textbf{Procedure.} Read the missed-deadline and link-error counters, follow a hand for ten minutes,
+and read the counters and the latched errors again.
+
+\textbf{Expected results.} No stop, and no latched error other than the holding conditions while the
+hand was out of the beam; the missed-deadline and link-error counters unchanged.
+
+\textbf{Results.} \todo{counters before and after, latched errors.}
+
+\textbf{Verdict.} \planned{}

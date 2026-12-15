@@ -1,0 +1,41 @@
+\section{Introduction}\label{sec:intro}\label{sec:intro-product}
+
+This report describes the development and the performance of a distance servo that keeps the
+distance between a movable platform and an object moving along one axis constant. An infrared
+distance sensor on the platform measures the distance to the object, and a linear motor moves the
+platform. The project was carried out in the course ELE340 Electronics Development and System
+Design at the University of Stavanger, following the project description and tasks of the
+course~\cite{course-content,course-tasks}.
+
+Figure~\ref{fig:servo-photo} shows the assembled distance servo. It consists of five modules, which
+the system design in Section~\ref{sec:sysdesign} describes in detail:
+\begin{itemize}[nosep]
+\item the \textbf{sensor node} on the movable platform, which measures the distance and the
+acceleration and sends them to the control node;
+\item the stationary \textbf{control node}, which runs the controller, drives the linear motor and
+stops it when the stop button\footnote{The needs specification calls it an emergency stop. Strictly,
+an emergency stop must cut the power to the motor without software in the
+loop~\cite{std-iso13850}; our stop button stops the linear motor through the firmware of the control
+node.} is pressed or a fault is detected;
+\item the \textbf{LinMot drive}, which powers the linear motor and moves it as the control node
+commands;
+\item the \textbf{linear motor} with the movable platform;
+\item the \textbf{PC application}, which sets the desired distance, starts and stops the servo,
+shows and logs the measurements and errors, and calibrates the sensor and compares controllers. The
+servo also runs without it.
+\end{itemize}
+Both nodes consist of the same three boards: an STM32F3DISCOVERY microcontroller board, an expansion
+shield that carries it, and the interface board ELE340\_GRSN, which we designed and built in the
+project (Section~\ref{sec:grsn}).
+
+\reportfigure[0.85\linewidth]{servo-photo.jpg}{The assembled distance servo: the sensor node on the
+movable platform of the linear motor, the control node, the LinMot drive and the target.\label{fig:servo-photo}}
+
+The report has seven parts. Part~\ref{part:specs} gives the needs, the functions, the system design,
+the test strategy and the quantitative targets, and Part~\ref{part:theory} the theory of state
+estimation with the Kalman filter. Part~\ref{part:hardware} describes the interface board, its
+design and its assembly, Part~\ref{part:firmware} the firmware of both nodes and the PC application,
+and Part~\ref{part:control} the control system. Part~\ref{part:tests} describes the test series of
+the hardware and of the assembled system and their results, and Part~\ref{part:discussion}
+describes how AI tools were used in the development and concludes. The appendices hold the
+detailed analyses and measurement records that the main text refers to.

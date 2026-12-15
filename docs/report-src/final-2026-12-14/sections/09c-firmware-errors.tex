@@ -1,0 +1,279 @@
+\section{Error Handling and Indication}\label{sec:fw-errors}
+
+Every function reports how its call went, and the modules count what they see. A single error is not yet
+a fault. A fault is decided where there is enough to judge it (Figure~\ref{fig:fw-errors}):
+\begin{itemize}[nosep]
+\item the distance conversion and the controller set their error bits as soon as they see the
+condition, and the controller holds or stops the LinMot at once;
+\item the health check of the control node, every \SI{100}{ms}, supervises both links, turns growing
+error counters into warnings, stops the servo on an error that blocks running and drives the LEDs;
+\item the emergency stop acts on its own, in an interrupt.
+\end{itemize}
+Every condition the operator may have to act on has its own error id, one bit in a register the PC reads.
+The PC shows each id by name, and the LEDs of both nodes give a summary for running without the PC.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fw-errors.png}
+\caption{Error sources (left), the error bits and the health check of the control node (middle) and the
+outputs (right). Green: sensor node; red: control node; navy: outputs. Red arrows: a module sets error
+bits as soon as it sees the condition. Grey arrows: counters and states the health check reads every
+\SI{100}{ms}. Blue dashed arrow: the status frame the sensor node sends every \SI{50}{ms}. Orange
+arrows: actions that do not wait for the health check; the arcs mark where they cross other arrows.}
+\label{fig:fw-errors}
+\end{figure}
+
+\subsection{Results and Statistics}\label{sec:fw-err-kinds}
+
+Every public function returns a \texttt{Result} with a code (\texttt{RES\_OK}, \texttt{RES\_NO\_DATA},
+\texttt{RES\_DISABLED}, or one of the error codes for a wrong argument, a full queue, a failed hardware
+access or broken received data), and passes values back through output arguments. The caller decides
+what a code means for it. The scheduler counts every error result of a periodic operation, and SysTick
+counts every missed deadline (Section~\ref{sec:fw-periodic}). In addition, the modules count what the
+diagnostic registers report: the stream receive errors and lost frames, the corrupt requests to the
+Modbus slave, the failed accelerometer reads on the sensor node, and the range events and distance
+timeouts on the control node. Only the HAL callbacks, \texttt{Core\_Run} and the Modbus validators return
+no \texttt{Result}, because their signatures are fixed or they never return.
+
+\subsection{Error Ids}\label{sec:fw-err-ids}
+
+Table~\ref{tab:fw-err-ids} lists the 14 error ids of the control node (\texttt{errors.h}). Each id is one
+bit in two registers:
+\begin{itemize}[nosep]
+\item register 9 holds the bits that are \emph{active} now;
+\item register 231 holds every bit that was active since the PC last cleared it (\emph{latched}), so a
+dropout shorter than one PC poll is not lost. The PC clears bits by writing them to register 231; a bit
+that is still active stays set. No curve and no zero are never latched, because they are states of the
+setup that are true after every power-up, and the PC shows them live.
+\end{itemize}
+The firmware only knows the bits. The names, the classes and what the operator should do are in a table
+of the PC application, so a better wording needs no new firmware (Section~\ref{sec:pc-apps}). We chose
+one id per condition instead of LED patterns because an LED can only say that something is wrong, while
+the PC can name each condition separately, also several at once.
+
+\begin{table}[H]
+\centering
+\caption{Error ids of the control node: bit in registers 9 (active) and 231 (latched), class, and when
+the bit is set and cleared. B = blocks running, H = holds, W = warning
+(Section~\ref{sec:fw-err-classes}).}
+\label{tab:fw-err-ids}
+\small
+\begin{tabular}{r l c p{0.36\linewidth} p{0.2\linewidth}}
+\toprule
+Bit & Id (\texttt{ERR\_\ldots}) & Class & Set when & Cleared when \\ \midrule
+0 & \texttt{NO\_CURVE} & B & \raggedright no valid calibration curve in flash & \raggedright a curve is stored \tabularnewline
+1 & \texttt{NO\_ZERO} & B & \raggedright no zero taken since power-up & \raggedright the zero is taken \tabularnewline
+2 & \texttt{ESTOP} & B & \raggedright SW1 pressed & \raggedright SW1 released \tabularnewline
+3 & \texttt{SENSOR\_LINK} & B & \raggedright no status frame from the sensor node for \SI{150}{ms} & \raggedright frames arrive again \tabularnewline
+4 & \texttt{DRIVE} & B & \raggedright drive not following (Section~\ref{sec:fw-err-drive}) & \raggedright the next start \tabularnewline
+5 & \texttt{TOO\_CLOSE} & H & \raggedright distance below \SI{180}{mm} & \raggedright distance in range \tabularnewline
+6 & \texttt{TOO\_FAR} & H & \raggedright distance above \SI{1150}{mm}: too far, out of the beam or a sensor fault & \raggedright distance in range \tabularnewline
+7 & \texttt{OUT\_OF\_REACH} & H & \raggedright running, LinMot within \SI{0.5}{mm} of a soft limit and the error larger than \SI{20}{mm} towards it for \SI{0.5}{s} & \raggedright LinMot off the limit, or stopped \tabularnewline
+8 & \texttt{SENSOR\_LINK\_ERRORS} & W & \raggedright receive errors or lost frames on the sensor link within \SI{1}{s} & \raggedright \SI{1}{s} without new ones \tabularnewline
+9 & \texttt{PC\_LINK\_ERRORS} & W & \raggedright corrupt PC requests within \SI{1}{s} & \raggedright \SI{1}{s} without new ones \tabularnewline
+10 & \texttt{MISSED\_DEADLINE} & W & \raggedright an operation missed its deadline within \SI{1}{s}, while not stopped & \raggedright \SI{1}{s} without new ones \tabularnewline
+11 & \texttt{SENSOR\_NODE} & W & \raggedright the sensor node reports its accelerometer not answering or a failed start-up & \raggedright the sensor node clears it \tabularnewline
+12 & \texttt{RETURN\_LINK} & W & \raggedright the sensor node gets no panel state from the control node & \raggedright the sensor node clears it \tabularnewline
+13 & \texttt{LIST\_DEFAULTS} & W & \raggedright the controller list in flash was invalid; the presets were loaded (latched only) & \raggedright the PC clears it \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Classes and Reactions}\label{sec:fw-err-classes}
+
+The class of an id decides what the servo does about it:
+\begin{itemize}[nosep]
+\item \textbf{Blocks running}: the servo cannot be started, and the health check stops any mode that is
+active when the bit appears. A missing curve does not stop calibration or the open-loop test, because
+they do not need the curve. The servo does not restart by itself.
+\item \textbf{Holds}: the servo stays running with speed 0 and resets the controller, and it continues by
+itself once the condition clears.
+\item \textbf{Warning}: the servo keeps running; only the LEDs and the PC show it.
+\end{itemize}
+Too close, too far and a sensor fault are one class because the sensor voltage cannot tell them apart. A
+broken sensor wire reads as far, and below about \SI{15}{cm} the sensor's output falls again, so a very
+close target reads as about \SI{22}{cm} (GP2Y0A02YK0F datasheet, Fig.~2, p.~5). They hold instead of
+stopping because with a hand as the target they are part of normal use: the hand is pulled away, leaves
+the beam, or moves faster than the slider can follow to the end of its stroke, and the servo picks it
+up again without a new start. Drive not following, a lost sensor link and the setup states stop the servo
+because they need a person to act. When the sensor link is lost, the range, sensor-node and return-link
+bits are cleared, because they would be stale.
+
+\paragraph{Range check.} The control node converts every voltage frame with the calibration curve
+(Section~\ref{sec:fw-sensor}) and does not use a distance outside the valid range of the curve,
+\SIrange{180}{1150}{mm}, because a clamped value would drive the controller to a wrong position. It sets
+bit 5 or 6 instead, and counts each event once, so a bad contact gives many events and a target leaving
+the range only one.
+
+\paragraph{Distance timeout.}\label{sec:fw-err-timeout} With an old distance, the controller would drive
+the LinMot towards a position that may no longer be right. It therefore checks the age of the last valid
+distance on every run and commands speed 0, ramped down like any speed change, when there is no distance
+yet or it is older than \SI{100}{ms}. No valid distance arrives when the sensor link fails or the
+distance is out of range, so this is also how a range error holds the LinMot. The servo stays running,
+and control continues as soon as a new distance arrives. The age is an unsigned difference of the
+millisecond tick, which stays correct when the tick wraps after 49.7 days.
+
+\subsubsection{Drive Not Following}\label{sec:fw-err-drive}
+
+The LinMot drive gives no feedback to the firmware. After a reset it ignores the pulses until it is homed
+again, and a broken pulse cable looks the same, so the firmware infers the fault from the distance
+(Listing~\ref{lst:fw-drive}). The check starts only from an error of at least \SI{40}{mm}, larger than
+any tracking lag, so a target that moves with the slider is not taken for a stuck drive. Once
+\SI{30}{mm} of travel have been sent towards the setpoint, the controller waits \SI{150}{ms}, because the
+sensor shows the travel about \SI{70}{ms} late (Section~\ref{sec:ctrl-plant}). The error must then have
+shrunk by at least a quarter of what the travel should have changed, $K$ times the travel with the plant
+gain $K=1.08$. Otherwise the controller sets bit 4 and stops the servo. A check that does not complete
+within \SI{2}{s} is dropped.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Decision of the drive check (\texttt{controller.c}, lines 178--189); \texttt{e} is the distance minus the setpoint, \texttt{pos} the LinMot position.},label={lst:fw-drive},firstnumber=178]
+    case CHECK_ARMED:
+        checkTravel = (pos - checkPos) * (checkErr > 0.0f ? 1.0f : -1.0f);
+        if (checkTravel >= DRIVE_TRAVEL_MM) {
+            checkStage = CHECK_WAIT;
+            checkTick = now;
+        }
+        return true;
+    default:
+        if (now - checkTick < DRIVE_SETTLE_MS) return true;
+        checkStage = CHECK_IDLE;
+        return fabsf(checkErr) - fabsf(e) >= DRIVE_MIN_SHARE * PLANT_K * checkTravel;
+    }
+\end{lstlisting}
+\end{minipage}
+
+\subsection{Health Check and Diagnostic Registers}\label{sec:fw-err-health}
+
+The health check is the last operation of a pass, so it sees the state after all other operations. It
+only reads the counters, which stay in the modules that count them, and writes them to the registers
+(Table~\ref{tab:fw-diag}).
+\begin{itemize}[nosep]
+\item \textbf{Sensor link}: lost when no status frame has arrived for \SI{150}{ms}, three status
+periods, after a start-up grace of \SI{300}{ms}. Status frames come whatever the distance, so this check
+does not depend on the target.
+\item \textbf{Return link}: the sensor node supervises the panel state in the same way and reports a
+missing one in its status byte, which the health check turns into bit 12.
+\item \textbf{PC link}: connected after a valid request within the last second. Losing the PC does not
+stop a running servo, which needs the PC only for settings and diagnostics.
+\item \textbf{Counters as warnings}: a link or deadline counter that grew keeps its warning bit for
+\SI{1}{s}. Missed deadlines count only while the servo is not stopped, because writing the curve or the
+controller list to flash, which is allowed only while stopped, stalls every operation on purpose.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Diagnostic registers of the control node. Counters are 16 bit and start again at 0 after
+65535.}
+\label{tab:fw-diag}
+\begin{tabular}{l p{0.3\linewidth} p{0.45\linewidth}}
+\toprule
+Address & Register & Counts \\ \midrule
+5 & \raggedright servo state & \raggedright 0 stopped, 1 running, 2 e-stop, 3 calibrating, 4 open loop \tabularnewline
+9, 231 & \raggedright active and latched errors & \raggedright Table~\ref{tab:fw-err-ids} \tabularnewline
+10, 11 & \raggedright lost frames, receive errors & \raggedright sensor link: SEQ gaps; wrong CRC, LEN or a UART error \tabularnewline
+12 & \raggedright corrupt requests & \raggedright PC link: receive error, wrong length or wrong CRC \tabularnewline
+13 & \raggedright accelerometer errors & \raggedright failed reads on the sensor node \tabularnewline
+14 & \raggedright out-of-range events & \raggedright distance outside \SIrange{180}{1150}{mm}, once per event \tabularnewline
+15 & \raggedright distance timeouts & \raggedright no distance for \SI{100}{ms}, once per timeout \tabularnewline
+16 & \raggedright failed runs & \raggedright error results of the control node's operations \tabularnewline
+232 + id & \raggedright missed deadlines & \raggedright one counter per operation \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Not reported.} The LinMot drive gives no feedback, so its state is known only through the
+drive check. A reply to the PC cannot fail to be queued, because the PC waits for each reply. A frame the
+sensor node cannot queue gets no SEQ, so it shows up as a distance timeout, not as a lost frame. Errors
+at start-up are returned to \texttt{Core\_Start}, which \texttt{main()} does not act on; a sensor node
+that does not start also reports it in its status byte.
+
+\subsection{Indication}\label{sec:fw-err-leds}
+
+The LEDs of each board mean one thing: the control node shows states (Table~\ref{tab:fw-leds}), the
+sensor node shows the selected controller (Section~\ref{sec:fw-panel}). The control node uses five of
+the eight user LEDs of the Discovery board (UM1570 user manual, section~6.4, p.~19). LD8 shows two warnings;
+a missed deadline is the more serious one, so LD8 is on even while link errors would make it blink.
+
+\begin{table}[H]
+\centering
+\caption{LEDs of the control node, set by the health check every \SI{100}{ms} (blinking: \SI{200}{ms}
+on, \SI{200}{ms} off). LD5, LD7 and LD9 stay off.}
+\label{tab:fw-leds}
+\small
+\begin{tabular}{l l p{0.19\linewidth} p{0.27\linewidth} p{0.14\linewidth}}
+\toprule
+LED & Pin & On & Blinking & Off \\ \midrule
+LD3 red: run & PE9 & \raggedright running, calibrating or open loop & \raggedright e-stop & \raggedright stopped \tabularnewline
+LD6 green: sensor & PE15 & \raggedright sensor link OK & \raggedright holding, or sensor node fault & \raggedright sensor link lost \tabularnewline
+LD4 blue: PC & PE8 & \raggedright PC connected & -- & \raggedright no request for \SI{1}{s} \tabularnewline
+LD10 red: fault & PE13 & \raggedright drive not following & \raggedright no zero or no curve & -- \tabularnewline
+LD8 orange: warning & PE14 & \raggedright missed deadline & \raggedright link errors (sensor, PC, return link) & -- \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the PC, the state indicator turns red while an error that blocks running or holds is active or
+latched, and orange for warnings only; a click opens a list of the active and latched errors by name
+(Section~\ref{sec:pc-apps}).
+
+\subsection{Operator Panel}\label{sec:fw-panel}
+
+The servo can be operated without the PC with the USER buttons of both nodes. The control node's button
+starts and stops the servo. The sensor node's button selects the controller and takes the zero, and its
+LEDs show the selected controller (Table~\ref{tab:fw-panel}). We put the controller selection on the
+sensor node so that each board's LEDs mean one thing; the cost is the return stream, which the sensor
+node also uses to send its button requests (Section~\ref{sec:fw-stream}).
+
+\begin{table}[H]
+\centering
+\caption{Buttons and LEDs of the operator panel. A button press is judged when it is released; presses
+shorter than \SI{30}{ms} are contact bounce and ignored.}
+\label{tab:fw-panel}
+\small
+\begin{tabular}{p{0.24\linewidth} p{0.68\linewidth}}
+\toprule
+Control & Effect \\ \midrule
+\raggedright Control node USER (PA0) & \raggedright click (\SI{30}{ms} to \SI{1}{s}): start or stop the servo \tabularnewline
+\raggedright Sensor node USER (PA0) & \raggedright click: select the next controller in the list; hold for at least \SI{3}{s}: take the zero at the LinMot's position, only while stopped (the control node refuses it otherwise); 1--\SI{3}{s} does nothing \tabularnewline
+\raggedright Sensor node LD7, LD5, LD3, LD9, LD8 & \raggedright one LED per controller id 1--5 (green, orange, red, blue, orange; PE11, PE10, PE9, PE12, PE14), the selected one on; all on while the button has been held for \SI{3}{s} \tabularnewline
+\raggedright Sensor node LD6 green (PE15) & \raggedright the control node's panel state arrives; without it for \SI{150}{ms}, all controller LEDs go off \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+Taking the zero with the button uses the last stroke written by the PC, or \SI{210}{mm} after power-up,
+so a servo whose stroke is known can be set up without the PC (Section~\ref{sec:fw-linmot-zero}).
+
+\subsection{Emergency Stop}\label{sec:fw-estop}
+
+\noindent\begin{minipage}{\linewidth}
+The e-stop button SW1 (PF4, falling edge) triggers the interrupt with the highest priority, which stops
+the LinMot pulses at once, not after up to one operation period, and sets the flag \texttt{estopActive}
+(Listing~\ref{lst:fw-estop}). A GPIO operation then sets the servo to stopped and the e-stop bit, so the
+LinMot does not restart by itself, and clears the flag once SW1 is released; until then the servo cannot
+be started.
+
+\begin{lstlisting}[caption={E-stop interrupt (\texttt{estop.c}, lines 12--18).},label={lst:fw-estop},firstnumber=12]
+// Called by the HAL for every EXTI line; signature fixed by the HAL, nobody to return to.
+void HAL_GPIO_EXTI_Callback(uint16_t pin)
+{
+    if (pin != ESTOP_PIN) return;
+    LinMot_Stop();
+    estopActive = true;
+}
+\end{lstlisting}
+\end{minipage}
+
+\subsection{Limitations}\label{sec:fw-err-limits}
+
+\begin{itemize}[nosep]
+\item A disconnected sensor and a target beyond \SI{150}{cm} both read as too far: the datasheet
+specifies the output only up to \SI{150}{cm}, where it is \SIrange{0.25}{0.55}{V} (GP2Y0A02YK0F
+datasheet, Electro-optical Characteristics, p.~3).
+\item A target closer than about \SI{15}{cm} reads as a larger distance, so the firmware cannot report
+it as too close; the setpoint range starts at \SI{300}{mm}, so the controller backs away from such a
+target.
+\item The ids, the latching and the return stream were tested without motion
+(Section~\ref{sec:sys-errind}); drive not following, out of reach and the range bits while running, and
+both panels by hand are tested in Section~\ref{sec:sys-final-errors}.
+\end{itemize}

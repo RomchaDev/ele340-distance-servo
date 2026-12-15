@@ -1,0 +1,70 @@
+\section{Functional Specification}
+The functions the system has to perform are listed in Table~\ref{tab:functions}. ``Must'' marks a requirement and ``should'' marks a wish. Functions that are wishes carry the suffix s in their ID (for example F5s); all other functions are requirements. The last column traces each function back to the needs in Table~\ref{tab:needs}.
+
+\begin{longtable}{@{}>{\bfseries}p{10mm}>{\raggedright\arraybackslash}p{\dimexpr\linewidth-10mm-24mm-4\tabcolsep\relax}>{\raggedright\arraybackslash}p{24mm}@{}}
+\caption{Functional specification.}\label{tab:functions}\\
+\toprule
+ID & Function & Needs\\ \midrule
+\endfirsthead
+\toprule
+ID & Function & Needs\\ \midrule
+\endhead
+\multicolumn{3}{@{}l}{\textit{A. Distance measurement}}\\
+F1 & Measure the distance to the mobile object with an infrared reflection sensor. & N1\\
+F2 & Convert the sensor's output voltage into a distance value using a calibration curve. & N1\\
+F3 & Filter the measurement to suppress noise without adding excessive delay. & N1\\
+F4 & Measure the acceleration of the movable platform. & N1, N10s\\
+F5s & Estimate the distance between sensor updates by combining the distance measurement with the measured acceleration (Kalman filter). & N1\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{B. Control}}\\
+F6 & Compute the deviation between the actual and the desired distance. & N1, N5\\
+F7 & Compute a control signal from that deviation at a constant sample interval. & N1\\
+F8 & Drive the motor with a speed and direction command: a square wave whose frequency sets the speed, plus a direction signal. & N1\\
+F9 & Limit the commanded speed and acceleration to safe values. & N8, N9\\
+F10s & Switch between alternative controller and estimator implementations (linear, linearised and Kalman-filter based), so that their performance can be compared under identical conditions. & N11s, N12s\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{C. Communication}}\\
+F11 & Transfer measurement data from the moving part to the stationary part. & N1\\
+F12 & Provide a link from the stationary part to the moving part for commands and parameters (used by the communication test; normal operation needs no parameters on the moving part). & N2\\
+F13 & Exchange commands, status and measurement data with the PC application. & N2, N3, N5, N6\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{D. Operation and user interface}}\\
+F14 & Set a desired distance in the PC application. & N2\\
+F15 & Display the desired distance, the actual distance and the current deviation in the PC application. & N2, N5\\
+F16 & Start and stop the servo from the PC application. & N3\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{E. Safety}}\\
+F17 & Stop the actuator immediately when the emergency-stop button on the device is pressed, in any operating state. & N4\\
+F18 & Detect loss of a valid distance measurement, readings outside the calibrated range (\SI{18}{\centi\metre} to \SI{115}{\centi\metre}) and loss of internal communication. & N8\\
+F19 & Bring the actuator to an immediate stop when detected fault conditions meet the defined shutdown criteria. Not every detected fault causes a shutdown; the criteria are to be defined. The stop behaviour is identical to F17. & N8\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{F. Diagnostics and test}}\\
+F20 & Indicate on the control node, with two LEDs, whether the link to the sensor node works (blinking while the distance is outside the calibrated range) and whether the PC is connected. & N7\\
+F21 & Report status and fault messages to the PC application. & N7\\
+F22 & Provide accessible test points for the supply rails and the main signals. & N10s\\
+F23 & Plot measured and computed values in the PC application in real time. & N10s\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{G. Logging and analysis}}\\
+F24 & Log measurement data and central variables to file during operation. & N6\\
+F25s & Produce a summary of tracking performance at the end of a session. & N12s\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{H. Power supply}}\\
+F26 & Divide the power supply into a \SI{5}{\volt} supply, a \SI{3.3}{\volt} digital supply and a \SI{3.3}{\volt} analogue supply, and connect each circuit to the supply it needs. & N1, N9\\
+F27 & Make the power supply reliable: resistant to voltage spikes and transients on the input, and able to deliver the current of all loads with a margin. & N9\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{I. Construction}}\\
+F28 & Fit within the available mechanical envelope. & N9\\
+F29s & Be built from replaceable modules, so that functions can be added or replaced. & N11s\\
+\bottomrule
+\end{longtable}
+
+Figure~\ref{fig:funksjonsoversikt} shows how these functions are spread over the system.
+
+\begin{figure}[H]\centering
+\IfFileExists{figures/funksjonsoversikt.png}{%
+  \includegraphics[width=\linewidth]{figures/funksjonsoversikt.png}}{%
+  \fbox{\parbox[c][42mm][c]{.84\linewidth}{\centering Place the image in the
+  \texttt{figures} folder:\\[4pt]\texttt{funksjonsoversikt.png}}}}
+\caption{Functional overview of the distance servo. Illustrated with the help of Claude.}
+\label{fig:funksjonsoversikt}
+\end{figure}
