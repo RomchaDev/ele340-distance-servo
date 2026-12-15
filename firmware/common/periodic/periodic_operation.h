@@ -96,7 +96,8 @@ struct PeriodicOperation {
     uint32_t period;                // in SysTick ticks (ms)
     volatile uint32_t ticks;        // shared with SysTick ISR
     volatile bool due;              // set by SysTick, cleared when the processor runs
-    volatile uint32_t missedCount;  // SysTick found `due` still set: deadline missed
+    volatile uint32_t waited;       // ms since `due` was set
+    volatile uint32_t missedCount;  // runs that waited MISS_AFTER_MS or longer: deadline missed
     uint32_t errorCount;            // failed runs (error results)
     Processor processor;            // does the operation's work; one function per operation type
     PeriodicOperationData data;     // type-specific data: one union member per operation type

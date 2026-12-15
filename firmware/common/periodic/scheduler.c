@@ -4,14 +4,17 @@
 #include "scheduler.h"
 #include "operations_config.h"
 
+#define MISS_AFTER_MS 5u                    // a long pass delays the 1 ms operations by 1-2 ms: not a miss
+
 Result Scheduler_Tick(void)                // every 1 ms, from Core_Tick in the SysTick interrupt
 {
     for (int i = 0; i < operationCount; i++) {
         PeriodicOperation *op = &operations[i];
         if (!op->enabled) continue;
+        if (op->due && ++op->waited == MISS_AFTER_MS) op->missedCount++;   // once per late run
         if (++op->ticks >= op->period) {
             op->ticks = 0;                  // also after a processor error
-            if (op->due) op->missedCount++; // last run still pending: deadline missed
+            if (!op->due) op->waited = 0;
             op->due = true;
         }
     }
