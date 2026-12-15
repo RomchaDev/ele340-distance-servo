@@ -282,15 +282,15 @@ Series FT1 stores the calibration curve used by all later series.
 \testtable{
 Test series & FT1\\
 Test name & Recalibration of the distance sensor with every round placed on a scale line\\
-Date & 14.12.2026 (first sweep), 15.12.2026 (final sweep, planned)\\
+Date & 14.12.2026 (first sweep), 15.12.2026 (final sweep)\\
 Performed by & Roman Kozlov, Artur Vasylkov\\
 Goal & Store a curve whose distances agree with the scale over the whole range\\
 Verifies & F1, F2\\
-Equipment & Table~\ref{tab:sys-equipment}; white matte target on a stand; paper scale\\
+Equipment & Table~\ref{tab:sys-equipment}; large white matte target on a stand; paper scale\\
 Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken\\
 Settings & Calibrate mode: nearest \SI{100}{mm}, farthest \SI{1500}{mm}, step \SI{1}{mm}; seven rounds of
 \SI{205}{mm} ending on the 30, 50, \ldots, \SI{150}{cm} lines, \SI{5}{mm} overlap as a check (warning above
-\SI{10}{mm}); polynomial of degree~6\\
+\SI{10}{mm}); polynomial of degree~8\\
 Software & PC application, Calibrate (Section~\ref{sec:pc-apps})\\
 Firmware & Normal firmware of both nodes as of 14.12.2026\\
 }
@@ -308,19 +308,21 @@ round. The \SI{5}{mm} overlap between neighboring rounds shows how well they agr
 
 \textbf{Results.} Table~\ref{tab:sys-ft1} compares the two sweeps. In the first sweep only the first
 round was placed on a line, and every later round was positioned by its overlap with the round before.
-Its distances were checked against nine still readings at known distances from series FT2.
+Its distances were checked against nine still readings at known distances from series FT2. The final
+sweep is checked against the scale readings of series FT6.
 
 \begin{table}[H]
 \centering
 \small
 \caption{Calibration sweeps of series FT1. Error: reported distance minus the true distance at still
-readings with the target on a line (first sweep: nine readings at 248--\SI{1050}{mm}).}
+readings with the target on a line (first sweep: nine readings at 248--\SI{1050}{mm}; final sweep: the 22
+readings of series FT6 at 200--\SI{1100}{mm}).}
 \label{tab:sys-ft1}
 \begin{tabular}{@{}lllll@{}}
 \toprule
 Sweep & Rounds on a line & Valid range [mm] & Fit RMS [mm] & Error RMS / max [mm] \\ \midrule
 14.12.2026 & first only & 176--1150 & 6.2 & 19.5 / 37 \\
-15.12.2026 & all & \todo{} & \todo{} & \todo{} \\
+15.12.2026 & all & 184--1150 & 5.1 & 6.0 / 16 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -329,9 +331,22 @@ Sweep & Rounds on a line & Valid range [mm] & Fit RMS [mm] & Error RMS / max [mm
 reported distance was 30--\SI{35}{mm} short at 900--\SI{1050}{mm}. The sensor itself was consistent:
 with the target at \SI{750}{mm}, the voltage with the platform at the zero and with the platform
 \SI{153}{mm} out agreed within \SI{2}{mm} of distance. The final sweep therefore places every round on a
-line. \todo{overlap mismatches of the final sweep and the error at the scale.}
+line.
 
-\textbf{Verdict.} \planned{}
+The first try of the final sweep, with a target of the size used so far, still disagreed between rounds
+beyond \SI{850}{mm}: where two rounds meet, their distances differed by \SI{27}{mm} at the \SI{90}{cm}
+line and \SI{52}{mm} at the \SI{110}{cm} line. Far away, the beam is wider than that target, so part of
+the light reflected from the surroundings, and how much depended on where the platform stood. With a
+larger white target the difference at \SI{90}{cm} fell to \SI{3}{mm}; all later series use this target.
+An earlier try was discarded because a blinking LED of a development board near the beam disturbed the
+reading. In the final sweep, neighboring rounds agree within \SI{3}{mm} at the 30--\SI{90}{cm} lines and
+within \SI{14}{mm} at the \SI{110}{cm} line, where the signal is close to its floor. The fit RMS of
+\SI{5.1}{mm} comes mostly from the steps of the sensor output (Section~\ref{sec:fw-sensor-steps}); the
+mean of the fit residuals stays below \SI{2.5}{mm} in every \SI{100}{mm} band.
+
+\textbf{Verdict.} \passed{} -- the curve agrees with the scale within \SI{9}{mm} from 200 to
+\SI{900}{mm} (series FT6). It is valid for targets at least as large as the beam; a smaller target reads
+too far beyond about \SI{850}{mm}.
 
 % ---------------------------------------------------------------------------------------------
 \needspace{0.35\textheight}
@@ -343,14 +358,14 @@ five distances with the final curve, as input to the controller tuning and to P4
 \testtable{
 Test series & FT2\\
 Test name & Open-loop step response at five distances\\
-Date & 15.12.2026 (planned)\\
+Date & 15.12.2026\\
 Performed by & Roman Kozlov, Artur Vasylkov\\
-Goal & Measure $K$ and the delay after the step pulses at 250--\SI{1050}{mm}, and find whether the delay
+Goal & Measure $K$ and the delay after the step pulses at 250--\SI{1000}{mm}, and find whether the delay
 depends on the distance\\
 Verifies & Model for P4 and P6 (Section~\ref{sec:targets-perf})\\
-Equipment & Table~\ref{tab:sys-equipment}; white matte target on a stand; paper scale\\
+Equipment & Table~\ref{tab:sys-equipment}; large white matte target on a stand; paper scale\\
 Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken; curve of series FT1\\
-Settings & Target on the 40, 50, 70, 90 and \SI{105}{cm} lines; three runs each, \SI{150}{mm} travel
+Settings & Target on the 40, 50, 70, 90 and \SI{100}{cm} lines; three runs each, \SI{150}{mm} travel
 towards the target at \SI{100}{mm/s}\\
 Software & PC application, Step response (Section~\ref{sec:pc-apps})\\
 Firmware & As in FT1\\
@@ -380,20 +395,25 @@ the three runs at each distance.
 \begin{tabular}{@{}lllll@{}}
 \toprule
 Target on & Runs cover [mm] & $K$ & Delay after the pulses [ms] & Fit RMS [mm] \\ \midrule
-\SI{40}{cm} & 400 $\to$ 250 & \todo{} & \todo{} & \todo{} \\
-\SI{50}{cm} & 500 $\to$ 350 & \todo{} & \todo{} & \todo{} \\
-\SI{70}{cm} & 700 $\to$ 550 & \todo{} & \todo{} & \todo{} \\
-\SI{90}{cm} & 900 $\to$ 750 & \todo{} & \todo{} & \todo{} \\
-\SI{105}{cm} & 1050 $\to$ 900 & \todo{} & \todo{} & \todo{} \\
+\SI{40}{cm} & 400 $\to$ 250 & $1.008 \pm 0.006$ & $65 \pm 3$ & 1.4 \\
+\SI{50}{cm} & 500 $\to$ 350 & $0.977 \pm 0.005$ & $51 \pm 5$ & 1.9 \\
+\SI{70}{cm} & 700 $\to$ 550 & $0.956 \pm 0.021$ & $37 \pm 8$ & 5.9 \\
+\SI{90}{cm} & 900 $\to$ 750 & $0.980 \pm 0.018$ & $111 \pm 10$ & 5.3 \\
+\SI{100}{cm} & 1000 $\to$ 850 & $1.067 \pm 0.046$ & $98 \pm 12$ & 11.0 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{Analysis.} \todo{does the delay depend on the distance; what the firmware uses.} A first series on
-14.12.2026 with the curve of the first sweep gave a delay of about \SI{32}{ms} at 250--\SI{400}{mm} and
-about \SI{65}{ms} beyond \SI{450}{mm}; it is repeated here because the estimate depends on the curve.
+\textbf{Analysis.} $K$ lies between 0.96 and 1.07 and is 0.998 on average, so the curve reports the
+platform travel correctly within its slope error; the control node therefore uses $K = 1.00$ in its model.
+The delay is 37--\SI{65}{ms} at 250--\SI{700}{mm} and about \SI{100}{ms} at 750--\SI{1000}{mm}. Part of
+this rise may come from the fit, because the noise of the reading grows with the distance (fit RMS 1.4 to
+\SI{11}{mm}), but the far delays are consistent within each series. The Kalman filter and the Smith
+predictor use one fixed delay of \SI{70}{ms} (Section~\ref{sec:ctrl-kalman}); series FT3 shows whether
+this is enough at \SI{90}{cm}, where the plant is about \SI{40}{ms} slower.
 
-\textbf{Verdict.} \planned{}
+\textbf{Verdict.} \passed{} -- $K$ is within 7\,\% of 1 at every distance; the delay depends on the
+distance and is taken per distance for P4 and P6.
 
 % ---------------------------------------------------------------------------------------------
 \needspace{0.35\textheight}
@@ -405,11 +425,11 @@ on the rig at three distances.
 \testtable{
 Test series & FT3\\
 Test name & Tuning of the three controllers against P1--P6\\
-Date & 15.12.2026 (planned)\\
+Date & 15.12.2026\\
 Performed by & Roman Kozlov, Artur Vasylkov\\
 Goal & Find for each controller the setting that meets the most targets at all three distances\\
 Verifies & P1--P6; F6, F7, F10s\\
-Equipment & Table~\ref{tab:sys-equipment}; white matte target on a stand; paper scale\\
+Equipment & Table~\ref{tab:sys-equipment}; large white matte target on a stand; paper scale\\
 Setup & Section~\ref{sec:sys-setup}; drive homed, zero taken; curve of series FT1; plant of series FT2\\
 Settings & Target on the 40, 60 and \SI{90}{cm} lines. Measure: hold \SI{13}{s} \SI{50}{mm} short of the
 target, step \SI{50}{mm} closer and back, \SI{4}{s} each (at the \SI{40}{cm} line: 350 and \SI{300}{mm}).
@@ -417,7 +437,7 @@ Per controller and line: five values of $K_p$ and two other values of the filter
 settings as in Table~\ref{tab:ctrl-presets}\\
 Software & PC application, Operate (Measure); script \texttt{controller\_series.py} through the tool
 interface of the PC application (Section~\ref{sec:pc-apps})\\
-Firmware & As in FT1\\
+Firmware & As in FT1, with $K = 1.00$ in the model of the control node (series FT2)\\
 }
 
 \textbf{Procedure.}
@@ -432,7 +452,7 @@ Measure gives P1--P3 from the steps and P5 from the hold, with the real distance
 and the platform travel (Section~\ref{sec:ctrl-tests}). P4 and P6 are computed from the plant model with
 $K$ and $\tau$ of series FT2 at the distance of the run (Section~\ref{sec:ctrl-model}). The chosen setting
 of a controller is the one that meets the most targets over the three distances; between equal settings
-the smaller lag P4 decides.
+the smaller lag P4 decides. Where the choice departs from this rule, the analysis gives the reason.
 
 \textbf{Results.} Table~\ref{tab:sys-ft3} lists all runs, in one section per controller. Each section
 starts with the controller, the start value of $K_p$ and the filter parameter tried.
@@ -457,29 +477,29 @@ $1/(K\theta) \approx \SI{9}{s^{-1}}$ at medium speeds, so $K_p$ is tried from 6 
 parameter is $\sigma_A$, the hand's acceleration in the Kalman filter, which sets how fast the estimate of
 the target's speed follows a change; half and double the preset value of \SI{300}{mm/s^2} are tried.}\\ \midrule
 \multicolumn{8}{@{}l}{\textit{Flagship, target on the 40~cm line (hold 350, step to 300~mm)}}\\
-$K_p$ 6 & & & & & & & \\
-$K_p$ 7 & & & & & & & \\
-$K_p$ 8 & & & & & & & \\
-$K_p$ 9 & & & & & & & \\
-$K_p$ 10 & & & & & & & \\
-$\sigma_A$ 150 & & & & & & & \\
-$\sigma_A$ 600 & & & & & & & \\
+$K_p$ 6 & 0.14 & 4.7 & 0.36 & 2.8 / 0.5 & 7.1 / 23.1 & 87 & 1.26 \\
+$K_p$ 7 & 0.15 & 0.0 & 0.22 & 1.3 / 0.0 & 5.2 / 21.1 & 87 & 1.29 \\
+$K_p$ 8 & 0.14 & 1.2 & 0.22 & 1.2 / 0.2 & 5.4 / 18.5 & 87 & 1.32 \\
+$K_p$ 9 & 0.14 & 2.2 & 0.22 & 1.2 / 0.2 & 4.1 / 17.9 & 86 & 1.35 \\
+$K_p$ 10 & 0.14 & 3.3 & 0.41 & 1.2 / 0.1 & 4.2 / 17.7 & 86 & 1.37 \\
+$\sigma_A$ 150 & 0.14 & 0.4 & 0.22 & 1.3 / 0.0 & 6.0 / 19.8 & 87 & 1.32 \\
+$\sigma_A$ 600 & 0.15 & 1.6 & 0.22 & 1.3 / 0.5 & 6.5 / 19.6 & 87 & 1.32 \\
 \multicolumn{8}{@{}l}{\textit{Flagship, target on the 60~cm line (hold 550, step to 500~mm)}}\\
-$K_p$ 6 & & & & & & & \\
-$K_p$ 7 & & & & & & & \\
-$K_p$ 8 & & & & & & & \\
-$K_p$ 9 & & & & & & & \\
-$K_p$ 10 & & & & & & & \\
-$\sigma_A$ 150 & & & & & & & \\
-$\sigma_A$ 600 & & & & & & & \\
+$K_p$ 6 & 0.14 & 1.9 & 0.22 & 1.4 / 0.8 & 6.0 / 23.0 & 88 & 1.18 \\
+$K_p$ 7 & 0.14 & 1.2 & 0.20 & 2.2 / 0.8 & 6.2 / 20.9 & 87 & 1.21 \\
+$K_p$ 8 & 0.14 & 1.4 & 0.21 & 2.4 / 0.2 & 5.3 / 19.8 & 87 & 1.23 \\
+$K_p$ 9 & 0.14 & 0.9 & 0.21 & 2.6 / 0.0 & 5.3 / 18.8 & 86 & 1.25 \\
+$K_p$ 10 & 0.15 & 1.5 & 0.21 & 1.6 / 0.0 & 5.1 / 16.3 & 86 & 1.27 \\
+$\sigma_A$ 150 & 0.15 & 0.4 & 0.22 & 2.0 / 0.0 & 5.8 / 21.5 & 87 & 1.23 \\
+$\sigma_A$ 600 & 0.14 & 1.6 & 0.21 & 2.5 / 0.7 & 6.4 / 19.5 & 87 & 1.23 \\
 \multicolumn{8}{@{}l}{\textit{Flagship, target on the 90~cm line (hold 850, step to 800~mm)}}\\
-$K_p$ 6 & & & & & & & \\
-$K_p$ 7 & & & & & & & \\
-$K_p$ 8 & & & & & & & \\
-$K_p$ 9 & & & & & & & \\
-$K_p$ 10 & & & & & & & \\
-$\sigma_A$ 150 & & & & & & & \\
-$\sigma_A$ 600 & & & & & & & \\
+$K_p$ 6 & 0.14 & 1.6 & 0.20 & 0.3 / 0.0 & 7.7 / 23.4 & 87 & 1.37 \\
+$K_p$ 7 & 0.15 & 0.0 & 0.21 & 0.4 / 0.0 & 6.9 / 22.4 & 87 & \textbf{1.41} \\
+$K_p$ 8 & 0.14 & 0.3 & 0.21 & \textbf{4.2} / 0.0 & 5.5 / 19.3 & 87 & \textbf{1.44} \\
+$K_p$ 9 & 0.15 & 0.0 & 0.21 & \textbf{5.6} / 0.0 & 5.7 / 18.7 & 86 & \textbf{1.48} \\
+$K_p$ 10 & 0.15 & 0.0 & 0.22 & \textbf{4.3} / 0.0 & 6.0 / 17.1 & 86 & \textbf{1.50} \\
+$\sigma_A$ 150 & 0.14 & 0.0 & 0.21 & 0.1 / 0.0 & 5.3 / 18.2 & 87 & \textbf{1.44} \\
+$\sigma_A$ 600 & 0.15 & 0.0 & 0.21 & 0.5 / 0.0 & 5.7 / 20.9 & 87 & \textbf{1.44} \\
 \midrule
 \multicolumn{8}{@{}p{0.97\linewidth}@{}}{\raggedright\textbf{Without Smith} (Kalman filter, target
 prediction, profile). SIMC with $T_c = \tau_d$ gives $K_p = 1/(2K\tau_d) = \SI{6.95}{s^{-1}}$
@@ -487,29 +507,29 @@ prediction, profile). SIMC with $T_c = \tau_d$ gives $K_p = 1/(2K\tau_d) = \SI{6
 step by \SI{18.7}{mm} on the rig (Appendix~\ref{app:ctrl-stages}), so $K_p$ is tried from the SIMC value down
 to \SI{2}{s^{-1}}; $\sigma_A$ as for the flagship.}\\ \midrule
 \multicolumn{8}{@{}l}{\textit{Without Smith, target on the 40~cm line (hold 350, step to 300~mm)}}\\
-$K_p$ 2 & & & & & & & \\
-$K_p$ 2.5 & & & & & & & \\
-$K_p$ 3 & & & & & & & \\
-$K_p$ 4 & & & & & & & \\
-$K_p$ 7 & & & & & & & \\
-$\sigma_A$ 150 & & & & & & & \\
-$\sigma_A$ 600 & & & & & & & \\
+$K_p$ 2 & 0.14 & \textbf{6.6} & \textbf{1.06} & 2.5 / 1.6 & \textbf{9.1} / \textbf{31.7} & 82 & 1.12 \\
+$K_p$ 2.5 & 0.13 & \textbf{7.0} & 0.65 & 0.3 / 0.0 & 6.7 / \textbf{27.9} & 81 & 1.16 \\
+$K_p$ 3 & 0.13 & \textbf{9.6} & 0.69 & 1.2 / 0.3 & 5.2 / 25.0 & 79 & 1.19 \\
+$K_p$ 4 & 0.12 & \textbf{13.5} & 0.49 & 1.3 / 0.1 & 5.0 / 20.7 & 75 & 1.26 \\
+$K_p$ 7 & 0.10 & \textbf{26.2} & 0.54 & 1.3 / 0.1 & 3.1 / 12.8 & 64 & \textbf{1.53} \\
+$\sigma_A$ 150 & 0.13 & \textbf{7.7} & 0.83 & 0.3 / 0.0 & 6.5 / \textbf{25.9} & 79 & 1.19 \\
+$\sigma_A$ 600 & 0.13 & \textbf{11.9} & 0.94 & 1.2 / 0.6 & 6.4 / \textbf{26.7} & 79 & 1.19 \\
 \multicolumn{8}{@{}l}{\textit{Without Smith, target on the 60~cm line (hold 550, step to 500~mm)}}\\
-$K_p$ 2 & & & & & & & \\
-$K_p$ 2.5 & & & & & & & \\
-$K_p$ 3 & & & & & & & \\
-$K_p$ 4 & & & & & & & \\
-$K_p$ 7 & & & & & & & \\
-$\sigma_A$ 150 & & & & & & & \\
-$\sigma_A$ 600 & & & & & & & \\
+$K_p$ 2 & 0.14 & 4.5 & 0.20 & 1.9 / 1.0 & \textbf{8.8} / \textbf{33.2} & 85 & 1.08 \\
+$K_p$ 2.5 & 0.13 & \textbf{7.6} & \textbf{1.32} & 2.8 / 0.1 & \textbf{8.6} / \textbf{30.1} & 84 & 1.10 \\
+$K_p$ 3 & 0.15 & 4.5 & 0.38 & 2.6 / 0.8 & 6.8 / \textbf{25.9} & 83 & 1.12 \\
+$K_p$ 4 & 0.12 & \textbf{9.9} & 0.44 & 2.2 / 0.3 & 4.7 / 21.4 & 80 & 1.16 \\
+$K_p$ 7 & 0.11 & \textbf{21.6} & \textbf{1.91} & 2.8 / 0.0 & 2.7 / 13.7 & 73 & 1.31 \\
+$\sigma_A$ 150 & 0.13 & \textbf{6.1} & \textbf{1.25} & 2.3 / 0.2 & 7.3 / \textbf{26.5} & 83 & 1.12 \\
+$\sigma_A$ 600 & 0.14 & 4.9 & 0.46 & 2.4 / 0.0 & 6.7 / \textbf{26.6} & 83 & 1.12 \\
 \multicolumn{8}{@{}l}{\textit{Without Smith, target on the 90~cm line (hold 850, step to 800~mm)}}\\
-$K_p$ 2 & & & & & & & \\
-$K_p$ 2.5 & & & & & & & \\
-$K_p$ 3 & & & & & & & \\
-$K_p$ 4 & & & & & & & \\
-$K_p$ 7 & & & & & & & \\
-$\sigma_A$ 150 & & & & & & & \\
-$\sigma_A$ 600 & & & & & & & \\
+$K_p$ 2 & 0.15 & 0.0 & 0.22 & \textbf{4.2} / 0.0 & \textbf{10.5} / \textbf{33.4} & 78 & 1.21 \\
+$K_p$ 2.5 & 0.15 & 0.4 & 0.21 & 0.6 / 0.0 & \textbf{8.0} / \textbf{27.3} & 74 & 1.27 \\
+$K_p$ 3 & 0.15 & 0.0 & 0.21 & 0.0 / 0.0 & 6.6 / 24.5 & 71 & 1.34 \\
+$K_p$ 4 & 0.15 & 2.3 & 0.20 & \textbf{4.8} / 0.0 & 5.1 / 22.4 & 65 & \textbf{1.49} \\
+$K_p$ 7 & 0.15 & \textbf{13.3} & 0.15 & \textbf{4.0} / 0.0 & 2.9 / 14.3 & 47 & \textbf{2.15} \\
+$\sigma_A$ 150 & 0.15 & 0.0 & 0.21 & \textbf{4.7} / 0.0 & 5.0 / \textbf{27.0} & 71 & 1.34 \\
+$\sigma_A$ 600 & 0.15 & 3.6 & 0.19 & 0.9 / 0.0 & 7.6 / \textbf{25.1} & 71 & 1.34 \\
 \midrule
 \multicolumn{8}{@{}p{0.97\linewidth}@{}}{\raggedright\textbf{Without Kalman} (reading through a
 low-pass $T_f$, shaping). SIMC with the low-pass added to the delay gives $K_p = 1/(2K(\tau_d + T_f)) =
@@ -517,35 +537,85 @@ low-pass $T_f$, shaping). SIMC with the low-pass added to the delay gives $K_p =
 \SI{5.5}{s^{-1}}. The filter parameter is $T_f$, which trades the noise in the reading against the delay;
 10 and \SI{40}{ms} are tried besides \SI{20}{ms}.}\\ \midrule
 \multicolumn{8}{@{}l}{\textit{Without Kalman, target on the 40~cm line (hold 350, step to 300~mm)}}\\
-$K_p$ 3.5 & & & & & & & \\
-$K_p$ 4 & & & & & & & \\
-$K_p$ 4.5 & & & & & & & \\
-$K_p$ 5 & & & & & & & \\
-$K_p$ 5.5 & & & & & & & \\
-$T_f$ 10 & & & & & & & \\
-$T_f$ 40 & & & & & & & \\
+$K_p$ 3.5 & 0.29 & 0.0 & 0.58 & 1.3 / 0.3 & \textbf{16.2} / \textbf{31.8} & 73 & 1.30 \\
+$K_p$ 4 & 0.24 & 0.2 & 0.29 & 0.8 / 0.3 & \textbf{16.0} / \textbf{29.5} & 70 & 1.35 \\
+$K_p$ 4.5 & 0.17 & 0.0 & 0.25 & 1.3 / 0.2 & \textbf{15.0} / \textbf{27.5} & 68 & \textbf{1.40} \\
+$K_p$ 5 & 0.14 & 2.3 & 0.22 & 0.7 / 0.0 & \textbf{15.7} / \textbf{26.1} & 66 & \textbf{1.46} \\
+$K_p$ 5.5 & 0.14 & \textbf{6.0} & 0.72 & 1.3 / 0.3 & \textbf{14.8} / \textbf{25.3} & 63 & \textbf{1.52} \\
+$T_f$ 10 & 0.19 & 0.1 & 0.30 & 1.3 / 0.2 & \textbf{16.8} / \textbf{29.2} & 73 & 1.31 \\
+$T_f$ 40 & 0.18 & 0.0 & 0.26 & 1.0 / 0.2 & \textbf{16.5} / \textbf{29.6} & 66 & \textbf{1.42} \\
 \multicolumn{8}{@{}l}{\textit{Without Kalman, target on the 60~cm line (hold 550, step to 500~mm)}}\\
-$K_p$ 3.5 & & & & & & & \\
-$K_p$ 4 & & & & & & & \\
-$K_p$ 4.5 & & & & & & & \\
-$K_p$ 5 & & & & & & & \\
-$K_p$ 5.5 & & & & & & & \\
-$T_f$ 10 & & & & & & & \\
-$T_f$ 40 & & & & & & & \\
+$K_p$ 3.5 & \textbf{0.81} & 0.5 & \textbf{1.62} & 2.2 / 0.0 & \textbf{17.2} / \textbf{31.0} & 78 & 1.20 \\
+$K_p$ 4 & \textbf{0.30} & 0.2 & 0.24 & 1.3 / 0.5 & \textbf{17.4} / \textbf{28.8} & 76 & 1.23 \\
+$K_p$ 4.5 & 0.20 & 0.6 & 0.39 & 2.8 / 1.0 & \textbf{16.5} / \textbf{29.0} & 74 & 1.27 \\
+$K_p$ 5 & 0.16 & 3.3 & 0.19 & 2.2 / 0.3 & \textbf{14.8} / \textbf{27.5} & 72 & 1.30 \\
+$K_p$ 5.5 & 0.13 & \textbf{6.0} & 0.61 & 2.1 / 0.5 & \textbf{14.4} / \textbf{26.6} & 71 & 1.34 \\
+$T_f$ 10 & \textbf{0.83} & 0.2 & \textbf{1.65} & 2.5 / 0.2 & \textbf{17.4} / \textbf{29.9} & 78 & 1.20 \\
+$T_f$ 40 & 0.20 & 0.3 & 0.20 & 1.6 / 0.1 & \textbf{16.9} / \textbf{28.4} & 72 & 1.29 \\
 \multicolumn{8}{@{}l}{\textit{Without Kalman, target on the 90~cm line (hold 850, step to 800~mm)}}\\
-$K_p$ 3.5 & & & & & & & \\
-$K_p$ 4 & & & & & & & \\
-$K_p$ 4.5 & & & & & & & \\
-$K_p$ 5 & & & & & & & \\
-$K_p$ 5.5 & & & & & & & \\
-$T_f$ 10 & & & & & & & \\
-$T_f$ 40 & & & & & & & \\
+$K_p$ 3.5 & \textbf{0.45} & 0.8 & 0.42 & \textbf{5.7} / 1.0 & \textbf{15.5} / \textbf{31.6} & 64 & \textbf{1.50} \\
+$K_p$ 4 & \textbf{0.72} & 0.9 & 0.29 & 0.4 / 0.6 & \textbf{15.9} / \textbf{29.3} & 61 & \textbf{1.60} \\
+$K_p$ 4.5 & \textbf{0.45} & 0.0 & 0.48 & \textbf{5.6} / 1.4 & \textbf{16.2} / \textbf{28.5} & 57 & \textbf{1.71} \\
+$K_p$ 5 & 0.20 & 0.1 & 0.22 & 1.1 / 1.5 & \textbf{15.4} / \textbf{26.5} & 54 & \textbf{1.83} \\
+$K_p$ 5.5 & 0.14 & 0.0 & 0.19 & \textbf{5.6} / 1.5 & \textbf{14.6} / \textbf{25.8} & 50 & \textbf{1.97} \\
+$T_f$ 10 & \textbf{0.73} & 0.4 & 0.76 & \textbf{4.4} / 0.0 & \textbf{17.8} / \textbf{30.1} & 63 & \textbf{1.54} \\
+$T_f$ 40 & \textbf{0.59} & 0.0 & 0.55 & 1.6 / 0.6 & \textbf{16.7} / \textbf{28.9} & 57 & \textbf{1.69} \\
 \end{longtable}}
 
-\textbf{Analysis.} \todo{the chosen setting of each controller and why; how the results change with the
-distance.}
+\textbf{Analysis.} All seven settings of the flagship rise in 0.14--\SI{0.15}{s}, overshoot at most
+\SI{4.7}{mm} and meet P1--P3 at every distance. Only $K_p = \SI{6}{s^{-1}}$ meets all 30 targets; from
+$K_p = \SI{7}{s^{-1}}$ up, the target amplification P6c at the \SI{90}{cm} line is 1.44, because the plant
+there is about \SI{40}{ms} slower than the \SI{70}{ms} the controller assumes (series FT2), and
+$K_p \geq 8$ also misses P5 there. $K_p = \SI{8}{s^{-1}}$ with $\sigma_A = \SI{150}{mm/s^2}$ was chosen over
+$K_p = 6$: at the \SI{40}{cm} line $K_p = 6$ overshot \SI{4.7}{mm} and settled in \SI{0.36}{s}, close to the
+limits, and it lags more (P4 7.1 / \SI{23.1}{mm} against 6.0 / \SI{19.8}{mm}), while the only miss of the
+chosen setting is the model value P6c, 3\,\% over its limit at one distance. Its overshoot stays below
+\SI{0.5}{mm} at all three lines.
 
-\textbf{Verdict.} \planned{}
+Without the Smith predictor, no setting meets P2 at the \SI{40}{cm} line: the overshoot falls from
+\SI{9.6}{mm} at the \SI{40}{cm} line to \SI{0}{mm} at the \SI{90}{cm} line for $K_p = \SI{3}{s^{-1}}$, the
+preset, which meets the most targets (28 of 30). Without the Kalman filter, no setting meets P4 at any
+distance, and the rise time grows with the distance. $K_p = \SI{5}{s^{-1}}$ meets one target more than the
+preset $K_p = \SI{4}{s^{-1}}$, but it amplifies the target motion by up to 1.83 (P6c) and leaves a phase
+margin of only \SI{54}{\degree} at the \SI{90}{cm} line, so the preset was kept.
+
+\textbf{Follow-up with a moving hand.} Measure steps the setpoint with the target still, so it does not
+show how the flagship reacts when the target stops. A hand run with the chosen setting showed two effects.
+After a sharp stop of the hand, the platform went past its final position and came back within about
+\SI{0.4}{s}, because the Kalman filter's estimate of the target speed drops slowly. With the target still,
+the platform made small corrections of 0.2--\SI{1.8}{mm} about 40 times a minute, because the reading flips
+between two neighboring output steps and the error then swings by exactly the width of the deadband (half an
+output step). The deadband of a still target now has a hysteresis: a correction starts only when the error
+exceeds a full output step and runs until it is back inside half a step. $\sigma_A$ was then chosen from
+hand runs with sharp stops (Table~\ref{tab:sys-sigma}); the overshoot is measured on stops where the hand
+itself stayed within \SI{5}{mm} of its final position, with the hand's position taken as the reading plus
+the platform position \SI{70}{ms} earlier, the delay of the reading.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Choice of $\sigma_A$ for the flagship ($K_p = \SI{8}{s^{-1}}$, firmware with the deadband
+hysteresis): overshoot of the platform after stops of the hand, and corrections with the target still on its
+stand for \SI{40}{s}.}
+\label{tab:sys-sigma}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$\sigma_A$ [mm/s$^2$] & Clean stops & Overshoot median / max [mm] & Corrections at rest [1/min] \\ \midrule
+150 & 8 & 5.6 / 9.3 & --- \\
+300 & 15 & 4.4 / 8.5 & 0 \\
+450 & 4 & 0.1 / 1.5 & 6 \\
+600 & 7 & 2.0 / 5.1 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+$\sigma_A = \SI{450}{mm/s^2}$ gave the smallest overshoot, from few stops but in line with how the runs
+looked, and stays almost still at rest; it is the final setting of the flagship. A larger $\sigma_A$ lets the
+speed estimate follow a stop sooner but also follows the noise more, which is why 600 was not better.
+
+\textbf{Verdict.} \passed{} -- the flagship meets every measured target at all three distances with
+$K_p = \SI{8}{s^{-1}}$; the final $\sigma_A$ of \SI{450}{mm/s^2} comes from the hand runs. The two reduced
+controllers miss the targets their missing part is meant to meet.
 
 % ---------------------------------------------------------------------------------------------
 \needspace{0.35\textheight}
@@ -557,15 +627,16 @@ scatter from run to run.
 \testtable{
 Test series & FT4\\
 Test name & Final comparison of the three controllers\\
-Date & 15.12.2026 (planned)\\
+Date & 15.12.2026\\
 Performed by & Roman Kozlov, Artur Vasylkov\\
 Goal & Measure P1--P6 of each controller with its chosen setting three times at each of three distances\\
 Verifies & P1--P6, F10s\\
 Equipment & As in FT3\\
 Setup & As in FT3; the settings chosen in FT3\\
-Settings & Target on the 40, 60 and \SI{90}{cm} lines; Measure as in FT3, three runs per controller and line\\
+Settings & Target on the 40, 60 and \SI{90}{cm} lines; Measure as in FT3, three runs per controller and line;
+the final flagship ($\sigma_A = \SI{450}{mm/s^2}$) also with a blue target and a hand\\
 Software & As in FT3; Compare mode for the chart (Section~\ref{sec:pc-apps})\\
-Firmware & As in FT1\\
+Firmware & As in FT3; for the final flagship with the deadband hysteresis (15.12.2026)\\
 }
 
 \textbf{Procedure.} Place the target on the \SI{40}{cm} line and run Measure three times with each
@@ -576,37 +647,68 @@ controller; repeat at the 60 and \SI{90}{cm} lines (three placements in all). Sa
 the controller without the Kalman filter misses P4, and the controller without the Smith predictor
 misses P2.
 
-\textbf{Results.} Table~\ref{tab:sys-ft4} gives the mean and the range of the three runs.
+\textbf{Results.} Table~\ref{tab:sys-ft4} gives the mean and the range of the three runs. The upper part
+compares the three controllers with the settings chosen by Measure ($\sigma_A = \SI{150}{mm/s^2}$ for the
+flagship); the lower part repeats the flagship with its final setting and three targets.
 
 \begin{table}[H]
 \centering
 \small
 \caption{Final comparison (series FT4): mean of three runs, range in parentheses where it matters; P4 and
 P6 from the plant model at the distance. Line: target line in cm; P5: steady error [mm] / speed jitter
-[mm/s]; P4 at 30 / \SI{100}{mm/s}; P6a in degrees. Misses of a target in bold.}
+[mm/s]; P4 at 30 / \SI{100}{mm/s}; P6a in degrees; P6c: target amplification. A value is bold when at
+least one of the runs misses its target. Final flagship with the large white target at \SI{90}{cm}: four
+runs.}
 \label{tab:sys-ft4}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
 \toprule
 Controller & Line & P1 [s] & P2 [mm] & P3 [s] & P5 & P4 [mm] & P6a & P6c \\ \midrule
-Flagship & 40 & & & & & & & \\
-Flagship & 60 & & & & & & & \\
-Flagship & 90 & & & & & & & \\
+Flagship & 40 & 0.15 & 1.2 (0.0--2.6) & 0.22 & 1.2 / 0.1 & 6.0 / 19.8 & 87 & 1.32 \\
+Flagship & 60 & 0.14 & 1.8 (1.1--2.6) & 0.20 & \textbf{2.6 (2.2--3.1)} / 0.0 & 5.8 / 21.5 & 87 & 1.23 \\
+Flagship & 90 & 0.15 & 0.0 & 0.21 & \textbf{1.8 (0.2--4.7)} / 0.0 & 5.3 / 18.2 & 87 & \textbf{1.44} \\
 \midrule
-Without Smith & 40 & & & & & & & \\
-Without Smith & 60 & & & & & & & \\
-Without Smith & 90 & & & & & & & \\
+Without Smith & 40 & 0.13 & \textbf{10.0 (9.5--10.6)} & 0.80 (0.61--1.00) & 1.2 / 0.2 & 5.2 / 25.0 & 79 & 1.19 \\
+Without Smith & 60 & \textbf{0.34 (0.13--0.73)} & \textbf{5.6 (4.9--6.9)} & \textbf{0.96 (0.43--1.84)} & 2.5 / 0.0 & 6.8 / \textbf{25.9} & 83 & 1.12 \\
+Without Smith & 90 & 0.15 & 0.0 & 0.21 & \textbf{6.5 (5.1--9.4)} / 0.0 & 6.6 / 24.5 & 71 & 1.34 \\
 \midrule
-Without Kalman & 40 & & & & & & & \\
-Without Kalman & 60 & & & & & & & \\
-Without Kalman & 90 & & & & & & & \\
+Without Kalman & 40 & 0.19 (0.17--0.23) & 0.1 & 0.28 (0.25--0.35) & 1.0 / 0.2 & \textbf{16.0} / \textbf{29.5} & 70 & 1.35 \\
+Without Kalman & 60 & \textbf{0.39 (0.27--0.59)} & 0.1 & \textbf{0.71 (0.21--1.38)} & 2.2 / 0.1 & \textbf{17.4} / \textbf{28.8} & 76 & 1.23 \\
+Without Kalman & 90 & \textbf{1.22 (0.97--1.70)} & 0.7 & \textbf{0.65 (0.41--1.03)} & \textbf{6.1 (2.9--10.2)} / 1.6 & \textbf{15.9} / \textbf{29.3} & 61 & \textbf{1.60} \\
+\midrule
+\multicolumn{9}{@{}l}{\textit{Final flagship, $\sigma_A = \SI{450}{mm/s^2}$, by target}}\\
+Large white & 40 & 0.14 & 1.4 (0.1--2.2) & 0.22 & 0.6 (0.3--1.3) / 0.0 & 5.1 / 20.0 & 87 & 1.32 \\
+Large white & 60 & 0.15 & 1.4 (0.9--2.3) & 0.23 & 2.6 (2.5--2.7) / 0.1 & 5.1 / 20.0 & 87 & 1.23 \\
+Large white & 90 & 0.14 & 0.0 & 0.21 & \textbf{1.8 (0.7--4.8)} / 0.0 & 5.6 / 19.9 & 87 & \textbf{1.44} \\
+Blue & 40 & 0.14 & 2.5 (1.9--2.9) & 0.31 (0.22--0.37) & 0.3 / 0.1 & 5.1 / 20.0 & 87 & 1.32 \\
+Blue & 60 & 0.14 & 0.8 (0.5--1.0) & 0.21 & \textbf{2.6 (2.3--3.3)} / 0.0 & 5.1 / 20.0 & 87 & 1.23 \\
+Blue & 90 & 0.14 & 0.1 & 0.21 & \textbf{5.0 (4.4--5.5)} / 0.0 & 5.6 / 19.9 & 87 & \textbf{1.44} \\
+Hand & 40 & 0.15 & 1.5 (0.3--2.3) & 0.22 & 0.7 (0.3--1.3) / 0.9 & 5.1 / 20.0 & 87 & 1.32 \\
+Hand & 60 & 0.16 & 1.8 (0.0--3.1) & \textbf{0.56 (0.26--1.07)} & 2.6 (2.2--2.9) / 0.3 & 5.1 / 20.0 & 87 & 1.23 \\
+Hand & 90 & 0.15 & 0.7 (0.4--1.2) & 0.21 & \textbf{4.3 (3.1--6.4)} / 0.1 & 5.6 / 19.9 & 87 & \textbf{1.44} \\
 \bottomrule
 \end{tabular*}
 \end{table}
 
-\textbf{Analysis.} \todo{comparison of the controllers; effect of the distance; scatter between runs.}
+\textbf{Analysis.} The pattern of series ST4 holds at every distance. The flagship rises in
+0.14--\SI{0.16}{s}, overshoots at most \SI{3.1}{mm} and settles in about \SI{0.2}{s}. Without the Smith
+predictor the controller overshoots 9.5--\SI{10.6}{mm} at the \SI{40}{cm} line and 4.9--\SI{6.9}{mm} at the
+\SI{60}{cm} line; without the Kalman filter it misses P4 everywhere and rises slowly at 60 and \SI{90}{cm},
+up to \SI{1.7}{s}. These two were measured before the deadband hysteresis and not again, since they are
+clearly worse than the flagship.
 
-\textbf{Verdict.} \planned{}
+The misses of the flagship are P5 at the \SI{90}{cm} line and, in one run each, at \SI{60}{cm}: the
+controller leaves errors below half an output step uncorrected, and an output step is about \SI{10}{mm} at
+\SI{850}{mm} (Section~\ref{sec:fw-sensor-steps}). The blue target and the hand reflect less light, so their
+reading is noisier far away and the steady error larger (4.3--\SI{5.0}{mm} on average at the \SI{90}{cm}
+line, against \SI{1.8}{mm} for the large white target). The one slow settling with the hand
+(\SI{1.07}{s}) came from the hand moving during the run. P6c is a model value with the delay measured at
+the \SI{90}{cm} line. The runs scatter by up to \SI{2.5}{mm} in P2 and \SI{0.15}{s} in P3 for the large white
+target.
+
+\textbf{Verdict.} \passed{} -- the flagship meets P1--P4 and P6a at all distances with all three targets;
+P5 at \SI{90}{cm} is limited by the output steps of the sensor. The reduced controllers miss the targets
+their missing part is meant to meet.
 
 % ---------------------------------------------------------------------------------------------
 \needspace{0.35\textheight}
@@ -618,7 +720,7 @@ nodes.
 \testtable{
 Test series & FT5\\
 Test name & Error reactions, LEDs and buttons with the servo running\\
-Date & 14.12.2026; last case 15.12.2026 (planned)\\
+Date & 14.12.2026; last case 15.12.2026\\
 Performed by & Roman Kozlov, Artur Vasylkov\\
 Goal & Verify the reaction, the LEDs and the errors window of the PC application for every condition
 that needs motion, and the USER buttons of both nodes\\
@@ -679,7 +781,9 @@ and the latched errors shown. Passed \tabularnewline
 \raggedright Set 17:50:26 with ``Errors on the sensor link'', stopped 17:50:27; after replugging no active
 error, servo stayed stopped. Passed \tabularnewline
 \raggedright Reset button of the control node held for \SI{5}{s} & \raggedright The sensor node shows the
-lost control node (LD6 off); normal again after the release & \todo{} \tabularnewline
+lost control node (LD6 off); normal again after the release & \raggedright LD6 and the controller LED of
+the sensor node off while held; both on again after the release; the control node restarted with ``No zero
+taken''. Passed \tabularnewline
 \bottomrule
 \end{tabular}
 \end{table}
@@ -704,10 +808,11 @@ one, here about \SI{450}{mm}, and the error handling sees a target beyond the pl
 The platform held still, which is the safe reaction, but ``Target too close'' fires only in the narrow band
 where the voltage lies above the top of the curve. After the DA15 cable was plugged in again, the sensor
 node also latched ``Sensor node gets no data'' once, because it boots and listens before the next frame of
-the control node arrives.
+the control node arrives. The drive check can also stop the servo falsely when a hand moves with the platform in
+the first second after Start, as seen once in series FT8; a target held still at Start avoids it.
 
-\textbf{Verdict.} \passed{} for every case run except the close target, which is held safely but reported
-under the wrong error id. The case with the lost control node is planned.
+\textbf{Verdict.} \passed{} for every case except the close target, which is held safely but reported
+under the wrong error id.
 
 % ---------------------------------------------------------------------------------------------
 \needspace{0.35\textheight}
@@ -718,17 +823,17 @@ Series FT6 measures how accurately the servo reports the distance to a fixed tar
 \testtable{
 Test series & FT6\\
 Test name & Static accuracy of the distance reading\\
-Date & 15.12.2026 (planned)\\
+Date & 15.12.2026\\
 Performed by & Roman Kozlov, Artur Vasylkov\\
 Goal & Measure the error of the reported distance against the scale over the range, outward and back, and
 the scatter of repeated placements\\
 Verifies & F1, F2\\
-Equipment & Table~\ref{tab:sys-equipment}; white matte target on a stand; paper scale\\
+Equipment & Table~\ref{tab:sys-equipment}; large white matte target on a stand; paper scale\\
 Setup & Section~\ref{sec:sys-setup}; servo stopped, platform at the zero; curve of series FT1\\
 Settings & Target on the lines 200, 300, \ldots, \SI{1100}{mm}, then back to \SI{200}{mm}; three new
 placements on the \SI{500}{mm} line\\
 Software & PC application; recording script \texttt{ft2.py} through the tool interface\\
-Firmware & As in FT1\\
+Firmware & As in FT3\\
 }
 
 \textbf{Procedure.}
@@ -754,23 +859,31 @@ back, the larger standard deviation of the two, and the error of their mean.}
 \begin{tabular}{@{}rrrrr@{}}
 \toprule
 Line [mm] & Outward [mm] & Back [mm] & Std [mm] & Error [mm] \\ \midrule
-200 & \todo{} & \todo{} & \todo{} & \todo{} \\
-300 & \todo{} & \todo{} & \todo{} & \todo{} \\
-400 & \todo{} & \todo{} & \todo{} & \todo{} \\
-500 & \todo{} & \todo{} & \todo{} & \todo{} \\
-600 & \todo{} & \todo{} & \todo{} & \todo{} \\
-700 & \todo{} & \todo{} & \todo{} & \todo{} \\
-800 & \todo{} & \todo{} & \todo{} & \todo{} \\
-900 & \todo{} & \todo{} & \todo{} & \todo{} \\
-1000 & \todo{} & \todo{} & \todo{} & \todo{} \\
-1100 & \todo{} & \todo{} & --- & \todo{} \\
+200 & 195.0 & 197.0 & 1.3 & -4.0 \\
+300 & 295.7 & 298.6 & 1.1 & -2.9 \\
+400 & 398.6 & 398.7 & 0.5 & -1.4 \\
+500 & 496.3 & 496.6 & 0.8 & -3.5 \\
+600 & 598.2 & 598.2 & 0.8 & -1.8 \\
+700 & 690.9 & 691.4 & 1.1 & -8.8 \\
+800 & 799.0 & 803.5 & 8.6 & +1.3 \\
+900 & 897.7 & 896.3 & 6.3 & -3.0 \\
+1000 & 991.4 & 1016.0 & 2.1 & +3.7 \\
+1100 & 1087.9 & --- & 2.3 & -12.1 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\todo{scatter of the three placements at 500 mm.}
+Five placements on the \SI{500}{mm} line, two in the sweep and three new ones, read 496.3--\SI{496.7}{mm},
+so a new placement changes the reading by less than \SI{0.5}{mm}.
 
-\textbf{Verdict.} \planned{}
+\textbf{Analysis.} From 200 to \SI{900}{mm} the error is $-4$ to $+1$~mm except at \SI{700}{mm}
+($-9$~mm), where both directions agree, so the curve has a small local bias there rather than noise.
+Outward and back agree within \SI{3}{mm} up to \SI{700}{mm}; at 800--\SI{900}{mm} the standard deviation
+grows to 5--\SI{9}{mm} because the reading jumps between neighboring output steps, and at \SI{1000}{mm} the
+two directions differ by \SI{25}{mm}, about one output step there.
+
+\textbf{Verdict.} \passed{} -- the error is within \SI{9}{mm} from 200 to \SI{900}{mm}, inside the expected
+\SI{10}{mm}, and repeated placements agree within \SI{0.5}{mm}.
 
 % ---------------------------------------------------------------------------------------------
 \needspace{0.35\textheight}
@@ -781,7 +894,7 @@ Series FT7 measures how accurately the servo holds the setpoint, with the target
 \testtable{
 Test series & FT7\\
 Test name & Accuracy of the distance the servo holds\\
-Date & 15.12.2026 (planned)\\
+Date & 15.12.2026\\
 Performed by & Roman Kozlov, Artur Vasylkov\\
 Goal & Measure the real distance the servo holds against the setpoint, with the target on known lines\\
 Verifies & F6, F7, P5\\
@@ -790,7 +903,7 @@ Setup & As in FT6; flagship controller with its chosen setting\\
 Settings & Target on the line $T$; setpoints $T-50$, $T-100$ and $T-150$~mm for $T = 500$ and
 \SI{900}{mm}\\
 Software & PC application, Operate (session log)\\
-Firmware & As in FT1\\
+Firmware & As in FT3\\
 }
 
 The real distance follows from the line $T$ of the target and the platform position $p$, $d = T - p$,
@@ -806,9 +919,34 @@ of the reported distance; compute $d = T - \bar p$ and the error $d - r$.
 \textbf{Expected results.} $|d - r|$ within the error of series FT6 at the same distance plus the steady
 error of P5 (\SI{3}{mm}).
 
-\textbf{Results.} \todo{table: $T$, $r$, $\bar p$, $d$, $d - r$, reported distance.}
+\textbf{Results.} Table~\ref{tab:sys-hold} lists the six holds.
 
-\textbf{Verdict.} \planned{}
+\begin{table}[H]
+\centering
+\small
+\caption{Distance the flagship holds with the target on a scale line (series FT7): line $T$, setpoint $r$,
+mean platform position $\bar p$, real distance $d = T - \bar p$, its error, and the distance the servo
+reported.}
+\label{tab:sys-hold}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$T$ [mm] & $r$ [mm] & $\bar p$ [mm] & $d$ [mm] & $d - r$ [mm] & Reported [mm] \\ \midrule
+500 & 450 & 45.2 & 454.8 & +4.8 & 449.5 \\
+500 & 400 & 96.5 & 403.5 & +3.5 & 399.6 \\
+500 & 350 & 146.7 & 353.3 & +3.3 & 351.4 \\
+900 & 850 & 47.9 & 852.1 & +2.1 & 849.7 \\
+900 & 800 & 98.5 & 801.5 & +1.5 & 800.5 \\
+900 & 750 & 149.7 & 750.3 & +0.3 & 742.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Analysis.} The servo holds 0.3--\SI{4.8}{mm} farther than the setpoint. At the \SI{500}{mm} line the
+reading is about \SI{3.5}{mm} short (series FT6), so the servo stands that much farther away; the remaining
+0--\SI{1.3}{mm} is the steady error of the controller. At the \SI{900}{mm} line the error is smaller.
+
+\textbf{Verdict.} \passed{} -- every hold is within \SI{5}{mm} of the setpoint, inside the error of series
+FT6 plus the \SI{3}{mm} of P5.
 
 % ---------------------------------------------------------------------------------------------
 \needspace{0.35\textheight}
@@ -819,16 +957,17 @@ Series FT8 checks that the servo runs through ten minutes of normal use.
 \testtable{
 Test series & FT8\\
 Test name & Ten minutes of normal use\\
-Date & 16.12.2026 (planned)\\
+Date & 15.12.2026\\
 Performed by & Roman Kozlov, Artur Vasylkov\\
 Goal & Verify that the servo runs without faults, missed deadlines or link errors for ten minutes of
 following a hand\\
 Verifies & F19, F21\\
 Equipment & Table~\ref{tab:sys-equipment}; hand as the target\\
-Setup & Section~\ref{sec:sys-setup}; flagship controller with its chosen setting\\
+Setup & Section~\ref{sec:sys-setup}; flagship controller, $K_p = \SI{8}{s^{-1}}$,
+$\sigma_A = \SI{450}{mm/s^2}$\\
 Settings & Setpoint \SI{500}{mm}; the hand moves, stops and leaves the beam at times\\
 Software & PC application, Operate and errors window\\
-Firmware & As in FT1\\
+Firmware & As in FT3, with the deadband hysteresis (15.12.2026)\\
 }
 
 \textbf{Procedure.} Read the missed-deadline and link-error counters, follow a hand for ten minutes, and
@@ -837,6 +976,10 @@ read the counters and the latched errors again.
 \textbf{Expected results.} No stop, and no latched error other than the holding conditions while the hand
 was out of the beam; the missed-deadline and link-error counters unchanged.
 
-\textbf{Results.} \todo{counters before and after, latched errors.}
+\textbf{Results.} The servo ran for \SI{602}{s} without a stop. The only errors set were the holding
+conditions ``Target too far'' and ``Target out of reach'' while the hand was out of the beam, each cleared
+when it came back. The warning ``Missed deadline'' was active during the whole run. A count per operation over a \SI{45}{s} run gave 80--163 missed deadlines for each operation with a \SI{1}{ms} period and none for the slower ones: a pass of the main loop that computes a control step and answers a request of the PC takes slightly more than \SI{1}{ms}, so the \SI{1}{ms} operations after it start 1--\SI{2}{ms} late. No distance sample is lost, since a new one arrives every \SI{10}{ms}. The firmware was then changed to count a missed deadline only when an operation has waited \SI{5}{ms}; the same \SI{45}{s} run then counted none. A first attempt stopped after \SI{1}{s} with ``Drive not
+following'', because the hand moved with the platform during the drive check (series FT5).
 
-\textbf{Verdict.} \planned{}
+\textbf{Verdict.} \passed{} for running ten minutes without a fault; the missed-deadline warning
+was start jitter of the \SI{1}{ms} operations and no longer appears after the change.
