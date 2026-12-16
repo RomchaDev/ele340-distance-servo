@@ -37,7 +37,7 @@
 
 // The presets, tuned on the rig (docs/control-tuning-procedure.md, section 8).    Kp    Ti    Td    Tf     sigmaA
 static const ControllerSetup PRESETS[CTRL_SLOTS] = {
-    { SETUP_USED | SETUP_KALMAN | SETUP_SMITH, 0, { 8.0f, 0.0f, 0.0f, 0.05f, 300.0f } },   // flagship
+    { SETUP_USED | SETUP_KALMAN | SETUP_SMITH, 0, { 8.0f, 0.0f, 0.0f, 0.05f, 450.0f } },   // flagship
     { SETUP_USED,                              0, { 4.0f, 0.0f, 0.0f, 0.02f, 300.0f } },   // without Kalman
     { SETUP_USED | SETUP_KALMAN,               0, { 3.0f, 0.0f, 0.0f, 0.05f, 300.0f } },   // without Smith
 };

@@ -45,7 +45,7 @@ PC_TIMEOUT_S = 1.0
 DISTANCE_MIN_MM, DISTANCE_MAX_MM = 180, 1150    # app_handlers.h: valid range of the converted distance
 STEP_S = 0.001              # plant step = the firmware's operation period
 SIGMA_A_DEFAULT = 300.0                         # [mm/s^2]
-PRESETS = [dict(kalman=True, smith=True, Kp=8.0, Tf=0.05),     # controller.c PRESETS: ids 1-3; 4-5 empty
+PRESETS = [dict(kalman=True, smith=True, Kp=8.0, Tf=0.05, sigma_a=450.0),     # controller.c PRESETS: ids 1-3; 4-5 empty
            dict(kalman=False, smith=False, Kp=4.0, Tf=0.02),
            dict(kalman=True, smith=False, Kp=3.0, Tf=0.05)]
 
