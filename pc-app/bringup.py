@@ -36,6 +36,7 @@ class ArgError(Exception):
 
 
 def num(args, default=None):
+    """The first argument as a float, or `default` without one; ArgError if missing or not a number."""
     if not args:
         if default is None:
             raise ArgError("a number is missing")
@@ -50,6 +51,7 @@ class Poller:
     """Reads the status every POLL_S: keeps the watchdog fed, keeps the newest status and the sample rate."""
 
     def __init__(self, link):
+        """Starts the background thread that reads the status every POLL_S."""
         self.link = link
         self.status = None
         self.error = None
@@ -60,11 +62,13 @@ class Poller:
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
+        """Thread loop: polls the status every POLL_S until close()."""
         while not self._stop.is_set():
             self.poll()
             self._stop.wait(POLL_S)
 
     def poll(self):
+        """Reads the status once and updates the newest status, error and frame rate; returns it, None on failure."""
         try:
             st = self.link.read_status()
         except Exception as e:              # timeout or Modbus exception: show it, keep trying
@@ -82,10 +86,12 @@ class Poller:
         return st
 
     def close(self):
+        """Stops the polling thread."""
         self._stop.set()
 
 
 def line(p, full=True):
+    """The status as one line (state, position, target, voltage, frames/s, sensor link); full adds errors, stroke."""
     st = p.status
     if st is None:
         return f"no status yet ({p.error})" if p.error else "no status yet"
@@ -98,6 +104,7 @@ def line(p, full=True):
 
 
 def watch(p, seconds, until=None):
+    """Prints the status line in place for `seconds`, or until until(status) holds; Ctrl+C ends early."""
     t_end = time.monotonic() + seconds
     try:
         while time.monotonic() < t_end:
@@ -132,6 +139,7 @@ def noise(p, seconds):
 
 
 def run(link):
+    """The command loop: runs typed commands until q, EOF or Ctrl+C, then stops the LinMot and closes the link."""
     p = Poller(link)
     print(HELP)
     try:
@@ -196,6 +204,7 @@ def run(link):
 
 
 def main():
+    """Opens the control node on the given port, or the simulator with --sim, and runs the command loop."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("port", nargs="?", help="serial port of the PC link, e.g. COM5")
     ap.add_argument("--sim", action="store_true", help="use the simulator instead of the control node")

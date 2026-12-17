@@ -102,6 +102,7 @@ ERR_BLOCKING = sum(b for b, e in ERRORS.items() if e[1] == SEV_BLOCK)
 
 
 def error_names(mask, severities=(SEV_BLOCK, SEV_HOLD, SEV_WARN)):
+    """Names of the error bits set in mask whose severity is one of severities."""
     return [ERRORS[b][0] for b in ERRORS if mask & b and ERRORS[b][1] in severities]
 STATE_NAMES = {0: "stopped", 1: "running", 2: "stop button", 3: "calibrating", 4: "open loop"}
 MAX_SPEED_MM_S = 500.0      # linmot.h: LINMOT_MAX_SPEED_MM_S
@@ -113,15 +114,18 @@ CAL_END_MARGIN_MM = 5       # calibration.h: the LinMot stays this far from the 
 
 
 def signed16(v):
+    """A 16-bit register value as a signed integer (two's complement)."""
     return v - 0x10000 if v >= 0x8000 else v
 
 
 def float_to_regs(f):
+    """A float as two registers, high word first (IEEE 754, big-endian)."""
     hi, lo = struct.unpack(">HH", struct.pack(">f", f))
     return [hi, lo]
 
 
 def regs_to_float(hi, lo):
+    """The float stored in two registers, high word first."""
     return struct.unpack(">f", struct.pack(">HH", hi, lo))[0]
 
 
@@ -142,6 +146,7 @@ class Status:
 
     @property
     def state_name(self):
+        """The state as text (STATE_NAMES), or "state n" if unknown."""
         return STATE_NAMES.get(self.state, f"state {self.state}")
 
 
@@ -155,9 +160,11 @@ class CurveParams:
 
     @property
     def count(self):
+        """Number of polynomial coefficients."""
         return len(self.coef)
 
     def distance_mm(self, volts):
+        """Distance [mm] for a voltage or an array of voltages, from the curve's polynomial."""
         import numpy as np
         v = np.asarray(volts, dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -173,14 +180,17 @@ class CurveParams:
         return regs
 
     def to_dict(self):
+        """The curve as a JSON-ready dict (input, offset, scale, coef)."""
         return {"input": self.input, "offset": self.offset, "scale": self.scale, "coef": list(self.coef)}
 
     @staticmethod
     def from_dict(d):
+        """Builds a CurveParams from a dict made by to_dict."""
         return CurveParams(int(d["input"]), float(d["offset"]), float(d["scale"]), [float(c) for c in d["coef"]])
 
 
 def reg_setup(cid):
+    """First register of controller slot cid (1..CTRL_SLOTS): REG_SETUPS + SETUP_REGS per slot."""
     return REG_SETUPS + SETUP_REGS * (cid - 1)
 
 
@@ -195,6 +205,7 @@ def setup_regs(s):
 
 
 def parse_setup(cid, r):
+    """A slot's SETUP_REGS registers as a setup dict (id, used, kalman, smith, Kp, Ti, Td, Tf, sigma_a)."""
     f = [regs_to_float(r[i], r[i + 1]) for i in range(1, SETUP_REGS, 2)]
     return {"id": cid, "used": bool(r[0] & SETUP_USED), "kalman": bool(r[0] & SETUP_KALMAN),
             "smith": bool(r[0] & SETUP_SMITH), "Kp": f[0], "Ti": f[1], "Td": f[2], "Tf": f[3], "sigma_a": f[4]}
@@ -215,6 +226,7 @@ def setup_tip(s):
 
 
 def parse_status(r):
+    """Registers 0..22 (STATUS_COUNT) as a Status, scaled to mm and volts."""
     return Status(command=r[REG_COMMAND], state=r[REG_STATE], distance_mm=signed16(r[REG_DISTANCE]),
                   errors=r[REG_ERRORS], voltage_v=r[REG_VOLTAGE] / 10000.0,
                   sample_count=r[REG_SAMPLE_COUNT], linmot_mm=signed16(r[REG_LINMOT_POSITION]) / 10.0,
@@ -266,6 +278,7 @@ class RecStream:
     Unwraps REC_COUNT and t_ms (both 16 bit); `lost` counts samples that were overwritten before they were read."""
 
     def __init__(self, link):
+        """Starts at sample 0 with nothing read or lost; link: a ServoLink or SimServo."""
         self.link = link
         self.next = 0               # absolute number of the next sample to read
         self.total = 0              # absolute REC_COUNT
@@ -274,6 +287,7 @@ class RecStream:
         self._t_off = 0.0
 
     def _unwrap_t(self, t):
+        """Unwraps a 16-bit t_ms into a continuous time by adding 65536 at each wrap."""
         t += self._t_off
         if self._t_last is not None and t < self._t_last - 32768:
             self._t_off += 65536
@@ -319,6 +333,7 @@ class ServoLink:
     """The real control node over a serial port."""
 
     def __init__(self, port, timeout_s=0.3):
+        """Opens the serial port for Modbus slave 1 at 115200 baud, with timeout_s per reply."""
         self._lock = threading.Lock()
         self._dev = minimalmodbus.Instrument(port, SLAVE_ADDRESS)
         self._dev.serial.baudrate = BAUD
@@ -327,34 +342,43 @@ class ServoLink:
         self.name = port
 
     def close(self):
+        """Closes the serial port."""
         with self._lock:
             self._dev.serial.close()
 
     # time: real for the hardware; the simulator replaces these
     def clock(self):
+        """Seconds on a monotonic clock (real time; the simulator has its own)."""
         return time.monotonic()
 
     def sleep(self, seconds):
+        """Waits seconds of real time (time.sleep)."""
         time.sleep(seconds)
 
     def user_placed_target(self, distance_mm):
+        """Does nothing on the rig; the simulator moves its target there."""
         pass                                # only the simulator needs to know
 
     def _read(self, start, count):
+        """Reads count registers from start (function 3), under the lock."""
         with self._lock:
             return self._dev.read_registers(start, count, functioncode=3)
 
     def _write(self, reg, value):
+        """Writes one register (function 6), under the lock."""
         with self._lock:
             self._dev.write_register(reg, value, functioncode=6)
 
     def read_status(self):
+        """Reads registers 0..22 in one request and returns them as a Status."""
         return parse_status(self._read(0, STATUS_COUNT))
 
     def set_command(self, command):
+        """Writes the command (register 1): 0 stop, 1 run, 3 calibrate, 4 open loop."""
         self._write(REG_COMMAND, command)
 
     def read_errors_latched(self):
+        """Reads the latched error bits (register 231)."""
         return self._read(REG_ERRORS_LATCHED, 1)[0]
 
     def clear_errors(self, mask=0xFFFF):
@@ -362,12 +386,15 @@ class ServoLink:
         self._write(REG_ERRORS_LATCHED, mask)
 
     def set_stroke(self, mm):
+        """Writes the usable stroke [mm] (register 21); the firmware takes the LinMot's position as the zero."""
         self._write(REG_STROKE, int(round(mm)))
 
     def set_cal_target(self, mm):
+        """Writes the calibration target of the LinMot [mm] (register 20, in 0.1 mm)."""
         self._write(REG_CAL_TARGET, int(round(mm * 10)))
 
     def set_setpoint(self, mm):
+        """Writes the distance setpoint [mm] (register 0)."""
         self._write(REG_SETPOINT, int(round(mm)))
 
     def set_test_speed(self, mm_s):
@@ -375,6 +402,7 @@ class ServoLink:
         self._write(REG_TEST_SPEED, int(round(mm_s)) & 0xFFFF)
 
     def read_speed_command(self):
+        """Reads the speed commanded to the LinMot [mm/s], signed (register 106)."""
         return signed16(self._read(REG_SPEED_COMMAND, 1)[0])
 
     def read_fast(self, with_speed=False):
@@ -387,9 +415,11 @@ class ServoLink:
 
     # recorder: one sample per 10 ms frame, taken by the firmware when the frame arrives
     def rec_start(self):
+        """Starts the recorder (writes 1 to register 107): clears it and starts its time at 0."""
         self._write(REG_REC_CONTROL, 1)
 
     def rec_stop(self):
+        """Stops the recorder (writes 0 to register 107)."""
         self._write(REG_REC_CONTROL, 0)
 
     def rec_status(self):
@@ -408,6 +438,7 @@ class ServoLink:
         self._write(REG_CONTROLLER, int(n))
 
     def read_controller(self):
+        """Reads the selected controller id (register 2)."""
         return self._read(REG_CONTROLLER, 1)[0]
 
     def read_setups(self):
@@ -425,6 +456,7 @@ class ServoLink:
         self._write(reg_setup(cid), 0)
 
     def read_curve(self):
+        """Reads the calibration curve (registers 22..49); None if not calibrated."""
         return parse_curve(self._read(REG_CURVE_COUNT, 2 + 4 + 2 * CURVE_MAX_COEFS))
 
     def write_curve(self, curve):

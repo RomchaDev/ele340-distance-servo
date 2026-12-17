@@ -98,6 +98,7 @@ def design(K, tau_mean, tau_std, tau_max_raw, out, sigma=1.0):
 
 
 def selftest():
+    """Checks the margins of SIMC PI and P gains against textbook values (K = 1, tau = 60 ms)."""
     th = 2 * 0.06                                    # SIMC for K = 1, tau = 60 ms, Tc = tau: Kp = 1/(K (Tc + tau))
     pi = dict(Kp=1 / th, Ti=4 * th, Td=0.0, Tf=1e-9)
     m = margins(pi, 1.0, 0.06)

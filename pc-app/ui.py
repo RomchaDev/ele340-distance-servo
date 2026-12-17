@@ -82,6 +82,7 @@ def app_style():
 
 
 def muted(text=""):
+    """A grey, word-wrapped rich-text label."""
     lbl = QtWidgets.QLabel(text)
     lbl.setObjectName("muted")
     lbl.setWordWrap(True)
@@ -95,12 +96,14 @@ class Banner(QtWidgets.QLabel):
                "info": ("#eef4ff", "#1e3a8a")}
 
     def __init__(self):
+        """Creates the banner hidden."""
         super().__init__()
         self.setObjectName("banner")
         self.setWordWrap(True)
         self.setVisible(False)
 
     def show_text(self, text, kind="info"):
+        """Shows text in the colours of kind (ok, warn, error, info); empty text hides the banner."""
         bg, fg = self.COLOURS[kind]
         self.setStyleSheet(f"QLabel#banner {{ background: {bg}; color: {fg}; }}")
         self.setText(text)
@@ -129,11 +132,13 @@ def card(title, fold=False):
 
 
 def fold_button(text, target, open_=True):
+    """A ▾/▸ button that shows or hides target; open_ sets whether it starts open."""
     b = QtWidgets.QToolButton()
     b.setObjectName("fold")
     b.setCheckable(True)
 
     def show(on):
+        """Sets the arrow and shows or hides the target."""
         b.setText(("▾ " if on else "▸ ") + text)
         target.setVisible(on)
     b.toggled.connect(show)
@@ -143,6 +148,7 @@ def fold_button(text, target, open_=True):
 
 
 def dspin(lo, hi, val, step, decimals):
+    """A decimal spin box with range, start value, step and decimals."""
     w = QtWidgets.QDoubleSpinBox()
     w.setRange(lo, hi)
     w.setDecimals(decimals)
@@ -153,6 +159,7 @@ def dspin(lo, hi, val, step, decimals):
 
 
 def button(text, tip="", slot=None, kind=None, height=None):
+    """A push button with a tooltip, an optional style kind and height, and slot called on click."""
     b = QtWidgets.QPushButton(text)
     b.setToolTip(tip)
     if kind:
@@ -165,6 +172,7 @@ def button(text, tip="", slot=None, kind=None, height=None):
 
 
 def restyle(w, kind):
+    """Changes a widget's style kind (object name) and applies the style sheet again."""
     w.setObjectName(kind)
     w.style().unpolish(w)
     w.style().polish(w)
@@ -189,6 +197,7 @@ def left_column(width):
 
 
 def panel():
+    """The white chart panel: (frame, layout to fill)."""
     f = QtWidgets.QFrame()
     f.setObjectName("panel")
     lay = QtWidgets.QVBoxLayout(f)
@@ -206,6 +215,7 @@ def screen(w):
 
 
 def plot(label, bottom=None):
+    """A pyqtgraph plot with a light grid, the left axis label and an optional bottom label."""
     import pyqtgraph as pg
     p = pg.PlotWidget()
     p.showGrid(x=True, y=True, alpha=0.15)
@@ -218,6 +228,7 @@ def plot(label, bottom=None):
 
 
 def legend(p):
+    """Adds a semi-transparent legend at the top right of plot p and returns it."""
     import pyqtgraph as pg
     return p.addLegend(offset=(-8, 8), labelTextSize="8pt", brush=pg.mkBrush(255, 255, 255, 215),
                        pen=pg.mkPen("#e3e7ee"))

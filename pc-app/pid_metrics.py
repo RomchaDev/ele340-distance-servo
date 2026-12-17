@@ -16,6 +16,7 @@ import numpy as np
 
 
 def smooth(y, n=5):
+    """Centred n-point moving average of y; at the ends, the mean of the points available."""
     y = np.asarray(y, dtype=float)
     if len(y) < n:
         return y.copy()
@@ -26,6 +27,7 @@ def smooth(y, n=5):
 
 
 def step_metrics(t, y, r0, r1, band=None):
+    """Rise, overshoot, settling (band), steady error and IAE of y after a setpoint step r0 -> r1 at t = 0."""
     t = np.asarray(t, dtype=float)
     y = np.asarray(y, dtype=float)
     ok = np.isfinite(y) & (t >= 0)
@@ -82,6 +84,7 @@ def ramp_metrics(t, y, r, ramps, t_check):
 
 
 def free_metrics(y, r, u):
+    """Free run: std and max |e| of the error, and std of the speed command."""
     y = np.asarray(y, dtype=float)
     r = np.asarray(r, dtype=float)
     u = np.asarray(u, dtype=float)
@@ -146,6 +149,7 @@ TARGETS = [
 
 
 def fmt_target_value(t, v):
+    """The value v as text in the target's unit, or '–' for None."""
     if v is None:
         return "–"
     return {"s": f"{v:.2f} s", "mm": f"{v:.1f} mm", "mm/s": f"{v:.0f} mm/s", "°": f"{v:.1f}°",
@@ -153,10 +157,12 @@ def fmt_target_value(t, v):
 
 
 def limit_text(t):
+    """The target's limit as text, e.g. '≤ 0.30 s'."""
     return ("≤ " if t["cmp"] == "<=" else "≥ ") + fmt_target_value(t, t["limit"])
 
 
 def target_value(t, metrics):
+    """The target's metric from metrics (its absolute value if the target says abs), or None."""
     v = (metrics or {}).get(t["key"])
     if v is not None and t.get("abs"):
         v = abs(v)
@@ -174,10 +180,12 @@ def applies(t, run_type, params):
 
 
 def why_not(t):
+    """Why a step run is shown without a rating: P1-P3 are defined for a 50 mm step."""
     return "target defined at a 50 mm step"
 
 
 def passes(t, v):
+    """True if v meets the target's limit, False if not, None without a value."""
     if v is None:
         return None
     return v <= t["limit"] if t["cmp"] == "<=" else v >= t["limit"]

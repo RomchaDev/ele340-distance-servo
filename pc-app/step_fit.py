@@ -24,6 +24,7 @@ FRAME_S = 0.010             # one distance frame every 10 ms (sample counter +1)
 
 
 def model(t, K, tau, y0, u):
+    """The plant's step response: y0 until tau, then falling at K u per second (positive u moves closer)."""
     t = np.asarray(t, dtype=float)
     return y0 - K * u * np.clip(t - tau, 0.0, None)
 

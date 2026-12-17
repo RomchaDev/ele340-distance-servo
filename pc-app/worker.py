@@ -39,6 +39,7 @@ class Worker(QtCore.QThread):
     cal_event = Signal(str, object)     # calibration.CalibrationRun events, and "written"
 
     def __init__(self):
+        """Creates the request queues and run flags; no link until a connect request."""
         super().__init__()
         self.q = queue.Queue()
         self.link = None
@@ -53,9 +54,11 @@ class Worker(QtCore.QThread):
         self._next_live = 0.0
 
     def request(self, *cmd):
+        """Queues a request (name, args...) for run() to dispatch to the matching _name method."""
         self.q.put(cmd)
 
     def request_stop(self):
+        """STOP from the GUI: sets the stop flag, cancels a calibration and, if idle, queues a stop command."""
         self.stop_flag.set()
         if self.cal_run is not None:
             self.cal_run.cancel.set()
@@ -63,11 +66,13 @@ class Worker(QtCore.QThread):
             self.q.put(("stop",))
 
     def shutdown(self):
+        """Ends the thread loop and waits up to 3 s for it to stop the node and close the link."""
         self.alive = False
         self.stop_flag.set()
         self.wait(3000)
 
     def run(self):
+        """Thread loop: runs queued requests; while idle, emits the status and latched errors every 100 ms."""
         next_poll = 0.0
         while self.alive:
             try:
@@ -89,6 +94,7 @@ class Worker(QtCore.QThread):
             self.link.close()
 
     def _status_dict(self, st):
+        """The status as a dict for the GUI, with the frame rate from the sample counter since the last call."""
         now = time.perf_counter()
         fps = None
         if self._count is not None and now > self._count[1]:
@@ -100,6 +106,7 @@ class Worker(QtCore.QThread):
                 "setpoint_mm": st.setpoint_mm}
 
     def _safe_stop(self):
+        """Sends the stop command, up to three tries; if all fail, tells the user to press SW1."""
         for _ in range(3):
             try:
                 self.link.set_command(COMMAND_STOP)
@@ -126,6 +133,7 @@ class Worker(QtCore.QThread):
         self._read_setups()
 
     def _disconnect(self):
+        """Stops the node, closes the link and emits disconnected."""
         if self.link is not None:
             self._safe_stop()
             self.link.close()
@@ -133,6 +141,7 @@ class Worker(QtCore.QThread):
         self.disconnected.emit(self.port)
 
     def _stop(self):
+        """Writes the stop command (if connected) and clears the stop flag."""
         if self.link is not None:
             self.link.set_command(COMMAND_STOP)
         self.stop_flag.clear()
@@ -146,16 +155,20 @@ class Worker(QtCore.QThread):
             self.message.emit("error", f"Zero not taken: {e} (only while stopped)")
 
     def _clear_errors(self):
+        """Clears the latched error bits in the control node."""
         self.link.clear_errors()
 
     def _read_setups(self):
+        """Reads the selected controller and the controller list from the node and emits them as setups."""
         self.setups.emit({"controller": self.link.read_controller(), "setups": self.link.read_setups()})
 
     def _select(self, cid):
+        """Selects controller cid in the node and re-reads the list."""
         self.link.set_controller(cid)
         self._read_setups()
 
     def _write_setup(self, cid, setup, select):
+        """Writes controller cid's settings (only while stopped), selects it if asked, then re-reads the list."""
         try:
             if self.link.read_status().state != STATE_STOPPED:
                 raise RuntimeError("stop the servo first")
@@ -168,6 +181,7 @@ class Worker(QtCore.QThread):
         self._read_setups()
 
     def _delete_setup(self, cid):
+        """Deletes controller cid (only while stopped), selecting another first if it is selected."""
         try:
             if self.link.read_status().state != STATE_STOPPED:
                 raise RuntimeError("stop the servo first")
@@ -184,12 +198,14 @@ class Worker(QtCore.QThread):
 
     # ---------------------------------------------------------------- calibration
     def emit_cal(self, kind, **d):
+        """Passes a calibration event on: status to the status signal, everything else to cal_event."""
         if kind == "status":
             self.status.emit(self._status_dict(d["status"]))
         else:
             self.cal_event.emit(kind, d)
 
     def _calibrate(self, run):
+        """Runs the calibration sweep on this thread with the worker's link; the worker is busy meanwhile."""
         self.busy, self.cal_run, run.link = True, run, self.link
         try:
             run._main()
@@ -197,6 +213,7 @@ class Worker(QtCore.QThread):
             self.busy, self.cal_run = False, None
 
     def _write_curve(self, curve):
+        """Writes the calibration curve to the node, compares the read-back and emits "written" with the result."""
         try:
             back = self.link.write_curve(curve)
             ok = back is not None and back.count == curve.count and np.allclose(back.coef, curve.coef, rtol=1e-6,
@@ -221,6 +238,7 @@ class Worker(QtCore.QThread):
         sched = [(-1e18, float(setpoint))]      # (recorder ms, setpoint) of every change
 
         def write(rows):
+            """Writes the rows to the CSV log with the setpoint in force at each sample and emits them."""
             out, k = [], 0
             for r in rows:
                 while k + 1 < len(sched) and sched[k + 1][0] <= r[0]:
@@ -235,6 +253,7 @@ class Worker(QtCore.QThread):
                 self.samples.emit(out)
 
         def blocking(st):
+            """The names of the blocking errors, or the node's state if there are none."""
             return ", ".join(error_names(st.errors, (SEV_BLOCK,))) or f"state {st.state_name}"
 
         try:
@@ -344,6 +363,7 @@ class Worker(QtCore.QThread):
         return None
 
     def _wait_state(self, state, timeout_s=0.3):
+        """Reads the status until the node is in `state` or timeout_s has passed; returns the last status."""
         t_end = time.perf_counter() + timeout_s
         st = self.link.read_status()
         while st.state != state and time.perf_counter() < t_end:
@@ -367,6 +387,7 @@ class Worker(QtCore.QThread):
         return d
 
     def _open_loop(self):
+        """Switches the node to open-loop mode (command 4); raises RunAborted with the reason if refused."""
         self.link.set_command(COMMAND_OPEN_LOOP)
         st = self._wait_state(STATE_OPEN_LOOP)
         if st.state != STATE_OPEN_LOOP:
@@ -385,6 +406,7 @@ class Worker(QtCore.QThread):
         self.link.set_test_speed(0)
 
     def _home(self):
+        """Drives the LinMot back to 0 mm in open-loop mode, then stops; reports the result as a message."""
         self.busy = True
         self.stop_flag.clear()
         try:

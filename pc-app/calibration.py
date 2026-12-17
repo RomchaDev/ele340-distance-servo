@@ -33,6 +33,7 @@ class Settings:
     away: bool = True               # positive LinMot travel moves the sensor away from the target
 
     def usable_stroke(self):
+        """The usable stroke: the LinMot stroke minus the end margin the control node keeps [mm]."""
         return self.stroke_mm - CAL_END_MARGIN_MM
 
     def spacing(self):
@@ -40,9 +41,11 @@ class Settings:
         return np.floor((self.usable_stroke() - self.overlap_mm) / self.line_mm + 1e-9) * self.line_mm
 
     def overlap(self):
+        """The actual overlap of two neighbouring rounds: usable stroke minus spacing [mm]."""
         return self.usable_stroke() - self.spacing()
 
     def check(self):
+        """Raises ValueError if the distances, stroke, step, readings per step or dwell interval make no sweep."""
         if self.end_mm <= self.start_mm:
             raise ValueError("The end distance must be larger than the start distance.")
         if self.spacing() < self.line_mm:
@@ -58,6 +61,7 @@ class Round:
 
     @property
     def travel_mm(self):
+        """The LinMot travel of the round: the length of its distance range [mm]."""
         return self.hi_mm - self.lo_mm
 
     def zero_distance(self, away):  # distance at LinMot position 0, where the user places the target
@@ -87,10 +91,12 @@ def plan_rounds(s):
 
 
 def step_count(r, s):
+    """Number of points in round r: one per step over its travel, both ends included."""
     return int(np.floor(r.travel_mm / s.step_mm + 1e-9)) + 1
 
 
 def in_overlap(k, n_rounds, travel, r, s):
+    """True if the point at `travel` in round k lies in its overlap with the previous or the next round."""
     ov = s.overlap()
     start_end, end_end = travel <= ov, travel >= r.travel_mm - ov
     if not s.away:                      # travel brings the target closer: the previous (nearer) round is at the end
@@ -99,11 +105,13 @@ def in_overlap(k, n_rounds, travel, r, s):
 
 
 def step_cost_s(s, readings):
+    """Estimated time of one step [s]: the move and its check, settling and `readings` readings."""
     move = s.step_mm / CAL_SPEED_MM_S + 0.1     # approach and position check
     return move + s.settle_s + readings * SAMPLE_PERIOD_S + 0.05
 
 
 def estimate_s(s):
+    """Estimated time of the whole sweep [s]: every step, the noise dwells and each round's move back."""
     total = 0.0
     rounds = plan_rounds(s)
     for k, r in enumerate(rounds):
@@ -126,6 +134,7 @@ class CalibrationData:
     note: str = ""
 
     def arrays(self):
+        """Distances and voltages of all points, as two numpy arrays."""
         d = np.array([p["distance_mm"] for p in self.points])
         v = np.array([p["voltage_v"] for p in self.points])
         return d, v
@@ -141,6 +150,7 @@ class CalibrationRun:
     status(status), warning(text), done(data), cancelled(), error(text)."""
 
     def __init__(self, link, settings, emit):
+        """Keeps the link, settings and emit; plans the rounds and the total time estimate."""
         self.link = link
         self.s = settings
         self.emit = emit
@@ -152,10 +162,12 @@ class CalibrationRun:
         self.t_start = None
 
     def start(self):
+        """Runs the sweep (_main) in a daemon thread."""
         threading.Thread(target=self._main, daemon=True).start()
 
     # ---------------------------------------------------------------- helpers
     def _progress(self, cost):
+        """Adds a step's planned time to the done part; reports the fraction and the time left at the actual pace."""
         self.done_cost += cost
         frac = min(self.done_cost / self.total_cost, 1.0)
         elapsed = self.link.clock() - self.t_start
@@ -163,6 +175,7 @@ class CalibrationRun:
         self.emit("progress", fraction=frac, eta_s=max(self.total_cost - self.done_cost, 0.0) * rate)
 
     def _status(self, need_calibrating=True):
+        """Reads the status; raises Cancelled on cancel, RuntimeError if the node has left calibration mode."""
         if self.cancel.is_set():
             raise Cancelled()
         st = self.link.read_status()
@@ -182,6 +195,7 @@ class CalibrationRun:
         self.emit("instruction", text="Running...", wait=False)
 
     def _move_to(self, mm):
+        """Moves the LinMot to `mm`, waits until it is within 0.1 mm (RuntimeError on timeout); returns the status."""
         self.link.set_cal_target(mm)
         st = self._status()
         timeout = self.link.clock() + abs(st.linmot_mm - mm) / CAL_SPEED_MM_S + 5.0
@@ -210,6 +224,7 @@ class CalibrationRun:
 
     # ---------------------------------------------------------------- the sweep
     def _main(self):
+        """Runs the sweep and reports done, cancelled or error; stops the LinMot on cancel or error."""
         try:
             self.emit("done", data=self._run())
         except Cancelled:
@@ -220,12 +235,14 @@ class CalibrationRun:
             self.emit("error", text=str(e))
 
     def _stop(self):
+        """Sends STOP to the control node, ignoring any error."""
         try:
             self.link.set_command(COMMAND_STOP)
         except Exception:
             pass
 
     def _run(self):
+        """The sweep: placement prompts, each round's steps and noise dwells, the overlap check; returns the data."""
         s = self.s
         data = CalibrationData(settings=s, date=datetime.datetime.now().isoformat(timespec="seconds"))
         sign = 1.0 if s.away else -1.0
@@ -375,6 +392,7 @@ class Fit:
 
 
 def fit_curve(data, degree, input_kind=INPUT_INVERSE, d_min=None, d_max=None):
+    """Fits a polynomial distance(u), u = 1/V or V scaled to -1..1, over d_min..d_max; returns it with its errors."""
     d, v = data.arrays()
     d_min = d.min() if d_min is None else d_min
     d_max = d.max() if d_max is None else d_max
@@ -405,6 +423,7 @@ def noise_table(data, curve=None):
 
 # ---------------------------------------------------------------- calibration file
 def save(path, data, fit=None):
+    """Writes the calibration (settings, points, dwells and, if given, the fit) to a JSON file."""
     doc = {"format": "ele340-calibration-1", "date": data.date, "note": data.note,
            "settings": asdict(data.settings), "points": data.points, "dwells": data.dwells,
            "shifts_mm": data.shifts_mm, "mismatch_mm": data.mismatch_mm}
@@ -415,6 +434,7 @@ def save(path, data, fit=None):
 
 
 def load(path):
+    """Reads a calibration file: returns (CalibrationData, the stored curve or None)."""
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
     data = CalibrationData(Settings(**doc["settings"]), doc["points"], doc["dwells"], doc.get("shifts_mm", []),

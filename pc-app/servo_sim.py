@@ -60,6 +60,7 @@ PRESETS = [dict(kalman=True, smith=True, Kp=8.0, Tf=0.05, sigma_a=450.0),     # 
 
 
 def _presets():
+    """The firmware's default controller list: slots 1-3 from PRESETS, 4-5 empty (used False)."""
     out = {}
     for i in range(1, CTRL_SLOTS + 1):
         p = PRESETS[i - 1] if i <= len(PRESETS) else dict(kalman=False, smith=False, Kp=0.0, Tf=0.0, sigma_a=0.0)
@@ -77,11 +78,13 @@ class _Kalman2:
     MANEUVER_NU, MANEUVER_GAIN, NU_ALPHA, GATE = 1.0, 15.0, 0.3, 3.0
 
     def __init__(self):
+        """Creates the filter unstarted; the first update() starts it from the reading."""
         self.started = False
         self.d = self.v = 0.0
 
     @classmethod
     def sensor_r(cls, d):
+        """Measurement noise variance R at distance d: the table interpolated, times R_SCALE, squared."""
         if not d > _NOISE_D[0]:
             s = _NOISE_S[0]
         elif d >= _NOISE_D[-1]:
@@ -95,6 +98,7 @@ class _Kalman2:
         return (s * cls.R_SCALE) ** 2
 
     def update(self, z, travel, sigma_a):
+        """One filter step with reading z, own travel (K x travel) and sigma_a; returns the distance estimate."""
         Ts = self.TS
         if not sigma_a > 0:
             sigma_a = SIGMA_A_DEFAULT
@@ -156,6 +160,7 @@ class SimServo:
 
     def __init__(self, realtime_factor=None, placement_error_mm=4.0, seed=1, direction=+1, target_distance_mm=300.0,
                  direct_distance=False, K=1.017, tau=0.048, noise=True, poll_delay_s=0.004):
+        """Sets up the plant, sensor, controller list, recorder and error state; sends the first frame."""
         self.name = "simulator"
         self._factor = realtime_factor
         self._t0 = time.monotonic()
@@ -209,14 +214,17 @@ class SimServo:
         self._frame(0.0)                    # the sensor node has been sending for a while
 
     def close(self):
+        """Does nothing (no port to close)."""
         pass
 
     def clock(self):
+        """Simulated time [s]: virtual time, or wall-clock time times realtime_factor."""
         if self._factor is None:
             return self._virtual
         return (time.monotonic() - self._t0) * self._factor
 
     def sleep(self, seconds):
+        """Advances virtual time, or sleeps seconds / realtime_factor of wall-clock time."""
         if self._factor is None:
             self._virtual += seconds
         else:
@@ -244,9 +252,11 @@ class SimServo:
 
     # ---------------------------------------------------------------- device model
     def _delay_steps(self):
+        """The dead time minus the sensor's mean hold, in simulation steps (at least 0)."""
         return max(0, int(round((self.tau - HOLD_MEAN) / STEP_S)))
 
     def _physical(self):
+        """Physical LinMot position: the zero's offset plus the position from the zero."""
         return self._offset + self.position
 
     def _geo(self, t):
@@ -257,6 +267,7 @@ class SimServo:
         return self._target_distance + d + self.direction * self.K * self._physical()
 
     def _update(self):
+        """Brings the model up to now (calibration motion, its 1 s PC watchdog, the plant); counts as a PC request."""
         t = self.clock()
         timeout = PC_TIMEOUT_S * (self._factor or 1.0)  # the firmware's watchdog counts real time
         gap_end = self._last_request + timeout
@@ -311,6 +322,7 @@ class SimServo:
                 self._frame(tk)
 
     def _reset_plant_state(self):
+        """Sets the held reading and the delay line to the true distance now, then sends a frame."""
         g = self._geo(self._plant_t)
         self._held = g
         self._hist = deque([g] * (self._delay_steps() + 1))
@@ -423,6 +435,7 @@ class SimServo:
         return d + v * n * ts, ff
 
     def set_controller(self, n):
+        """Selects controller n (register 2); rejects an unused slot; resets the PID and predictor."""
         self._wire(0.0015)
         self._update()
         if int(n) not in self.setups or not self.setups[int(n)]["used"]:
@@ -432,6 +445,7 @@ class SimServo:
         self._pred = None
 
     def read_setups(self):
+        """The controller list: a copy of each slot's setup dict, 1..CTRL_SLOTS."""
         self._wire(0.012)
         return [dict(self.setups[i]) for i in range(1, CTRL_SLOTS + 1)]
 
@@ -447,9 +461,11 @@ class SimServo:
                                 used=bool(s.get("used", True)), kalman=bool(s["kalman"]), smith=bool(s["smith"]))
 
     def delete_setup(self, cid):
+        """Marks slot cid as unused through write_setup (same checks as the firmware)."""
         self.write_setup(cid, dict(self.setups[int(cid)], used=False))
 
     def read_controller(self):
+        """The selected controller id (register 2)."""
         return self.controller
 
     def _frame(self, t):
@@ -506,19 +522,23 @@ class SimServo:
         return e
 
     def read_errors_latched(self):
+        """The latched error bits (register 231), after latching the active errors."""
         self._wire(self.poll_delay_s)
         self.errors()
         return self._latched
 
     def clear_errors(self, mask=0xFFFF):
+        """Clears the latched bits in mask; those still active latch again at once."""
         self._wire(0.0015)
         self._latched &= ~mask
         self.errors()
 
     def _true_distance(self):
+        """True sensor-to-target distance (calibration model): target distance plus the LinMot's travel."""
         return self._target_distance + self.direction * self._physical()
 
     def _voltage(self):
+        """PB1 voltage: from the last frame (direct_distance), else the curve plus noise held per sensor update."""
         if self.direct_distance:
             return sensor_voltage(self._ym)
         update = int(self.clock() / SENSOR_PERIOD_S)
@@ -526,6 +546,7 @@ class SimServo:
         return sensor_voltage(self._true_distance()) + noise
 
     def _distance_register(self, v):
+        """Distance register (3) [mm]: the last valid frame, or v through the curve; 0 if none."""
         if self.direct_distance:
             return self._reg_distance
         if self.curve is None:
@@ -535,6 +556,7 @@ class SimServo:
 
     # ---------------------------------------------------------------- ServoLink interface
     def read_status(self):
+        """Advances the simulation and returns the status registers as the node would."""
         self._wire(self.poll_delay_s * 1.5)
         self._update()
         sample = int(self.clock() / SAMPLE_PERIOD_S)
@@ -546,6 +568,7 @@ class SimServo:
                       curve_count=self.curve.count if self.curve else 0, controller=self.controller)
 
     def read_fast(self, with_speed=False):
+        """Registers 3..19 as a dict like ServoLink.read_fast; with_speed adds the speed command."""
         self._wire(self.poll_delay_s)
         self._update()
         sample = int(self.clock() / SAMPLE_PERIOD_S)
@@ -559,6 +582,7 @@ class SimServo:
         return d
 
     def read_speed_command(self):
+        """Speed commanded to the LinMot [mm/s]: test speed (open loop), PID output (running), else 0."""
         if self.mode == COMMAND_OPEN_LOOP:
             return int(self.test_speed)
         if self.mode == COMMAND_RUN:
@@ -566,6 +590,7 @@ class SimServo:
         return 0
 
     def set_command(self, command):
+        """Writes the command (register 1) with the firmware's checks; a command not accepted stops."""
         self._wire(0.0015)
         self._update()
         calibrated = self.curve is not None or self.direct_distance
@@ -602,6 +627,7 @@ class SimServo:
         self._limits = (0.0, float(self.stroke - CAL_END_MARGIN_MM))
 
     def set_test_speed(self, mm_s):
+        """Sets the open-loop test speed [mm/s] (register 105) and stamps the recorder event."""
         self._wire(0.0015)
         self._update()
         v = int(round(mm_s))
@@ -611,6 +637,7 @@ class SimServo:
         self._stamp_event()
 
     def set_setpoint(self, mm):
+        """Sets the setpoint [mm] (register 0), 300..1000 accepted, and stamps the recorder event."""
         self._wire(0.0015)
         self._update()
         if not 300 <= mm <= 1000:
@@ -619,16 +646,19 @@ class SimServo:
         self._stamp_event()
 
     def set_cal_target(self, mm):
+        """Sets the calibration target [mm] (register 20), 0 .. stroke - 5 mm accepted, rounded to 0.1 mm."""
         self._update()
         if mm < 0 or mm > self.stroke - CAL_END_MARGIN_MM:
             raise ValueError("target rejected (Modbus exception 3)")
         self.target = round(mm * 10) / 10.0
 
     def read_curve(self):
+        """The stored calibration curve, or None if not calibrated."""
         self._update()
         return self.curve
 
     def write_curve(self, curve):
+        """Stores a copy of the curve if stopped and valid (3-11 coefficients, scale not 0); returns the stored one."""
         self._update()
         if self.mode == COMMAND_STOP and 3 <= curve.count <= 11 and curve.scale != 0:
             self.curve = CurveParams.from_dict(curve.to_dict())
@@ -636,11 +666,13 @@ class SimServo:
 
     # ---------------------------------------------------------------- recorder
     def _stamp_event(self):
+        """Stores the time of a speed or setpoint change in the recording, like Recorder_MarkEvent."""
         if self._rec_on:
             ms = int(round((self.clock() - self._rec_t0) * 1000)) & 0xFFFF
             self._rec_event = ms if ms != REC_NO_EVENT else 0xFFFE
 
     def rec_start(self):
+        """Starts the recorder (register 107 = 1): clears the ring, time 0 = now, no event."""
         self._wire(0.0015)
         self._update()
         self._rec_on = True
@@ -650,17 +682,20 @@ class SimServo:
         self._rec_event = REC_NO_EVENT
 
     def rec_stop(self):
+        """Stops the recorder (register 107 = 0)."""
         self._wire(0.0015)
         self._update()
         self._rec_on = False
 
     def rec_status(self):
+        """Recorder status as ServoLink.rec_status: recording, count (16 bit), event_ms."""
         self._wire(0.002)
         self._update()
         return {"recording": self._rec_on, "count": self._rec_total & 0xFFFF,
                 "event_ms": None if self._rec_event == REC_NO_EVENT else self._rec_event}
 
     def rec_window(self, index):
+        """Registers of 24 samples from absolute sample index; unavailable ones as the sentinel and zeros."""
         self._wire(0.0015 + 0.022)          # write the index, read 120 registers
         self._update()
         regs = []

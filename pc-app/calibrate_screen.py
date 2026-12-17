@@ -26,12 +26,14 @@ ROUND_COLOURS = ["#2563eb", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#0ea5e9
 
 
 def fmt_time(seconds):
+    """A duration as '3 min 05 s', or '42 s' under a minute."""
     m, s = divmod(int(round(seconds)), 60)
     return f"{m} min {s:02d} s" if m else f"{s} s"
 
 
 class CalibrateScreen(QtWidgets.QWidget):
     def __init__(self, win: "MainWindow"):
+        """Builds the Sweep and Curve cards and the voltage and error plots; connects the worker's signals."""
         super().__init__()
         self.win = win
         self.run = None                 # cal.CalibrationRun while sweeping
@@ -132,15 +134,18 @@ class CalibrateScreen(QtWidgets.QWidget):
     # ---------------------------------------------------------------- sweep
     @property
     def running(self):
+        """True while a calibration sweep runs."""
         return self.run is not None
 
     def settings(self):
+        """The sweep settings from the form and the main window's stroke; raises ValueError if they are invalid."""
         s = cal.Settings(stroke_mm=float(self.win.stroke), start_mm=self.sp_near.value(),
                          end_mm=self.sp_far.value(), step_mm=self.sp_step.value(), away=AWAY)
         s.check()
         return s
 
     def _update_estimate(self, *_):
+        """Shows the number of rounds and the estimated sweep time, or why the settings are invalid."""
         try:
             s = self.settings()
             n = len(cal.plan_rounds(s))
@@ -150,6 +155,7 @@ class CalibrateScreen(QtWidgets.QWidget):
             self.estimate.setText(str(e))
 
     def _primary(self):
+        """Start/Continue button: lets a waiting sweep go on, or starts a new one (a refusal shown as a warning)."""
         if self.waiting:
             self.waiting = False
             self.run.proceed.set()
@@ -161,6 +167,7 @@ class CalibrateScreen(QtWidgets.QWidget):
                 self.win.message("warn", str(e))
 
     def start(self):
+        """Starts a sweep in the worker; raises RuntimeError if not connected, the servo runs or the link is busy."""
         w = self.win
         why = ("the control node is not connected" if not w.connected_port else
                "the servo is running" if w.operate.running or w.step.running else
@@ -179,13 +186,16 @@ class CalibrateScreen(QtWidgets.QWidget):
         self._update_buttons()
 
     def cancel(self):
+        """Asks the running sweep to cancel; it then stops the LinMot."""
         if self.run is not None:
             self.run.cancel.set()
 
     def _set_instr(self, text, kind="info"):
+        """Shows text in the instruction banner, styled by kind (info, warn, error)."""
         self.instr.show_text(text, kind)
 
     def _on_event(self, kind, d):
+        """Handles the sweep's events (instruction, progress, point, warning, end) and the curve write's result."""
         if kind == "instruction":
             self.waiting = d["wait"]
             self._set_instr(d["text"] if d["wait"] else "Sweeping: keep the target still.")
@@ -225,6 +235,7 @@ class CalibrateScreen(QtWidgets.QWidget):
         self._update_buttons()
 
     def _update_buttons(self):
+        """Labels, enables and shows the buttons and inputs for the idle, sweeping or waiting state."""
         idle = not self.running
         self.btn.setText("Continue" if self.waiting else "Start" if idle else "Sweeping…")
         self.btn.setEnabled(self.waiting or idle)
@@ -235,6 +246,7 @@ class CalibrateScreen(QtWidgets.QWidget):
         self.btn_write.setEnabled(idle and self.fit is not None)
 
     def _on_status(self, st):
+        """Shows from the status whether the control node holds a curve, and its degree."""
         n = st.get("curve_count") or 0
         self.node_curve.setText(f"Control node: <span style='color:{OK}'>curve stored</span> (degree {n - 1})" if n
                                 else f"Control node: <span style='color:{DANGER}'>no curve</span>, the servo "
@@ -242,6 +254,7 @@ class CalibrateScreen(QtWidgets.QWidget):
 
     # ---------------------------------------------------------------- fit and curve
     def refit(self, *_):
+        """Fits the curve at the chosen degree, from above the clipped near-end plateau up to 1150 mm."""
         if self.data is None:
             return
         d, v = self.data.arrays()
@@ -257,6 +270,7 @@ class CalibrateScreen(QtWidgets.QWidget):
         self._update_buttons()
 
     def write(self):
+        """Asks the worker to store the fit's curve in the node; RuntimeError without a fit or unless stopped."""
         if self.fit is None:
             raise RuntimeError("no curve: run or open a calibration first")
         if self.win.live_status.get("state") != 0:
@@ -265,17 +279,20 @@ class CalibrateScreen(QtWidgets.QWidget):
         return True
 
     def _write_clicked(self):
+        """Write button: writes the curve, a refusal shown as a warning."""
         try:
             self.write()
         except RuntimeError as e:
             self.win.message("warn", str(e))
 
     def _open(self):
+        """Open button: picks a calibration file in calibrations/ and loads it."""
         path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Open calibration", str(SAVE_DIR), "Calibration (*.json)")
         if path:
             self.load(path)
 
     def load(self, path):
+        """Loads a calibration file (name in calibrations/ or a path) and refits; returns the path and point count."""
         p = Path(path)
         if not p.is_absolute():
             p = SAVE_DIR / p
@@ -292,6 +309,7 @@ class CalibrateScreen(QtWidgets.QWidget):
         return {"loaded": str(p), "points": len(self.data.points)}
 
     def _save(self, fit=None):
+        """Saves the data (and the fit, if given) as calibrations/calibration-<date>-<time>.json; returns the path."""
         SAVE_DIR.mkdir(exist_ok=True)
         path = SAVE_DIR / f"calibration-{datetime.datetime.now():%Y%m%d-%H%M%S}.json"
         cal.save(str(path), self.data, fit)
@@ -299,12 +317,14 @@ class CalibrateScreen(QtWidgets.QWidget):
 
     # ---------------------------------------------------------------- plots
     def _draw_live(self):
+        """Plots the sweep's points so far, one colour per round."""
         self.p_v.clear()
         for k, (ds, vs) in sorted(self.live.items()):
             self.p_v.plot(ds, vs, pen=None, symbol="o", symbolSize=3, symbolPen=None,
                           symbolBrush=ROUND_COLOURS[k % len(ROUND_COLOURS)], name=f"round {k + 1}")
 
     def _draw(self):
+        """Plots the measured points, the fitted curve and its error, and shows the error in the Curve card."""
         self.p_v.clear()
         self.p_e.clear()
         self.p_e.addItem(pg.InfiniteLine(pos=0, angle=0, pen=pg.mkPen("#9ca3af", width=1)))
@@ -331,6 +351,7 @@ class CalibrateScreen(QtWidgets.QWidget):
 
     # ---------------------------------------------------------------- API
     def api_state(self):
+        """The screen's state for the tool API: sweep progress, instruction, fit and the node's curve."""
         f = self.fit
         return {"running": self.running, "waiting_for_continue": self.waiting,
                 "instruction": self.instr.text() if self.instr.isVisible() else "",
@@ -341,6 +362,7 @@ class CalibrateScreen(QtWidgets.QWidget):
                 "node_curve": self.node_curve.text()}
 
     def api_start(self, nearest=None, farthest=None, step=None):
+        """API cal_start: puts the given distances and step into the form and starts the sweep; returns api_state."""
         for w, x in ((self.sp_near, nearest), (self.sp_far, farthest), (self.sp_step, step)):
             if x is not None:
                 w.setValue(float(x))
@@ -348,6 +370,7 @@ class CalibrateScreen(QtWidgets.QWidget):
         return self.api_state()
 
     def api_continue(self):
+        """API cal_continue: presses Continue; RuntimeError if the sweep is not waiting for it."""
         if not self.waiting:
             raise RuntimeError("the calibration is not waiting for Continue")
         self._primary()
