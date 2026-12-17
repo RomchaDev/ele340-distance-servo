@@ -13,6 +13,11 @@ import calibration as cal
 from servo_link import INPUT_VOLTAGE
 from ui import ACCENT, DANGER, OK, Banner, button, card, dspin, legend, muted, panel, plot, screen
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:                   # for the editor only: lets Ctrl+click follow self.win
+    from pid_app import MainWindow
+
 SAVE_DIR = Path(__file__).resolve().parent / "calibrations"
 AWAY = False                    # the rig: positive LinMot travel moves the sensor towards the target
 DEGREE, INPUT = 6, INPUT_VOLTAGE
@@ -26,7 +31,7 @@ def fmt_time(seconds):
 
 
 class CalibrateScreen(QtWidgets.QWidget):
-    def __init__(self, win):
+    def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
         self.run = None                 # cal.CalibrationRun while sweeping

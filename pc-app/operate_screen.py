@@ -19,6 +19,11 @@ from setup_widgets import SetupDialog, fill_setup_combo
 from ui import (ACCENT, DANGER, DIALOG_STYLE, MUTED, OK, Banner, button, card, dspin, left_column, legend, muted, panel,
                 plot, restyle, screen)
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:                   # for the editor only: lets Ctrl+click follow self.win
+    from pid_app import MainWindow
+
 
 def rated(t, v):
     """A target's value with ✓/✗ (rich text)."""
@@ -30,7 +35,7 @@ def rated(t, v):
 class MeasureDialog(QtWidgets.QDialog):
     """Place the target (Measure only while it is within reach), then about 20 s with the target still."""
 
-    def __init__(self, op):
+    def __init__(self, op: "OperateScreen"):
         super().__init__(op.win)
         self.op, self.win = op, op.win
         lo, hi = MEASURE_TARGET_MM
@@ -103,7 +108,7 @@ class MeasureDialog(QtWidgets.QDialog):
 
 
 class OperateScreen(QtWidgets.QWidget):
-    def __init__(self, win):
+    def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
         self.running = False

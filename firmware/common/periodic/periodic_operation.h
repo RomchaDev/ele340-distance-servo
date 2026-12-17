@@ -92,7 +92,7 @@ typedef union {
 
 struct PeriodicOperation {
     int id;
-    volatile bool enabled;          // false: SysTick and the scheduler skip it
+    volatile bool enabled;          // SysTick and the scheduler skip it if false; allows to skip undefined structs (undefined => enabled == false)
     uint32_t period;                // in SysTick ticks (ms)
     volatile uint32_t ticks;        // shared with SysTick ISR
     volatile bool due;              // set by SysTick, cleared when the processor runs

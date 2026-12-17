@@ -15,7 +15,8 @@ extern ADC_HandleTypeDef hadc3;
 #define FILTER_CORNER_HZ 40u
 #define SAMPLE_HZ        (FILTER_CORNER_HZ * 100u)
 
-#define VDDA_V  3.0f                        // TODO: measure VDD (= VREF+) at the Discovery 3V pin
+#define VDDA_V  3.0f                        // assumed, not measured; a scale error here only shifts the reported
+                                            // voltage, and the calibration curve is fitted to that same voltage
 
 static volatile uint16_t sample;            // the newest conversion, written by the DMA
 static PwmOut filterClock;                  // 50 % duty (MAX7407: 40-60 %); its update event triggers the ADC
