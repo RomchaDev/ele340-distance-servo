@@ -54,7 +54,11 @@ static void update_position(void)
 // DIR low = the drive's positive direction, away from its homing stop (tested on the rig, 2026-11-12).
 static void set_direction(bool fwd)
 {
+#ifdef TARGET_RIG_BUILD
+    HAL_GPIO_WritePin(DIR_PORT, DIR_PIN, fwd ? GPIO_PIN_SET : GPIO_PIN_RESET);   // the target rig's drive: inverted
+#else
     HAL_GPIO_WritePin(DIR_PORT, DIR_PIN, fwd ? GPIO_PIN_RESET : GPIO_PIN_SET);
+#endif
     forward = fwd;
 }
 

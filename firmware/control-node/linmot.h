@@ -8,9 +8,16 @@
 #include <stdbool.h>
 #include "result.h"
 
+// TARGET_RIG_BUILD: the firmware for the second rig that moves the target in P4 (its drive is set to 1 um per pulse
+// and its direction input is inverted). Not defined in the servo's own build.
+#ifdef TARGET_RIG_BUILD
+#define LINMOT_UM_PER_PULSE   1.0f          // the target rig's drive: 1 um per pulse
+#define LINMOT_MAX_SPEED_MM_S 200.0f        // 200 kHz at 1 um, below the MAX3084's 250 kHz
+#else
 #define LINMOT_UM_PER_PULSE   5.0f          // must match "Pos. Indexing Settings, Resolution" in LinMot Talk
 #define LINMOT_MAX_SPEED_MM_S 500.0f        // 100 kHz; the MAX3084 on the card carries up to 250 kHz (1.25 m/s at 5 um);
                                             // the drive's own VA limit (LinMot Talk) must be above this
+#endif
 #define LINMOT_MAX_ACCEL_MM_S2 5000.0f      // below the drive's VA acceleration (10 m/s^2); braking from full speed: 25 mm
 
 Result LinMot_Init(void);                   // after MX_TIM3_Init: output off, pulse counter on, position 0
