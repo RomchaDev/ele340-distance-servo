@@ -101,25 +101,31 @@ def C_of(s, v):
 
 
 def L_of(w, v, K, tau):
+    """Open-loop frequency response L(jw) = C(jw) P(jw). Plant P = K e^(-tau s)/s: the speed command integrates to
+    the platform position (1/s), K converts it to distance, e^(-tau s) is the dead time of the reading."""
     s = 1j * w
     return C_of(s, v) * K * np.exp(-tau * s) / s
 
 
-W = np.logspace(-1, 3, 40000)
+W = np.logspace(-1, 3, 40000)                       # frequency grid 0.1-1000 rad/s for margins and peaks
 
 
 def margins(v, K, tau):
     """Crossover, phase margin [deg], gain margin, delay margin [s] of L(jw) with dead time tau."""
     l = L_of(W, v, K, tau)
-    m, ph = np.abs(l), np.unwrap(np.angle(l))
+    m, ph = np.abs(l), np.unwrap(np.angle(l))         # unwrap: the dead time turns the phase past -180 deg many times
+    # crossover wc: the first frequency where |L| falls below 1; the phase margin is how far the phase there is
+    # from -180 deg (0 deg = the loop oscillates)
     i = np.where((m[:-1] >= 1.0) & (m[1:] < 1.0))[0]
     if not len(i):
         return dict(wc=float("nan"), pm=float("nan"), gm=float("nan"), dm=float("nan"))
     i = i[0]
     wc = W[i]
     pm = math.degrees(math.pi + ph[i])
+    # gain margin: where the phase reaches -180 deg, by how much the gain could grow before |L| = 1 there
     j = np.where((ph[:-1] > -math.pi) & (ph[1:] <= -math.pi))[0]
     gm = 1.0 / m[j[0]] if len(j) else float("inf")
+    # delay margin: extra dead time that would use up the phase margin at wc (an extra delay dt costs wc*dt rad)
     return dict(wc=wc, pm=pm, gm=gm, dm=math.radians(pm) / wc if pm > 0 else 0.0)
 
 
@@ -133,6 +139,8 @@ def target_peak(v, K, tau):
     s = 1j * W
     c = C_of(s, v)
     if v.get("controller", 0) in SMITH:
+        # with the Smith part the controller acts on the delay-free plant K/s: t0 is how that loop follows a target
+        # change; the platform's correction comes tau after the target moved, so the remaining error is 1 - t0 e^(-tau s)
         t0 = c * K / s / (1 + c * K / s)
         return float(np.max(np.abs(1 - t0 * np.exp(-tau * s))))
     return float(np.max(1 / np.abs(1 + L_of(W, v, K, tau))))
@@ -140,6 +148,8 @@ def target_peak(v, K, tau):
 
 def pade_poles(v, K, tau):
     """Closed-loop poles with e^(-tau s) ~ (1 - tau s/2)/(1 + tau s/2), PID without its filter."""
+    # characteristic equation 1 + C P = 0 with the Pade delay, multiplied out to a polynomial in s; np.roots gives the
+    # poles (all with negative real part = stable; complex pairs = oscillating). g = loop gain K Kp
     g, Ti, Td = K * v["Kp"], v["Ti"], v["Td"]
     if Ti <= 0:                                     # P (+D): (1 + tau s/2) s + g (1 + Td s)(1 - tau s/2)
         return np.roots([tau / 2 - g * Td * tau / 2, 1 + g * Td - g * tau / 2, g])
@@ -148,11 +158,16 @@ def pade_poles(v, K, tau):
 
 
 def simc(K, tau, Tc_rel=1.0, k1=4.0):
+    """SIMC (Skogestad) PI for an integrating plant K e^(-tau s)/s: Kp = 1/(K (Tc + tau)), Ti = k1 (Tc + tau).
+    Tc = Tc_rel x tau is the desired closed-loop time constant (larger = calmer, smaller = faster, less margin);
+    k1 = 4 is the standard integral time, a smaller k1 removes a disturbance faster but overshoots more."""
     th = Tc_rel * tau + tau
     return 1.0 / (K * th), k1 * th
 
 
 def series_to_parallel(Kp, Ti, Td):
+    """SIMC gives the series PID Kp (1 + 1/(Ti s)) (1 + Td s); the firmware runs the parallel form
+    Kp (1 + 1/(Ti s) + Td s). Multiplying out gives the parallel gains."""
     r = Td / Ti
     return Kp * (1 + r), Ti * (1 + r), Td / (1 + r)
 
@@ -164,6 +179,7 @@ def pole_placement(K, tau, a):
         g = K * Kp
         c3 = Ti * tau / 2 - g * Ti * Td * tau / 2
         c2, c1, c0 = Ti + g * Ti * Td - g * Ti * tau / 2, g * Ti - g * tau / 2, g
+        # the normalised characteristic polynomial must equal (s + a)^3 = s^3 + 3a s^2 + 3a^2 s + a^3
         return [c2 / c3 - 3 * a, c1 / c3 - 3 * a * a, c0 / c3 - a ** 3]
     Kp0, Ti0 = simc(K, tau)
     x, _, ier, _ = fsolve(eqs, [Kp0, Ti0, 0.01], full_output=True)
@@ -272,7 +288,10 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
         if v.get("controller") == 6:                     # stage 4: without the setpoint profile
             est["r_rate"] = 0.0
     rng = np.random.default_rng(seed)
+    # the measured tau already contains the mean age of the sensor's held reading; the hold is simulated
+    # separately below, so only the rest is a pure delay
     pure = max(0.0, tau - HOLD_MEAN)
+    # n: 1 ms simulation steps; nd: the pure delay in steps; nts: steps per 10 ms frame (one controller run)
     n, nd, nts = int(t_end / dt), int(round(pure / dt)), int(round(ts / dt))
     t = np.arange(n) * dt
     p = np.zeros(n); geo = np.zeros(n); y = np.zeros(n); u_log = np.zeros(n)
@@ -289,7 +308,10 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
     held_log = np.zeros(n)
     drift = rng.normal(0.0, DRIFT_MM) if noise else 0.0
     ym = y0
+    # One pass = 1 ms: true distance -> Sharp reading (held) -> frame to the control node (every 10 ms, delayed)
+    # -> controller (on each frame) -> LinMot speed ramp -> platform position.
     for i in range(n):
+        # true distance: the target's own motion d(t) adds to it, the platform travel p takes K p away
         geo[i] = y0 + d(t[i]) - K * (p[i - 1] if i else 0.0)
         if held is None or t[i] >= next_read:                  # the Sharp sensor takes a reading
             cand = geo[i] + (rng.normal(0.0, READ_NOISE_MM) if noise else 0.0)
@@ -300,7 +322,7 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
         if i % nts == 0:                                       # a frame reaches the control node
             if noise:
                 drift += -drift * ts / DRIFT_TC + DRIFT_MM * np.sqrt(2 * ts / DRIFT_TC) * rng.normal()
-            ym = held_log[i - nd] if i >= nd else held_log[0]
+            ym = held_log[i - nd] if i >= nd else held_log[0]       # the held reading from `pure` ago
             ym += (drift + rng.normal(0.0, FRAME_NOISE_MM)) if noise else 0.0
         y[i] = ym
         if not closed:                                         # open loop: the PC's speed, applied at once
@@ -316,16 +338,21 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 else:
                     kf["ring"][kf["head"]] = travel
                     kf["head"] = (kf["head"] + 1) % (N + 1)
-                    shown = kf["ring"][kf["head"]]
-                    s2 = kal["sigma_a"] ** 2
+                    shown = kf["ring"][kf["head"]]             # own travel in the frame N frames ago (= now in the reading)
+                    s2 = kal["sigma_a"] ** 2                   # sigma_A: how hard the target may accelerate unseen
                     if kal.get("adapt") and abs(kf.get("nu", 0.0)) > kal["adapt"][0]:   # maneuver: the recent
                         s2 *= kal["adapt"][1] ** 2             # innovations stay on one side, so raise sigmaA
+                    # Q: what a random target acceleration of std sigma_A does to distance and speed in one frame
                     q11, q12, q22 = s2 * ts ** 4 / 4, s2 * ts ** 3 / 2, s2 * ts ** 2
+                    # predict: the target moved by v ts, the platform's travel (as the reading shows it) closed the gap
                     dp = kf["d"] + ts * kf["v"] - est["K"] * shown
                     vp = kf["v"]
+                    # P: the uncertainty of the prediction (A P A^T + Q, written out for the 2x2 case)
                     p11 = kf["p11"] + 2 * ts * kf["p12"] + ts * ts * kf["p22"] + q11
                     p12 = kf["p12"] + ts * kf["p22"] + q12
                     p22 = kf["p22"] + q22
+                    # Kalman gains: share of the surprise ek = reading - prediction taken into d and into v; a noisy
+                    # reading (large R) or a confident prediction (small p11) gives small gains
                     sk = p11 + _kal_r(dp, kal)
                     kd_, kv_ = p11 / sk, p12 / sk
                     ek = ym - dp
@@ -342,6 +369,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 vd = kf["v"]
                 if kal.get("vcap"):                            # the target's speed is followed blindly up to vcap
                     vd = max(-kal["vcap"], min(kal["vcap"], vd))
+                # the distance the controller acts on = predictor.c and smith.c: the estimate at the reading's time,
+                # + the target's travel during the dead time (projection), - the own travel not yet seen (Smith)
                 ym_c = (kf["d"] + (vd * est["tau"] if est.get("proj", True) else 0.0)
                         - (est["K"] * unseen if est.get("smith", True) else 0.0))
             elif est and est.get("plain"):                     # controller 2: the low-passed reading, shaped below
@@ -353,7 +382,8 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                     pdl = hist[-1 - est["n_delay"]] if len(hist) > est["n_delay"] else hist[0]
                     pl = pdl if pl is None else pl + (pdl - pl) * ts / (meas_tc + ts)
                     ym_c = yl - est["K"] * (pn - pl)
-            elif est:                                          # predictor: target estimate from the reading plus
+            elif est:                                          # older predictor (study only, not in the firmware):
+                                                               # target estimate from the reading plus
                 pn = p[i - 1] if i else 0.0                    # the own (known) motion, smoothed; distance = target - K p now
                 kd = int(round(est["tau"] / dt))
                 pd = p[i - 1 - kd] if i - 1 - kd >= 0 else 0.0
@@ -370,7 +400,7 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 ym_c = ym
             rr = r(t[i])
             uff_r = 0.0
-            if est and est.get("r_rate"):                     # setpoint profile: moves at r_rate, its speed fed forward
+            if est and est.get("r_rate"):                     # setpoint profile (= setpoint_profile.c): moves at r_rate, its speed fed forward
                 if rf is None:
                     rf, rv = ym_c, 0.0                         # the profile starts where the distance is
                 ar = est.get("r_acc", 1e9)                     # trapezoid: accelerate, cruise, brake in time
@@ -388,6 +418,7 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
             e = ym_c - rr
             e_raw = e
             sdb = 1.0                                          # deadband scale: 1 = target still, 0 = moving
+                                                               # (study option; the firmware controllers keep 1)
             if est and est.get("adapt"):
                 lo, hi = est["adapt"]
                 sdb = min(max((hi - abs(vd)) / (hi - lo), 0.0), 1.0)
@@ -395,6 +426,7 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 dz = max(est["dead"], est.get("dead_q", 0.0) *
                          sensor_step_mm(rr if est.get("plain") or est.get("dead_r") else ym_c))   # half a step
                 e = np.sign(e) * max(abs(e) - sdb * dz, 0.0)
+            # gain shaping (= Pid_Step in pid.c): the pieces join without steps, so the command never jumps
             if est and est.get("kp_small"):                   # kp_small x Kp for small errors, Kp beyond e_big,
                 ks, eb = est["kp_small"] * kp, est["e_big"]   # kp_fast x Kp beyond e_fast
                 if est.get("soft_still") and abs(vd) > max(est["vdead"], est.get("vdead_q", 0.0) * sensor_step_mm(ym_c)):
@@ -408,13 +440,14 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
             ymf = ym_c if lp else a * ymf1 + (1 - a) * ym_c    # plain PID: ym_c is already low-passed
             ud = kp * td / ts * (ymf - ymf1) if td > 0 else 0.0
             ui = 0.0
-            if ti > 0:
+            if ti > 0:                                         # I part (trapezoid); not in the flagship (Ti = 0)
                 ui = ui1 + kp * ts / ti * (e + e1) / 2
+                # anti-windup: while the output is saturated in the error's direction, the integral is frozen
                 u_try = up + ui + ud
                 if (u_try > U_MAX and e > 0) or (u_try < -U_MAX and e < 0):
                     ui = ui1
                 ui = max(-U_MAX, min(U_MAX, ui))
-            uff = vd / est["K"] if est and est.get("ff") else 0.0     # follow the target's estimated speed
+            uff = vd / est["K"] if est and est.get("ff") else 0.0     # feedforward (= predictor.c): follow the target's estimated speed
             if est and est.get("vdead"):                       # study: ignore target speeds inside the noise
                 vz = max(est["vdead"], est.get("vdead_q", 0.0) * sensor_step_mm(ym_c))   # one step per second
                 uff = np.sign(uff) * max(abs(uff) - sdb * vz / est["K"], 0.0)
@@ -423,7 +456,7 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 lim = am * (np.sqrt(th * th + 2 * (abs(e_raw) + ep) / (est["K"] * am)) - th)
                 if abs(up + uff) > lim:
                     up = np.sign(up + uff) * lim - uff
-            if est and est.get("c_acc"):                       # a small correction changes speed gently
+            if est and est.get("c_acc"):                       # slew (= Slew_Step in pid.c): a small correction changes speed gently
                 cl = est.get("_c", 0.0); c = up + uff
                 if abs(c) < est.get("c_acc_v", 1e9):           # a large one: the LinMot's ramp only
                     c = max(cl - est["c_acc"] * ts, min(cl + est["c_acc"] * ts, c))
@@ -431,14 +464,16 @@ def simulate(K, tau, v, r=lambda t: 650.0, d=lambda t: 0.0, y0=700.0, t_end=3.0,
                 up, uff = c, 0.0
             u = max(-U_MAX, min(U_MAX, up + ui + ud + uff + uff_r))
             ui1, e1, ymf1 = ui, e, ymf
-        vel += max(-A_MAX * dt, min(A_MAX * dt, u - vel))
+        vel += max(-A_MAX * dt, min(A_MAX * dt, u - vel))      # LinMot_Update: the speed follows u at most A_MAX
         p[i] = (p[i - 1] if i else 0.0) + vel * dt
         u_log[i] = u
     return t, (geo if true_distance else y), u_log
 
 
 def step_metrics(K, tau, v, step):
-    """Setpoint step of `step` mm at t = 0.5 s: overshoot [%], 10-90 % rise [s], settling into the band [s]."""
+    """Setpoint step of `step` mm at t = 0.5 s: overshoot [%], 10-90 % rise [s], settling into the band [s].
+    A simpler criterion for the design table (no noise, band = 5 % of the step, at least 1 mm); the rig runs and the
+    app are rated by pid_metrics.step_metrics."""
     t0 = 0.5
     t, y, _ = simulate(K, tau, v, r=lambda t: 700.0 if t < t0 else 700.0 - step, y0=700.0, t_end=4.0)
     m = t >= t0
@@ -465,6 +500,8 @@ def standstill(K, tau, v):
 # ---------------------------------------------------------------- report
 
 def design(K, tau_mean, tau_std, tau_max_drive, tau_max_raw, sigma, out):
+    # design dead time: the mean, + sigma standard deviations for the spread, + Ts/2 for the output being held for one
+    # sample (a zero-order hold acts like a delay of half a sample)
     tau_d = tau_mean + sigma * tau_std + TS / 2
     V = variants(K, tau_d)
     cases = [("design", tau_d), ("max after pulses", tau_max_drive + TS / 2), ("max raw", tau_max_raw + TS / 2)]
