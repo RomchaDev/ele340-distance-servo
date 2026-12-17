@@ -15,6 +15,9 @@ gerber/
 # except the released production sets sent to the lab
 !*/production/**/*.gbr
 !*/production/**/*.drl
+# Artem's board: the set used for the milled board, kept in its gerbers/ folder as supplied
+!ELE340_GRSN_Artem_PCB/gerbers/*.gbr
+!ELE340_GRSN_Artem_PCB/gerbers/*.drl
 
 # KiCad 10 local history (a git repository of its own)
 .history/

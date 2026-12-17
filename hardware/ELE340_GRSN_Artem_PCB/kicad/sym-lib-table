@@ -1,0 +1,5 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "GRSN_symbols") (type "KiCad") (uri "${KIPRJMOD}/GRSN_symbols.kicad_sym") (options "") (descr ""))
+	(lib (name "GRSN_TVS") (type "KiCad") (uri "${KIPRJMOD}/GRSN_TVS.kicad_sym") (options "") (descr ""))
+)
