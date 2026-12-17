@@ -7,7 +7,7 @@ band for good, steady-state error (mean e over the last 1 s), IAE = integral of 
 +-max(5 % of the step, 3 x the noise), the noise being the std of the smoothed distance over the last 2 s; the
 simulated response is judged with the measured run's band, so both use the same criterion.
 Setpoint ramp: max and mean |e| while the setpoint moves, and e 1 s after the first ramp has stopped (a check of
-setpoint tracking; P4, the lag behind a moving target, comes from the model).
+setpoint tracking; P4, the lag behind a moving target, is measured with a second rig moving the target).
 Free run: standard deviation of e and of the speed command.
 The step metrics use a centred 5-frame moving average (50 ms, no delay) against the sensor noise.
 """
@@ -118,11 +118,12 @@ TARGETS = [
     {"id": "P3", "quantity": "settling time", "key": "settle_s", "cmp": "<=", "limit": 1.0, "unit": "s",
      "test": "step", "tip": "50 mm step: until the distance stays within ±max(5 % of the step, 3 × standstill wander)"},
     {"id": "P4", "quantity": "steady lag, target 30 mm/s", "key": "lag30_mm", "cmp": "<=", "limit": 8.0, "unit": "mm",
-     "test": "model", "tip": "target moving at a constant 30 mm/s: mean error over the last 1 s of a 3 s move "
-                             "(simulation of these gains at 500 mm). deadband + (v − v_ff)/(K·Kp) = 4 mm, × 2"},
+     "test": "target_rig", "tip": "target moved away at 30 mm/s for 3 s by a second rig: mean error over the last "
+                                  "1 s, true distance from both platforms' travel. deadband + (v − v_ff)/(K·Kp) = "
+                                  "4 mm, × 2"},
     {"id": "P4", "quantity": "steady lag, target 100 mm/s", "key": "lag100_mm", "cmp": "<=", "limit": 25.0,
-     "unit": "mm", "test": "model", "tip": "target moving at a constant 100 mm/s: mean error over the last 1 s of a "
-                                           "3 s move (simulation at 500 mm). Same formula = 13 mm, × 2"},
+     "unit": "mm", "test": "target_rig", "tip": "target moved away at 100 mm/s for 1.8 s by a second rig: mean "
+                                                "error over the last 1 s. Same formula = 13 mm, × 2"},
     {"id": "P5", "quantity": "steady-state error", "key": "sse_mm", "cmp": "<=", "limit": 3.0, "unit": "mm",
      "abs": True, "test": "step", "tip": "fixed target: |mean e| over the last 1 s of the step test, real distance"},
     {"id": "P5", "quantity": "speed jitter", "key": "std_u_mm_s", "cmp": "<=", "limit": 10.0, "unit": "mm/s",

@@ -25,7 +25,7 @@ from api_server import ToolServer
 from calibrate_screen import CalibrateScreen
 from compare_screen import CompareScreen
 from errors_window import BADGE_STYLE, ErrorsDialog, ErrorState
-from measurements import MEASURE_TARGET_MM, MEASURE_TIMES, Measurements, Model, same_setup
+from measurements import MEASURE_TARGET_MM, MEASURE_TARGET_P4_MM, Measurements, Model, same_setup
 from operate_screen import OperateScreen
 from servo_link import (CTRL_SLOTS, ERR_BLOCKING, ERR_DRIVE, ERR_NO_DISTANCE, ERR_NO_ZERO, ERRORS, STATE_ESTOP,
                         STATE_RUNNING, STATE_STOPPED, setup_name)
@@ -260,6 +260,12 @@ class MainWindow(QtWidgets.QMainWindow):
     def node_ports():
         return [p.device for p in serial.tools.list_ports.comports() if p.vid == NODE_USB_VID]
 
+    def target_rig_port(self):
+        """A second control node (the target rig for P4): another FTDI port than the connected one, or None."""
+        if not self.connected_port or self.connected_port == SIMULATOR:
+            return None
+        return next((p for p in self.node_ports() if p != self.connected_port), None)
+
     def connect_port(self, port):
         self.connecting = port
         self.worker.request("connect", port, {"K": self.model.K, "tau": self.model.tau_mean})
@@ -423,7 +429,10 @@ class MainWindow(QtWidgets.QMainWindow):
         a("op_home", "Operate: drive the LinMot back to 0 mm.", {}, lambda: g(op().home))
         a("op_state", "Operate: running, targets of the selected controller, Measure progress, banner, log file.", {},
           lambda: g(op().api_state))
-        a("op_measure", "Measure the selected controller (target placed and still; the rig moves!), ~21 s.", {},
+        a("op_measure_p4", "P4 only of the selected controller with the second rig (~19 s); the rest of its Measure "
+          "is kept.", {}, lambda: g(lambda: self._api_measure(p4_only=True)))
+        a("op_measure", "Measure the selected controller (target placed and still; the rig moves!), ~21 s; with a second rig "
+          "connected (target on its platform) ~35 s and P4 too.", {},
           lambda: g(self._api_measure))
         a("op_controller", "Select a controller of the list (also while running).", {"controller": "id 1-5"},
           lambda controller: g(lambda: self._api_controller(int(controller))))
@@ -540,18 +549,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.worker.request("delete_setup", cid)
         return True
 
-    def _api_measure(self):
+    def _api_measure(self, p4_only=False):
         """Measure without the dialog: the target must already be placed."""
         reasons = self.start_reasons() + (["stop the servo first"] if self.operate.running else [])
         home = self.target_home_mm()
-        if home is None or not MEASURE_TARGET_MM[0] <= home <= MEASURE_TARGET_MM[1]:
-            reasons.append(f"place the target {MEASURE_TARGET_MM[0]:.0f}-{MEASURE_TARGET_MM[1]:.0f} mm from the "
-                           f"sensor (now {home:.0f} mm)" if home else "no distance")
+        lo, hi = MEASURE_TARGET_P4_MM if p4_only else MEASURE_TARGET_MM
+        if home is None or not lo <= home <= hi:
+            reasons.append(f"place the target {lo:.0f}-{hi:.0f} mm from the sensor (now {home:.0f} mm)" if home
+                           else "no distance")
         if reasons:
             raise RuntimeError("cannot measure: " + "; ".join(reasons))
-        if not self.operate.measure_start():
-            raise RuntimeError("the servo did not start")
-        return {"started": True, "takes_s": MEASURE_TIMES[-1], "plan": self.operate.measure["plan"]}
+        if not self.operate.measure_start(p4_only):
+            raise RuntimeError("the servo did not start" + (" (or no second rig connected)" if p4_only else ""))
+        return {"started": True, "takes_s": self.operate.measure["plan"][-1][0], "plan": self.operate.measure["plan"]}
 
     def _api_op_start(self, setpoint):
         if setpoint is not None:

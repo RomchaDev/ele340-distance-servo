@@ -12,7 +12,7 @@ from PySide6 import QtCore, QtWidgets
 from PySide6.QtCore import Qt
 
 import pid_metrics as pm
-from measurements import MEASURE_TARGET_MM, MEASURE_TIMES, TARGET_ROWS, measure_plan
+from measurements import MEASURE_TARGET_MM, TARGET_ROWS, measure_plan
 from servo_link import (CTRL_SLOTS, ERR_SETUP, ERRORS, MAX_SPEED_MM_S, SEV_BLOCK, SEV_HOLD, STATE_RUNNING, setup_name,
                         setup_tip)
 from setup_widgets import SetupDialog, fill_setup_combo
@@ -356,13 +356,18 @@ class OperateScreen(QtWidgets.QWidget):
         self.measure_dlg = None
         return True
 
-    def measure_start(self):
-        plan = measure_plan(self.win.target_home_mm())
+    def measure_start(self, p4_only=False):
+        rig = self.win.target_rig_port()
+        if p4_only and not rig:
+            return False
+        plan = measure_plan(self.win.target_home_mm(), target_rig=bool(rig), p4_only=p4_only)
+        if rig:                                 # P4: a second rig moves the target; opened once the run is going
+            plan.insert(1, (0.5, ("target_open", rig)))
         self.sp.setValue(plan[0][1])
         if not self.start_stop():
             return False
         self.measure = {"t0": time.monotonic(), "next": 1, "error": None, "setup": dict(self.win.fw_gains or {}),
-                        "plan": plan}
+                        "plan": plan, "p4_only": p4_only}
         self.measure_result = None
         self.measure_timer.start(100)
         return True
@@ -377,6 +382,8 @@ class OperateScreen(QtWidgets.QWidget):
             if plan[i][1] is None:
                 self.measure_timer.stop()
                 self.start_stop()               # done() evaluates
+            elif isinstance(plan[i][1], tuple):
+                self.win.worker.op_cmds.put(plan[i][1])     # ("target", speed)
             else:
                 self.sp.setValue(plan[i][1])
 
@@ -391,7 +398,8 @@ class OperateScreen(QtWidgets.QWidget):
         """(seconds done, seconds in all), or None."""
         if self.measure is None:
             return None
-        return min(time.monotonic() - self.measure["t0"], MEASURE_TIMES[-1]), MEASURE_TIMES[-1]
+        end = self.measure["plan"][-1][0]
+        return min(time.monotonic() - self.measure["t0"], end), end
 
     def _measure_done(self, res):
         ms, self.measure = self.measure, None
@@ -401,8 +409,10 @@ class OperateScreen(QtWidgets.QWidget):
             err = "the servo stopped before the end"
         if err is None and not ms["setup"]:
             err = "no controller selected"
-        if err is None:
-            self.win.meas.add(ms["setup"], list(self.buf), self.win.connected_port)
+        if err is None and ms.get("p4_only"):
+            self.win.meas.add_p4(ms["setup"], list(self.buf), self.win.connected_port, res.get("target"))
+        elif err is None:
+            self.win.meas.add(ms["setup"], list(self.buf), self.win.connected_port, res.get("target"))
         self.measure_result = err or "ok"
         if self.measure_dlg is not None:
             self.measure_dlg.ended(err)

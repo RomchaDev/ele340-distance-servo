@@ -11,10 +11,13 @@ import numpy as np
 from PySide6 import QtCore
 from PySide6.QtCore import Signal
 
-from servo_link import (COMMAND_OPEN_LOOP, COMMAND_RUN, COMMAND_STOP, MAX_ACCEL_MM_S2, SEV_BLOCK, STATE_ESTOP,
+from servo_link import (COMMAND_OPEN_LOOP, COMMAND_RUN, COMMAND_STOP, ERR_NO_ZERO, MAX_ACCEL_MM_S2, SEV_BLOCK,
+                        STATE_ESTOP,
                         STATE_NAMES, STATE_OPEN_LOOP, STATE_RUNNING, STATE_STOPPED, RecStream, ServoLink,
                         error_names, upload_recording)
 from servo_sim import SimServo
+
+TARGET_RIG_STROKE_MM = 210          # the target rig's stroke, for its zero
 
 SIMULATOR = "Simulator"
 SIM_TARGET_MM = 780                 # the simulator's target at the zero
@@ -214,6 +217,7 @@ class Worker(QtCore.QThread):
         res = {"kind": "operate", "file": path, "rows": 0, "warnings": [], "ended": "stopped"}
         f, recording, st = None, False, None
         stream = RecStream(link)
+        target, tgt = None, {"events": [], "pos": []}    # the target rig (P4 in Measure), its speeds and positions
         sched = [(-1e18, float(setpoint))]      # (recorder ms, setpoint) of every change
 
         def write(rows):
@@ -256,6 +260,13 @@ class Worker(QtCore.QThread):
                     kind, val = self.op_cmds.get_nowait()
                     if kind == "select":
                         self._select(val)
+                    elif kind == "target_open":
+                        target = self._target_open(val)
+                        res["target"] = tgt if target else None
+                    elif kind == "target":
+                        if target:
+                            target.set_test_speed(val)
+                            tgt["events"].append(((time.perf_counter() - t_rec), float(val)))
                     else:
                         link.set_setpoint(val)
                         raw = link.rec_status()["event_ms"]     # the node's time of the change, 16 bit
@@ -266,6 +277,8 @@ class Worker(QtCore.QThread):
                     next_status = time.perf_counter() + 0.1
                     st = link.read_status()
                     self.status.emit(self._status_dict(st))
+                    if target:              # its position; the reads also keep its PC link alive
+                        tgt["pos"].append((time.perf_counter() - t_rec, target.read_status().linmot_mm))
                     if st.state == STATE_STOPPED and not error_names(st.errors, (SEV_BLOCK,)):
                         res["ended"] = "stopped on the control node"      # its USER button: a normal end
                         break
@@ -291,12 +304,39 @@ class Worker(QtCore.QThread):
                         res["warnings"].append(f"{stream.lost} samples were overwritten before they were read")
             except Exception as e:      # noqa: BLE001
                 res["warnings"].append(f"{type(e).__name__}: {e}")
+            if target:
+                try:
+                    target.set_test_speed(0)
+                    target.set_command(COMMAND_STOP)
+                except Exception:       # noqa: BLE001 - its own PC watchdog stops it anyway
+                    pass
+                target.close()
             if f:
                 f.close()
             self.busy = False
             self.stop_flag.clear()
             self.end_run.clear()
             self.run_done.emit(res)
+
+    def _target_open(self, port):
+        """The target rig for P4: a second control node, driven open loop. Its zero is taken where its platform
+        stands if it has none (it must stand at its zero end). None if it is not there or refuses."""
+        try:
+            t = ServoLink(port)
+            st = t.read_status()
+            if st.errors & ERR_NO_ZERO:
+                t.set_stroke(TARGET_RIG_STROKE_MM)
+            t.set_test_speed(0)
+            t.set_command(COMMAND_OPEN_LOOP)
+            for _ in range(15):
+                if t.read_status().state == STATE_OPEN_LOOP:
+                    return t
+                time.sleep(0.02)
+            t.set_command(COMMAND_STOP)
+            t.close()
+        except Exception:               # noqa: BLE001 - no target rig: P4 is not measured
+            pass
+        return None
 
     def _wait_state(self, state, timeout_s=0.3):
         t_end = time.perf_counter() + timeout_s

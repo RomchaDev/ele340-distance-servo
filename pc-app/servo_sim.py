@@ -11,9 +11,9 @@ The stroke register: writing it (only while stopped) takes the LinMot's position
 direct_distance=True (step and PID apps): the plant of the rig, stepped every 1 ms like the firmware. The LinMot speed
 ramps to its command at MAX_ACCEL_MM_S2 (max MAX_SPEED_MM_S) and brakes for the soft limits (linmot.c); the distance is
 y0 + target motion - K p; the Sharp sensor reads it every 28.7-47.9 ms and holds the value, the frames reach the
-control node after a pure delay (the measured dead time minus the hold's mean age, as control_model.simulate) with
+control node after a pure delay (the measured dead time minus the hold's mean age) with
 frame noise and a slow drift. Open loop (command 4) runs at the test speed; running (command 1) runs the firmware's PID
-(control_model.simulate's algorithm) once per frame. The recorder (registers 107-230) stores one sample per frame like
+once per frame. The recorder (registers 107-230) stores one sample per frame like
 the firmware: [t ms, distance 0.1 mm, voltage 0.1 mV, LinMot 0.1 mm, speed command mm/s], into a ring of the last
 800 samples; REC_COUNT counts all samples (16 bit, wraps), a window index is the absolute sample number, and a sample
 that is not available reads as t_ms = 0xFFFF and zeros.
@@ -26,11 +26,20 @@ from collections import deque
 
 import numpy as np
 
-from control_model import DRIFT_MM, DRIFT_TC, FRAME_NOISE_MM, HOLD_MEAN, READ_NOISE_MM, SENSOR_PERIOD
 from servo_link import (ERR_NO_CURVE, ERR_NO_ZERO, ERR_OUT_OF_REACH, ERR_SETUP, ERR_TOO_CLOSE, ERR_TOO_FAR,
                         CAL_END_MARGIN_MM, CTRL_SLOTS, COMMAND_CALIBRATE, COMMAND_OPEN_LOOP, COMMAND_RUN, COMMAND_STOP,
                         MAX_ACCEL_MM_S2, MAX_SPEED_MM_S, REC_CAPACITY, REC_NO_DISTANCE, REC_NO_EVENT, REC_SENTINEL,
                         REC_SAMPLE_REGS, REC_WINDOW_SAMPLES, SAMPLE_PERIOD_S, CurveParams, Status)
+
+# Sensor model (rig, 2026-11-19): the Sharp sensor takes a new reading every 28.7-47.9 ms (datasheet 38.3 +- 9.6 ms,
+# not synchronised) and holds it, with its own error; each 10 ms frame adds white noise; a slow drift moves the value.
+SENSOR_PERIOD = (0.0287, 0.0479)        # [s]
+READ_NOISE_MM = 2.8                     # error of each reading, held until the next one (rig, 2.5-3.3 mm)
+FRAME_NOISE_MM = 0.5                    # white, per frame (ADC, filter)
+DRIFT_MM, DRIFT_TC = 0.6, 0.5           # Ornstein-Uhlenbeck drift: std [mm], time constant [s]
+# The measured dead time contains the mean age of the held reading; the simulator models the hold itself, so its pure
+# delay is the measured one minus that age.
+HOLD_MEAN = (SENSOR_PERIOD[0] ** 2 + SENSOR_PERIOD[0] * SENSOR_PERIOD[1] + SENSOR_PERIOD[1] ** 2) / (3 * sum(SENSOR_PERIOD))
 
 # GP2Y0A02YK0F, datasheet Fig. 2 (white paper), far side
 CURVE_CM = [15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160]
@@ -320,7 +329,7 @@ class SimServo:
         return max(-v, min(v, target))
 
     def _pid(self, ym):
-        """controller.c once per frame (control_model.simulate); e = y - r."""
+        """controller.c once per frame; e = y - r."""
         s = self.setups[self.controller]
         kp, ti, td, tf = (max(float(s[k]), 0.0) for k in ("Kp", "Ti", "Td", "Tf"))
         tf = tf or 1e-9

@@ -345,7 +345,7 @@ class StepScreen(QtWidgets.QWidget):
         def work():
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
-                    cm.design(p["K"], p["tau_mean"], p["tau_std"], p["tau_max"], p["tau_raw_max"], 1.0, str(out))
+                    cm.design(p["K"], p["tau_mean"], p["tau_std"], p["tau_raw_max"], str(out))
                 self.designed.emit("")
             except Exception as e:      # noqa: BLE001 - shown
                 self.designed.emit(f"{type(e).__name__}: {e}")
