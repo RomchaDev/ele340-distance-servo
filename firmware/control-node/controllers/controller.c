@@ -174,29 +174,29 @@ static bool drive_following(float pos, float e, bool init)
     if (init || (checkStage != CHECK_IDLE && now - checkTick > DRIVE_WINDOW_MS)) checkStage = CHECK_IDLE;
     switch (checkStage) {
     case CHECK_IDLE:
-        if (now - startTick > DRIVE_START_MS) {
+        if (now - startTick > DRIVE_START_MS) { // Just started => always follows
             driveJudged = true;
             return true;
         }
-        if (fabsf(e) >= DRIVE_ERROR_MM) {
+        if (fabsf(e) >= DRIVE_ERROR_MM) { // e >= DRIVE_ERROR_MM => armed
             checkStage = CHECK_ARMED;
-            checkPos = pos;
+            checkPos = pos; // Fix current position
             checkErr = e;
             checkTick = now;
         }
         return true;
     case CHECK_ARMED:
-        checkTravel = (pos - checkPos) * (checkErr > 0.0f ? 1.0f : -1.0f);
-        if (checkTravel >= DRIVE_TRAVEL_MM) {
+        checkTravel = (pos - checkPos) * (checkErr > 0.0f ? 1.0f : -1.0f); // travel = commanded pos - initial pos
+        if (checkTravel >= DRIVE_TRAVEL_MM) { // checkTravel > minimal travel => start waiting
             checkStage = CHECK_WAIT;
             checkTick = now;
         }
         return true;
     default:
-        if (now - checkTick < DRIVE_SETTLE_MS) return true;
+        if (now - checkTick < DRIVE_SETTLE_MS) return true; // Waiting too short => follows
         checkStage = CHECK_IDLE;
         driveJudged = true;
-        return fabsf(checkErr) - fabsf(e) >= DRIVE_MIN_SHARE * PLANT_K * checkTravel;
+        return fabsf(checkErr) - fabsf(e) >= DRIVE_MIN_SHARE * PLANT_K * checkTravel; // Doesn't follow if e changed by less than 25% within DRIVE_SETTLE_MS
     }
 }
 

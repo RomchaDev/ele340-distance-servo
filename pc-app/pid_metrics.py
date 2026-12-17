@@ -29,7 +29,7 @@ def step_metrics(t, y, r0, r1, band=None):
     t = np.asarray(t, dtype=float)
     y = np.asarray(y, dtype=float)
     ok = np.isfinite(y) & (t >= 0)
-    tt, yy = t[ok], y[ok]
+    tt, yy = t[ok], y[ok] # filter out invalid entries
     out = {"rise_s": None, "overshoot_pct": None, "overshoot_mm": None, "settle_s": None, "sse_mm": None, "iae_mm_s": None,
            "band_mm": None}
     step = r1 - r0
@@ -47,7 +47,7 @@ def step_metrics(t, y, r0, r1, band=None):
     # P3 settling time: from the step until the distance stays inside +-band around the new setpoint for good;
     # band = 5 % of the step, or 3 x the noise of the last 2 s where the noise is larger (coarse far readings)
     if band is None:
-        tail = tt >= tt[-1] - 2.0
+        tail = tt >= tt[-1] - 2.0 # Time 2 sec before end of recording
         band = max(0.05 * abs(step), 3.0 * float(np.std(ys[tail])))
     out["band_mm"] = float(band)
     outside = np.flatnonzero(np.abs(ys - r1) > band)
