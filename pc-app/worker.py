@@ -256,18 +256,21 @@ class Worker(QtCore.QThread):
                     link.set_command(COMMAND_STOP)
                     res["ended"] = "STOP"
                     break
+                # commands from the screen (Measure's plan, the setpoint box, the controller list), each a pair
+                # (kind, value); handle all that are waiting
                 while not self.op_cmds.empty():
                     kind, val = self.op_cmds.get_nowait()
-                    if kind == "select":
+                    if kind == "select":                # another controller from the list
                         self._select(val)
-                    elif kind == "target_open":
-                        target = self._target_open(val)
-                        res["target"] = tgt if target else None
-                    elif kind == "target":
+                    elif kind == "target_open":         # P4: connect to the second rig on port val, open loop
+                        target = self._target_open(val)     # its connection, or None if it is not there
+                        res["target"] = tgt if target else None     # the log handed to target_lags at the end
+                    elif kind == "target":              # P4: the second rig's new speed val [mm/s]
                         if target:
                             target.set_test_speed(val)
+                            # log when (s since the recording started) and which speed, for target_lags
                             tgt["events"].append(((time.perf_counter() - t_rec), float(val)))
-                    else:
+                    else:                               # ("setpoint", val): OUR node's new setpoint
                         link.set_setpoint(val)
                         raw = link.rec_status()["event_ms"]     # the node's time of the change, 16 bit
                         pc_ms = (time.perf_counter() - t_rec) * 1000
@@ -277,6 +280,8 @@ class Worker(QtCore.QThread):
                     next_status = time.perf_counter() + 0.1
                     st = link.read_status()
                     self.status.emit(self._status_dict(st))
+                    # every 0.1 s: log the second rig's position (target_lags uses it to check that our platform
+                    # followed); the reads also keep its PC link alive (its watchdog stops it after 1 s silence)
                     if target:              # its position; the reads also keep its PC link alive
                         tgt["pos"].append((time.perf_counter() - t_rec, target.read_status().linmot_mm))
                     if st.state == STATE_STOPPED and not error_names(st.errors, (SEV_BLOCK,)):
@@ -304,7 +309,7 @@ class Worker(QtCore.QThread):
                         res["warnings"].append(f"{stream.lost} samples were overwritten before they were read")
             except Exception as e:      # noqa: BLE001
                 res["warnings"].append(f"{type(e).__name__}: {e}")
-            if target:
+            if target:                  # end of the run: stop the second rig and close its connection
                 try:
                     target.set_test_speed(0)
                     target.set_command(COMMAND_STOP)

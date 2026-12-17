@@ -362,35 +362,40 @@ class OperateScreen(QtWidgets.QWidget):
         return True
 
     def measure_start(self, p4_only=False):
-        rig = self.win.target_rig_port()
+        rig = self.win.target_rig_port()        # the second rig's serial port (P4), or None if there is none
         if p4_only and not rig:
             return False
+        # the timed plan: [(time from start, setpoint / ("target", speed) / None = stop), ...] (measure_plan)
         plan = measure_plan(self.win.target_home_mm(), target_rig=bool(rig), p4_only=p4_only)
         if rig:                                 # P4: a second rig moves the target; opened once the run is going
+            # 0.5 s after the start, tell the worker to connect to the second rig (the worker clears its command
+            # queue when a run starts, so this must come after the start, not before)
             plan.insert(1, (0.5, ("target_open", rig)))
-        self.sp.setValue(plan[0][1])
-        if not self.start_stop():
+        self.sp.setValue(plan[0][1])            # the first setpoint (plan[0] = first entry, [1] = its "what")
+        if not self.start_stop():               # start our servo running; refused -> no Measure
             return False
+        # what _measure_tick needs: start time, index of the next plan entry, the controller being measured
         self.measure = {"t0": time.monotonic(), "next": 1, "error": None, "setup": dict(self.win.fw_gains or {}),
                         "plan": plan, "p4_only": p4_only}
         self.measure_result = None
-        self.measure_timer.start(100)
+        self.measure_timer.start(100)           # call _measure_tick every 100 ms
         return True
 
     def _measure_tick(self):
         if self.measure is None or not self.running:
             self.measure_timer.stop()
             return
-        i, plan = self.measure["next"], self.measure["plan"]
+        i, plan = self.measure["next"], self.measure["plan"]    # i: the next plan entry not done yet
+        # is that entry due? (seconds since the start >= its time plan[i][0])
         if i < len(plan) and time.monotonic() - self.measure["t0"] >= plan[i][0]:
             self.measure["next"] += 1
-            if plan[i][1] is None:
+            if plan[i][1] is None:              # None: the plan is over
                 self.measure_timer.stop()
-                self.start_stop()               # done() evaluates
-            elif isinstance(plan[i][1], tuple):
-                self.win.worker.op_cmds.put(plan[i][1])     # ("target", speed)
-            else:
-                self.sp.setValue(plan[i][1])
+                self.start_stop()               # stop the run; done() then evaluates the targets
+            elif isinstance(plan[i][1], tuple):  # ("target_open", port) or ("target", speed): for the second rig
+                self.win.worker.op_cmds.put(plan[i][1])     # into the worker's queue (worker._operate sends it)
+            else:                               # a number: our new setpoint; the setpoint box passes it to the
+                self.sp.setValue(plan[i][1])    # worker as ("setpoint", value) (_setpoint_changed)
 
     def measure_cancel(self):
         if self.measure is not None:

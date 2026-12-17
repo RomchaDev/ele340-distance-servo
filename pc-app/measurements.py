@@ -43,9 +43,12 @@ MEASURE_TARGET_P4_MM = (500.0, 1150.0)  # P4 only: setpoint (200 mm closer) >= 3
 # to ~10 mm), away at 30 mm/s for 3 s, closer again, away at 100 mm/s for 1.8 s, back to its zero. Both platforms
 # have ~200 mm of travel, so the moves away happen around the setpoint, inside the rated 450-550 mm.
 TARGET_RIG_SETPOINT_OFFSET = 200.0      # the setpoint during P4: target distance at the zeros minus this
+# Each pair: (seconds after the P4 part starts, target rig speed [mm/s]); + = target closer, - = away, 0 = stand:
+#  2.5 s +50 for 3.8 s (190 mm closer) | 6.3 stand | 7.8 -30 for 3 s (away: P4a) | 10.8 stand | 11.8 +100 for 0.9 s
+#  (90 mm closer) | 12.7 stand | 14.2 -100 for 1.8 s (away: P4b) | 16.0 stand | 16.8 -50 back to its zero
 TARGET_RIG_PLAN = ((2.5, 50.0), (6.3, 0.0), (7.8, -30.0), (10.8, 0.0), (11.8, 100.0), (12.7, 0.0),
                    (14.2, -100.0), (16.0, 0.0), (16.8, -50.0))
-TARGET_RIG_END_S = 18.5
+TARGET_RIG_END_S = 18.5     # the P4 part ends (stop) 18.5 s after it starts
 LAG_WINDOW_S = 1.0          # P4 = mean error over the last 1 s of each move
 DEAD_TIME_S = 0.070         # the reading's delay (firmware KALMAN2_DELAY_SAMPLES x Ts)
 
@@ -55,17 +58,20 @@ def measure_plan(home, target_rig=False, p4_only=False):
     from the sensor at the zero: hold home - 50 mm, step to home - 100 mm and back, so the platform works over the
     same 50-100 mm at every distance (on the 60 cm line: 550 and 500 mm). With the target rig, then the setpoint
     home - 200 mm and the target rig's moves of TARGET_RIG_PLAN (P4)."""
+    # The plan is a list of (time [s from the start], what). "what" is one of: a number = new setpoint for OUR node;
+    # ("target", speed) = new speed for the target rig; None = stop. 5.0 * round(x / 5.0) rounds to 5 mm.
     if p4_only:                                 # only the target rig's moves (P4); needs the target rig
-        rig = [(0.0, 5.0 * round((home - TARGET_RIG_SETPOINT_OFFSET) / 5.0))]
+        rig = [(0.0, 5.0 * round((home - TARGET_RIG_SETPOINT_OFFSET) / 5.0))]   # our setpoint: home - 200 mm
+        # [(dt, ("target", v)) for dt, v in TARGET_RIG_PLAN] turns every (time, speed) pair into a plan entry
         return rig + [(dt, ("target", v)) for dt, v in TARGET_RIG_PLAN] + [(TARGET_RIG_END_S, None)]
     h = max(5.0 * round((home - MEASURE_HOLD_MM) / 5.0), 300.0 + MEASURE_STEP_MM)   # the step stays >= 300 mm
-    t0, t1, t2, t3 = MEASURE_TIMES
-    plan = [(t0, h), (t1, h - MEASURE_STEP_MM), (t2, h)]
-    if target_rig:
-        plan.append((t3, 5.0 * round((home - TARGET_RIG_SETPOINT_OFFSET) / 5.0)))
-        plan += [(t3 + dt, ("target", v)) for dt, v in TARGET_RIG_PLAN]
-        t3 += TARGET_RIG_END_S
-    return plan + [(t3, None)]
+    t0, t1, t2, t3 = MEASURE_TIMES              # 0, 13, 17, 21 s: hold, step closer, step back, end of the steps
+    plan = [(t0, h), (t1, h - MEASURE_STEP_MM), (t2, h)]   # hold at h (P5), step 50 mm closer and back (P1-P3)
+    if target_rig:                              # a second rig is connected: append the P4 part after the steps
+        plan.append((t3, 5.0 * round((home - TARGET_RIG_SETPOINT_OFFSET) / 5.0)))   # our setpoint: home - 200 mm
+        plan += [(t3 + dt, ("target", v)) for dt, v in TARGET_RIG_PLAN]     # the target rig's speeds, from 21 s on
+        t3 += TARGET_RIG_END_S                  # the stop moves to 21 + 18.5 s
+    return plan + [(t3, None)]                  # last entry: stop
 
 
 def setup_key(s):
@@ -221,46 +227,75 @@ def target_lags(a, target, K):
     averages across many of the sensor's output steps. Lag = mean (distance - setpoint) there, at 30 and at
     100 mm/s. The target rig's resolution does not enter: its position (its pulse count) only checks that the own
     platform followed, since a drive fault leaves the pulses counting while nothing moves."""
+    # target: what the worker logged about the target rig: "events" = [(time, speed), ...] every speed command,
+    # "pos" = [(time, position), ...] every 0.1 s. Nothing logged (no target rig) -> {} = no P4 (shown as "-").
     if not target or not target.get("pos") or not target.get("events"):
         return {}
+    # a: our recording, one row per 10 ms: columns 0 time, 1 setpoint, 2 distance reading, 3 our LinMot position
     t, r, y, lin = a[:, 0], a[:, 1], a[:, 2], a[:, 3]
+    # zip(*list) splits the (time, position) pairs into two lists: pt = times, px = target rig positions
     pt, px = (np.array(v, dtype=float) for v in zip(*target["pos"]))
-    x_t = np.interp(t, pt, px)
+    x_t = np.interp(t, pt, px)                  # the target rig's position at each of our row times
+    # k: the dead time in rows: 0.070 s / 0.010 s per row = 7
     k = int(round(DEAD_TIME_S / max(float(np.median(np.diff(t))), 1e-3)))
-    D = np.full_like(y, np.nan)
-    D[:-k] = y[k:]                              # the distance now = the reading one dead time later
+    D = np.full_like(y, np.nan)                 # D: the distance now, same length as y, first all NaN (unknown)
+    D[:-k] = y[k:]                              # the distance now = the reading one dead time later (k rows on)
     ev = target["events"]
     out = {}
+    # zip(ev, ev[1:]) pairs each speed command with the next one: (t_on, v) starts a move at speed v, t_off is when
+    # the next command ends it
     for (t_on, v), (t_off, _) in zip(ev, ev[1:]):
-        key = {-30.0: "lag30_mm", -100.0: "lag100_mm"}.get(round(v, 1))
-        m = (t >= t_off - LAG_WINDOW_S) & (t < t_off) & np.isfinite(D)
-        if not key or m.sum() < 20:
+        key = {-30.0: "lag30_mm", -100.0: "lag100_mm"}.get(round(v, 1))   # only the moves away count: P4a, P4b
+        m = (t >= t_off - LAG_WINDOW_S) & (t < t_off) & np.isfinite(D)     # window: the move's last 1 s
+        if not key or m.sum() < 20:             # another move, or fewer than 20 rows in the window: skip
             continue
-        whole = (t >= t_on) & (t < t_off)
+        whole = (t >= t_on) & (t < t_off)       # all rows of this move
+        # check 1: our platform's travel (np.ptp = max - min) at least half the target's: else the target rig did
+        # not really move (a drive fault keeps its pulse count going) and our platform had nothing to chase
         if np.ptp(lin[whole]) < 0.5 * np.ptp(x_t[whole]):      # the own platform did not follow: no P4
             continue
         # inside the window the own platform must chase (at least 30 % of the target's speed); a window where it
         # stands still (e.g. a recording offset) gives no P4. A slow controller still chasing at the end of the
         # move passes: its lag is then a lower bound
+        # check 2: np.polyfit(..., 1)[0] = slope of a straight line through our position in the window = our speed
+        # (positive = towards the target, which is the chase while the target moves away)
         if np.polyfit(t[m], lin[m], 1)[0] < 0.3 * abs(v):
             continue
-        out[key] = float(np.mean(D[m] - r[m]))
-    return out
+        out[key] = float(np.mean(D[m] - r[m]))  # P4 = mean (distance now - setpoint) in the window = the lag
+    return out                                  # e.g. {"lag30_mm": 7.4, "lag100_mm": 20.9}
 
 
 def measure_results(a, K):
-    """P5 over the hold before the first step, P1-P3 the worse of the two steps."""
-    t = a[:, 0]
-    out = {}
+    """P5 over the hold before the first step, P1-P3 the worse of the two steps.
+    a: the recording, one row per 10 ms frame, 5 columns: 0 time [s], 1 setpoint [mm], 2 distance reading [mm],
+    3 LinMot position [mm], 4 speed command [mm/s]. a[:, 1] = all rows of column 1 (the whole setpoint column);
+    a[w, 2] = only the rows where the true/false list w is true, column 2."""
+    t = a[:, 0]                                 # the time column
+    out = {}                                    # the results, filled below: out["sse_mm"] = ...
+
+    # ch: the row numbers where the setpoint changes, i.e. the two steps (e.g. [1300, 1700] for 13 s and 17 s).
+    # np.diff = each setpoint minus the one before (0 except at a step); != 0 -> true/false per row;
+    # np.flatnonzero -> the positions of the trues; + 1 because diff compares row i+1 with row i
     ch = np.flatnonzero(np.diff(a[:, 1]) != 0) + 1
-    ch = ch[:2]                                 # the two steps (a target-rig phase adds a third change)
-    t_step = t[ch[0]] if len(ch) else t[-1]
+    ch = ch[:2]                                 # only the first two: a target-rig phase (P4) adds a third change
+    t_step = t[ch[0]] if len(ch) else t[-1]     # time of the first step; no step -> the last time (t[-1])
+
+    # P5 window: the 10 s hold with the target still. w is a true/false list, one entry per row; 
+    # at least 3 s after the start (time to settle) and until 0.2 s before the first step and the row has a
+    # distance
     w = (t >= t[0] + MEASURE_SETTLE_S) & (t < t_step - 0.2) & np.isfinite(a[:, 2])
-    if w.sum() > 100:
+    if w.sum() > 100:                           # w.sum() counts the trues: at least 100 rows (1 s), or no P5
+        # P5 steady error: distance - setpoint in every window row, averaged (np.mean), sign removed (abs); the
+        # sensor's noise averages out over ~1000 frames
         out["sse_mm"] = abs(float(np.mean(a[w, 2] - a[w, 1])))
+        # P5 speed jitter: standard deviation (np.std) of the speed command over the window. The ideal command is
+        # 0 for a still target, so the scatter is the controller reacting to the sensor's noise and output steps
         out["std_u_mm_s"] = float(np.std(a[w, 4]))
+
+    # P1-P3 of each step over the 3 s after it (step_from_travel). [... for k in ch if ...] builds a list: for
+    # every step row k, the results of that step, skipping a step with less than 3 s of recording after it
     steps = [step_from_travel(a, k, K) for k in ch if t[-1] - t[k] >= 3.0]
-    for key in ("rise_s", "overshoot_mm", "settle_s"):
-        vals = [m[key] for m in steps if m.get(key) is not None]
-        out[key] = max(vals) if vals else None
-    return out
+    for key in ("rise_s", "overshoot_mm", "settle_s"):     # P1 rise time, P2 overshoot, P3 settling time
+        vals = [m[key] for m in steps if m.get(key) is not None]   # this value from each step that has one
+        out[key] = max(vals) if vals else None  # the worse (larger) of the two steps; none -> None (shown as "-")
+    return out                                  # P4 is added by the caller (target_lags), P6 comes from the model

@@ -48,14 +48,15 @@ def step_metrics(t, y, r0, r1, band=None):
     # band = 5 % of the step, or 3 x the noise of the last 2 s where the noise is larger (coarse far readings)
     if band is None:
         tail = tt >= tt[-1] - 2.0 # Time 2 sec before end of recording
-        band = max(0.05 * abs(step), 3.0 * float(np.std(ys[tail])))
+        band = max(0.05 * abs(step), 3.0 * float(np.std(ys[tail]))) # max(0.05 * step, 3sigma)
     out["band_mm"] = float(band)
     outside = np.flatnonzero(np.abs(ys - r1) > band)
     if not len(outside):
         out["settle_s"] = 0.0
     elif outside[-1] + 1 < len(tt):
         out["settle_s"] = float(tt[outside[-1] + 1])
-    # P5 steady-state error: mean error over the last 1 s of the step test (unsmoothed)
+    # Steady error after the step: mean error over the last 1 s of the step test (unsmoothed). Not P5: Measure
+    # takes P5 from the 10 s hold before the steps (measurements.measure_results)
     last = tt >= tt[-1] - 1.0
     out["sse_mm"] = float(np.mean(yy[last] - r1))
     out["iae_mm_s"] = float(np.trapezoid(np.abs(yy - r1), tt))
@@ -88,7 +89,8 @@ def free_metrics(y, r, u):
     e = (y - r)[ok]
     return {"std_e_mm": float(np.std(e)) if len(e) else None,
             "max_abs_e_mm": float(np.max(np.abs(e))) if len(e) else None,
-            # P5 speed jitter: standard deviation of the speed command with the target still
+            # standard deviation of the speed command; Measure's P5 jitter is the same over the 10 s hold
+            # (measurements.measure_results)
             "std_u_mm_s": float(np.std(u[ok])) if ok.any() else None}
 
 
