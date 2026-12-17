@@ -18,6 +18,11 @@ import control_model as cm
 import step_fit as sf
 from ui import COLOURS, DANGER, MUTED, OK, Banner, button, card, dspin, left_column, legend, muted, panel, plot, screen
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:                   # for the editor only: lets Ctrl+click follow self.win
+    from pid_app import MainWindow
+
 COLUMNS = ["t_s", "distance_mm", "voltage_v", "linmot_mm", "speed_cmd_mm_s"]
 NEAREST_MM, FARTHEST_MM = 200.0, 1100.0  # the whole run stays inside the curve's valid range
 
@@ -86,7 +91,7 @@ def plant(runs):
 class StepScreen(QtWidgets.QWidget):
     designed = Signal(str)          # "" or the error of control_model.design
 
-    def __init__(self, win):
+    def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
         self.runs = []

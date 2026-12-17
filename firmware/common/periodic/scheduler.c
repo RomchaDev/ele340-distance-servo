@@ -65,7 +65,8 @@ Result SetOperationEnabled(int id, bool enabled)
     return RESULT(RES_OK);
 }
 
-// Counts failed runs per operation. TODO: fault codes, LEDs, safe state.
+// Only counts failed runs (register 16 on the control node); one failed run is not a fault.
+// Error bits, LEDs and stopping the servo are done by the control node's health check (health.c).
 Result HandleErr(PeriodicOperation *op, Result r)
 {
     (void)r;

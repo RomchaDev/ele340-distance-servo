@@ -26,7 +26,10 @@ TARGET_ROWS = [("rise_s", "P1 rise time", "the slower of the two steps"),
                ("pm_deg", "P6 PM, design delay", "model: margins of the gains"),
                ("pm_worst_deg", "P6 PM, largest delay", "model: margins of the gains"),
                ("amp_peak", "P6 target amplification", "model: the gains")]
+
 MEASURE_TIMES = (0.0, 13.0, 17.0, 21.0)   # hold, step closer, step back, stop [s from start]
+# Measure sequence: 3 s to settle, then 10 s of hold for P5 (1000 frames: the sensor is noisy), then two 50 mm
+# steps (closer, back) with 4 s each: P1-P3 judge a step over its next 3 s (P3 limit 1 s), plus 1 s margin.
 MEASURE_SETTLE_S = 3.0      # P5 from here to the first step
 MEASURE_HOLD_MM, MEASURE_STEP_MM = 50.0, 50.0   # hold with the platform 50 mm out, step it to 100 mm
 MEASURE_TARGET_MM = (380.0, 1050.0)  # the target at the zero: both setpoints within 300-1000 mm

@@ -11,11 +11,16 @@ from servo_link import CTRL_SLOTS, MAX_SPEED_MM_S, setup_name, setup_tip
 from setup_widgets import SetupForm, fill_setup_combo, why_not_saved
 from ui import COLOURS, DANGER, MUTED, OK, button, card, fold_button, left_column, legend, muted, panel, plot, screen
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:                   # for the editor only: lets Ctrl+click follow self.win
+    from pid_app import MainWindow
+
 STEP_VIEW_S = (12.5, 21.0)      # the two steps of Measure
 
 
 class CompareScreen(QtWidgets.QWidget):
-    def __init__(self, win):
+    def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
         self.hidden = set()             # setup keys of unticked measurements
