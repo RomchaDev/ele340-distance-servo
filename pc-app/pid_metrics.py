@@ -38,10 +38,14 @@ def step_metrics(t, y, r0, r1, band=None):
     ys = smooth(yy)
     frac = (ys - r0) / step
     i10, i90 = np.flatnonzero(frac >= 0.1), np.flatnonzero(frac >= 0.9)
+    # P1 rise time 10-90 %: from the first sample past 10 % of the step to the first past 90 %
     if len(i10) and len(i90):
         out["rise_s"] = float(tt[i90[0]] - tt[i10[0]])
+    # P2 overshoot: largest distance past the new setpoint, in % of the step and in mm
     out["overshoot_pct"] = float(max(0.0, frac.max() - 1.0) * 100)
     out["overshoot_mm"] = out["overshoot_pct"] / 100.0 * abs(step)
+    # P3 settling time: from the step until the distance stays inside +-band around the new setpoint for good;
+    # band = 5 % of the step, or 3 x the noise of the last 2 s where the noise is larger (coarse far readings)
     if band is None:
         tail = tt >= tt[-1] - 2.0
         band = max(0.05 * abs(step), 3.0 * float(np.std(ys[tail])))
@@ -51,6 +55,7 @@ def step_metrics(t, y, r0, r1, band=None):
         out["settle_s"] = 0.0
     elif outside[-1] + 1 < len(tt):
         out["settle_s"] = float(tt[outside[-1] + 1])
+    # P5 steady-state error: mean error over the last 1 s of the step test (unsmoothed)
     last = tt >= tt[-1] - 1.0
     out["sse_mm"] = float(np.mean(yy[last] - r1))
     out["iae_mm_s"] = float(np.trapezoid(np.abs(yy - r1), tt))
@@ -83,6 +88,7 @@ def free_metrics(y, r, u):
     e = (y - r)[ok]
     return {"std_e_mm": float(np.std(e)) if len(e) else None,
             "max_abs_e_mm": float(np.max(np.abs(e))) if len(e) else None,
+            # P5 speed jitter: standard deviation of the speed command with the target still
             "std_u_mm_s": float(np.std(u[ok])) if ok.any() else None}
 
 

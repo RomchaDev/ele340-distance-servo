@@ -75,6 +75,8 @@ class Model:
                  "controller": {(1, 1): 1, (1, 0): 8, (0, 1): 5, (0, 0): 2}[(int(g["kalman"]), int(g["smith"]))],
                  "sigma_a": g.get("sigma_a")}
             delays = (cm.TAU_RES_DESIGN, cm.TAU_RES_WORST) if g["smith"] else (self.tau_design, self.tau_worst)
+            # P4 steady lag at 30 and 100 mm/s: simulated target moving away at vt for 3 s,
+            # lag = mean error over the last 1 s of the move (2.5-3.5 s), mean of 3 noise seeds
             lags = []
             for vt in (30.0, 100.0):    # steady lag behind a target moving away at vt, at 500 mm, 3 seeds
                 runs = []
@@ -86,8 +88,11 @@ class Model:
                 lags.append(float(np.mean(runs)))
             fin = lambda x: float(x) if x is not None and math.isfinite(x) else None
             self._cache[key] = {"lag30_mm": lags[0], "lag100_mm": lags[1],
+                                # P6 phase margin at the design delay (Smith: at the residual delay)
                                 "pm_deg": fin(cm.margins(v, self.K, delays[0])["pm"]),
+                                # P6 phase margin at the largest delay (Smith: largest residual delay)
                                 "pm_worst_deg": fin(cm.margins(v, self.K, delays[1])["pm"]),
+                                # P6 target-motion amplification: peak of distance swing / target swing over frequency
                                 "amp_peak": fin(cm.target_peak(v, self.K, self.tau_design))}
         return self._cache[key]
 
