@@ -49,6 +49,7 @@ class RigDialog(QtWidgets.QDialog):
     """The rig's one-time setup: the stroke and the zero."""
 
     def __init__(self, win):
+        """Builds the stroke field, the zero state and the buttons; refreshes the state every 250 ms."""
         super().__init__(win)
         self.win = win
         self.setWindowTitle("Rig")
@@ -83,9 +84,11 @@ class RigDialog(QtWidgets.QDialog):
         self._tick()
 
     def _zero(self):
+        """Takes the zero with the current stroke (the Take zero button)."""
         self.win.take_zero()
 
     def _tick(self):
+        """Shows whether the zero is taken; the button is enabled only while connected and stopped."""
         st = self.win.live_status
         ok = bool(self.win.connected_port) and not (st.get("errors", 0) & ERR_NO_ZERO)
         self.state.setText(f"Zero: <b style='color:{OK}'>taken</b>, stroke {st.get('stroke_mm')} mm" if ok else
@@ -98,6 +101,7 @@ class MainWindow(QtWidgets.QMainWindow):
     setups_changed = Signal()           # the controller list or the selection in the firmware changed
 
     def __init__(self, data, api_port=API_PORT, auto_sim=False):
+        """Opens the data, starts the worker, builds the screens and the tool API, and connects to the node."""
         super().__init__()
         self.setWindowTitle("ELE340 servo")
         self.data = Path(data)
@@ -145,6 +149,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ---------------------------------------------------------------- layout
     def _build(self):
+        """Builds the window: the top bar, the screens in a stack and the status bar."""
         pg.setConfigOptions(antialias=True, background="w", foreground="#374151")
         root = QtWidgets.QWidget()
         root.setObjectName("root")
@@ -164,6 +169,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.setStatusBar(QtWidgets.QStatusBar())
 
     def _build_topbar(self):
+        """The top bar: title, operation mode list, status badges (State opens the errors) and Rig button."""
         bar = QtWidgets.QFrame()
         bar.setObjectName("topbar")
         row = QtWidgets.QHBoxLayout(bar)
@@ -198,9 +204,11 @@ class MainWindow(QtWidgets.QMainWindow):
         return bar
 
     def busy(self):
+        """True while Operate, Step response or Calibrate runs."""
         return self.operate.running or self.step.running or self.cal.running
 
     def set_mode(self, key):
+        """Shows the mode's screen (not while something runs); returns the mode shown."""
         if key != self.mode and self.busy():
             self.message("warn", "Stop first, then switch the mode.")
             key = self.mode
@@ -211,22 +219,26 @@ class MainWindow(QtWidgets.QMainWindow):
         return key
 
     def message(self, level, text):
+        """Adds a message to the log (read by the log tool) and shows it in the status bar for 15 s."""
         self.log.append({"i": len(self.log), "t": datetime.datetime.now().strftime("%H:%M:%S"), "level": level,
                          "text": text})
         self.statusBar().showMessage(("⚠ " if level in ("warn", "error") else "") + text, 15000)
 
     def _badge(self, key, value, colour=None):
+        """Sets a top-bar badge's value, optionally coloured."""
         b, title = self.badges[key]
         c = f"color:{colour};" if colour else ""
         b.setText(f"<span style='color:{MUTED}'>{title}</span>&nbsp; <b style='{c}'>{value}</b>")
 
     # ---------------------------------------------------------------- the controller list
     def _on_setups(self, d):
+        """Stores the controller list and the selected controller read from the node, and tells the screens."""
         self.fw_setups = d["setups"]
         self.fw_gains = next((dict(x) for x in self.fw_setups if x["id"] == d["controller"]), None)
         self.setups_changed.emit()
 
     def select(self, cid):
+        """Selects controller cid (through the run loop while Operate runs); refused while measuring."""
         if cid is None or not self.connected_port or self.operate.measure is not None:
             if self.operate.measure is not None:
                 self.message("warn", "Controller: not while measuring")
@@ -241,6 +253,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return True
 
     def list_ready(self, action):
+        """True if the controller list may be changed now; otherwise shows why not."""
         why = ("the control node is not connected" if not self.connected_port or not self.fw_setups else
                "stop the servo first" if self.busy() or self.worker.busy else None)
         if why:
@@ -248,6 +261,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return why is None
 
     def free_slot(self):
+        """The id of the first unused controller slot, or None."""
         return next((x["id"] for x in self.fw_setups if not x["used"]), None)
 
     def duplicate_of(self, setup, own_id=None):
@@ -258,6 +272,7 @@ class MainWindow(QtWidgets.QMainWindow):
     # ---------------------------------------------------------------- connection and status
     @staticmethod
     def node_ports():
+        """The serial ports of FTDI adapters (the control node's USB link)."""
         return [p.device for p in serial.tools.list_ports.comports() if p.vid == NODE_USB_VID]
 
     def target_rig_port(self):
@@ -267,10 +282,12 @@ class MainWindow(QtWidgets.QMainWindow):
         return next((p for p in self.node_ports() if p != self.connected_port), None)
 
     def connect_port(self, port):
+        """Asks the worker to connect to the port, with the model's K and tau for the simulator."""
         self.connecting = port
         self.worker.request("connect", port, {"K": self.model.K, "tau": self.model.tau_mean})
 
     def _auto_connect(self):
+        """Every 1.5 s: connects to the first FTDI port found, or disconnects if that port was unplugged."""
         if self.connecting or self.connected_port == SIMULATOR:
             return
         ports = self.node_ports()
@@ -283,6 +300,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._badge("link", "not found", DANGER)
 
     def _on_connect_failed(self, m):
+        """Shows the connection error (once per new message) and marks the Control node badge."""
         port, self.connecting = self.connecting, None
         if m != self.connect_error:                 # once, not on every retry
             self.message("error", f"Connection failed: {m}")
@@ -290,6 +308,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._badge("link", f"{port or ''} no answer", DANGER)
 
     def _on_connected(self, port, st):
+        """Takes the node's stroke and setpoint, opens the port's measurement folder and updates the badges."""
         self.connected_port, self.connecting, self.connect_error = port, None, None
         self.meas.open(self.data / "measurements" / ("simulator" if port == SIMULATOR else ""))
         if st.get("stroke_mm"):
@@ -302,6 +321,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._on_status(st)
 
     def _on_disconnected(self, port):
+        """Clears the status and badges; an unexpected disconnect adds the "connection lost" error."""
         if not self.user_disconnect:
             self.errors.pc_event("pc:link")
         self.user_disconnect = False
@@ -353,6 +373,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return r + (["a calibration is running"] if self.cal.running else [])
 
     def take_zero(self):
+        """Asks the worker to take the zero with the current stroke; refused if not connected or busy."""
         if not self.connected_port or self.busy():
             self.message("warn", "Zero: connect and stop first")
             return False
@@ -361,12 +382,14 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ---------------------------------------------------------------- errors window
     def eventFilter(self, obj, ev):
+        """Opens the errors window when the State badge is clicked."""
         if obj is self.badges["state"][0] and ev.type() == QtCore.QEvent.MouseButtonPress:
             self._errors_show()
             return True
         return super().eventFilter(obj, ev)
 
     def _errors_show(self):
+        """Opens the errors window (created on first use) and brings it to the front."""
         if self.errors_dlg is None:
             self.errors_dlg = ErrorsDialog(self, DIALOG_STYLE)
         self.errors_dlg.refresh()
@@ -374,21 +397,25 @@ class MainWindow(QtWidgets.QMainWindow):
         self.errors_dlg.raise_()
 
     def _errors_clear(self):
+        """Clears the PC's errors and the node's latched bits, then updates the badge and the window."""
         self.errors.clear()
         if self.connected_port:
             self.worker.request("clear_errors")
         self._errors_changed()
 
     def _errors_changed(self):
+        """Colours the State badge by the worst error and refreshes the errors window if it is open."""
         self.badges["state"][0].setStyleSheet(BADGE_STYLE[self.errors.worst()])
         if self.errors_dlg is not None and self.errors_dlg.isVisible():
             self.errors_dlg.refresh()
 
     # ---------------------------------------------------------------- tool API
     def _on_gui(self, fn, timeout_s=30):
+        """Runs fn on the GUI thread and waits for its result (tool API calls come from the server's thread)."""
         done, box = threading.Event(), {}
 
         def call():
+            """Runs fn on the GUI thread and stores its result or exception for the waiting caller."""
             try:
                 box["r"] = fn()
             except Exception as e:      # noqa: BLE001
@@ -403,6 +430,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return box["r"]
 
     def _register_tools(self):
+        """Registers the app's functions as tools of the local HTTP tool API."""
         a, g = self.api.add, self._on_gui
         op = lambda: self.operate
         a("status", "Connection, live status, selected controller, zero, mode.", {}, lambda: g(self._api_status))
@@ -496,6 +524,7 @@ class MainWindow(QtWidgets.QMainWindow):
           lambda: g(lambda: (QtCore.QTimer.singleShot(200, self.close), True)[1]))
 
     def _api_status(self):
+        """Connection, live status, zero, gains, target distance, mode and start reasons (status tool)."""
         st = self.live_status
         return {"connected": self.connected_port, "live": st, "running": self.operate.running,
                 "zero": bool(self.connected_port) and not (st.get("errors", 0) & ERR_NO_ZERO), "stroke": self.stroke,
@@ -503,6 +532,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 "start_reasons": self.start_reasons()}
 
     def _api_connect(self, port):
+        """Connects to the port ("sim..." = the simulator) and waits up to 5 s; returns the status."""
         port = SIMULATOR if port.lower().startswith("sim") else port
         self._on_gui(lambda: None if self.connected_port or self.connecting else self.connect_port(port))
         t_end = time.time() + 5
@@ -513,12 +543,14 @@ class MainWindow(QtWidgets.QMainWindow):
         raise TimeoutError(f"no connection to {port}; see log")
 
     def _api_disconnect(self):
+        """Disconnects on request, so no "connection lost" error is added."""
         if self.connected_port:
             self.user_disconnect = True
             self.worker.request("disconnect")
         return True
 
     def _api_zero(self, stroke):
+        """Sets the stroke if given and takes the zero; returns the stroke."""
         if stroke is not None:
             self.stroke = int(stroke)
         if not self.take_zero():
@@ -526,11 +558,13 @@ class MainWindow(QtWidgets.QMainWindow):
         return {"stroke": self.stroke}
 
     def _api_controller(self, c):
+        """Selects controller c if it is in the list."""
         if c not in [x["id"] for x in self.fw_setups if x["used"]]:
             raise ValueError("not in the list: " + ", ".join(setup_name(x) for x in self.fw_setups if x["used"]))
         return self.select(c)
 
     def _api_setup_write(self, cid, setup, select):
+        """Queues a write of controller cid after checking the id, repeats and that nothing runs."""
         if not 1 <= cid <= CTRL_SLOTS:
             raise ValueError(f"id: 1-{CTRL_SLOTS}")
         dup = self.duplicate_of(setup, cid)
@@ -542,6 +576,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return True
 
     def _api_setup_delete(self, cid):
+        """Queues a delete of controller cid if it is in the list and nothing runs."""
         if not any(x["id"] == cid and x["used"] for x in self.fw_setups):
             raise ValueError("not in the list")
         if not self.list_ready("setup_delete"):
@@ -564,6 +599,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return {"started": True, "takes_s": self.operate.measure["plan"][-1][0], "plan": self.operate.measure["plan"]}
 
     def _api_op_start(self, setpoint):
+        """Sets the setpoint if given and starts Operate; returns the setpoint and the log file."""
         if setpoint is not None:
             self.operate.sp.setValue(float(setpoint))
         if self.operate.running:
@@ -573,6 +609,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return {"started": True, "setpoint": self.operate.sp.value(), "file": self.operate.session_file}
 
     def _api_window(self, w, h):
+        """Resizes the window, or maximises it if w or h is 0; returns the size."""
         if not w or not h:
             self.showMaximized()
         else:
@@ -582,6 +619,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return [self.width(), self.height()]
 
     def _api_screenshot(self, path, part="window"):
+        """Saves a PNG of the window or one part of it; returns the path."""
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         QtWidgets.QApplication.processEvents()
         widgets = {"window": self, "operate_plot": self.operate.plots, "compare": self.compare, "step": self.step,
@@ -592,29 +630,34 @@ class MainWindow(QtWidgets.QMainWindow):
         return str(path)
 
     def _sim(self):
+        """The simulator link; raises if the app is not connected to the simulator."""
         s = self.worker.link
         if not isinstance(s, SimServo):
             raise RuntimeError("only with the simulator")
         return s
 
     def _api_sim_target(self, mm):
+        """Moves the simulator's target so it is mm from the sensor at the LinMot's present position."""
         s = self._sim()
         s._target_distance = float(mm) - s.direction * s.K * s._physical()
         return {"target_mm": float(mm)}
 
     def _api_sim_motion(self, on, amplitude, period):
+        """Turns the simulator's sine motion of the target on (amplitude, period) or off."""
         s = self._sim()
         a, T = float(amplitude), float(period)
         s._motion = (lambda t: a * math.sin(2 * math.pi * t / T), s.clock()) if on else None
         return bool(on)
 
     def closeEvent(self, e):
+        """Stops the worker (it sends stop to the node) and the tool API before the window closes."""
         self.worker.shutdown()
         self.api.stop()
         super().closeEvent(e)
 
 
 def main():
+    """Parses the command line, sets up the Qt app and its style, and opens the main window."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--sim", action="store_true", help="connect to the simulator at start")
     ap.add_argument("--api-port", type=int, default=API_PORT, help=f"local tool API port (default {API_PORT})")

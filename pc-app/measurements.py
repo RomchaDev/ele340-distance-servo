@@ -76,6 +76,7 @@ def setup_key(s):
 
 
 def same_setup(a, b):
+    """True if both setups are given and have the same settings (the same setup_key)."""
     return bool(a) and bool(b) and setup_key(a) == setup_key(b)
 
 
@@ -83,10 +84,12 @@ class Model:
     """The plant K, τ from the newest <data>/model/<date>/variants.json (control_model.py), and P6 of gains."""
 
     def __init__(self, folders):
+        """Keeps the folders to search for variants.json and loads the newest model."""
         self.folders = folders
         self.load()
 
     def load(self):
+        """Reads K and the dead times from the newest variants.json (defaults if none) and empties the cache."""
         files = sorted((f for d in self.folders for f in d.glob("*/variants.json")), key=lambda f: f.parent.name)
         d = json.loads(files[-1].read_text(encoding="utf-8")) if files else {}
         self.path = files[-1] if files else None
@@ -118,6 +121,7 @@ class Measurements(QtCore.QObject):
     changed = Signal()
 
     def __init__(self, model):
+        """Keeps the model; no folder is open and no measurement is loaded until open()."""
         super().__init__()
         self.model, self.folder, self.items = model, None, {}
 
@@ -135,12 +139,14 @@ class Measurements(QtCore.QObject):
         self.changed.emit()
 
     def clear(self):
+        """Deletes each measurement's <setup_key>.json in the folder (runs.jsonl stays) and empties the list."""
         for key in self.items:
             (self.folder / f"{key}.json").unlink(missing_ok=True)
         self.items = {}
         self.changed.emit()
 
     def get(self, setup):
+        """The latest Measure of this setup, or None."""
         return self.items.get(setup_key(setup)) if setup else None
 
     def results(self, setup):

@@ -37,6 +37,7 @@ class StepRun:
     """One run: the control node's recording (t from the speed step) and the fits of distance and pulses."""
 
     def __init__(self, speed, rec, t_stop, created=None, warnings=(), path=None):
+        """Keeps the recording and fits it: distance (sf.fit), LinMot position (fit_linmot), dead time (delay_fit)."""
         self.speed, self.rec, self.t_stop, self.path = float(speed), rec, t_stop, path
         self.created = created or datetime.datetime.now().isoformat(timespec="seconds")
         self.warnings, self.use = list(warnings), True
@@ -57,12 +58,14 @@ class StepRun:
         return self.delay["tau"] if self.delay else None
 
     def label(self):
+        """The run's line in the list: speed, K and the dead times, or why it was not fitted."""
         if self.fit is None:
             return f"{self.speed:.0f} mm/s · not fitted: {self.error}"
         return (f"{self.speed:.0f} mm/s · K {self.fit['K']:.3f}\nτ after the pulses {1000 * self.tau_drive:.0f} ms "
                 f"(ramp fit {1000 * self.fit['tau']:.0f} ms)")
 
     def to_json(self):
+        """The run as a JSON-ready dict: settings, fits and the recording (NaN as null)."""
         rows = [[None if not np.isfinite(v) else round(float(v), 4) for v in r] for r in self.rec]
         return {"version": 2, "created": self.created, "speed_mm_s": self.speed, "t_stop_s": self.t_stop,
                 "model": "y = y0 for t < tau, y0 - K u (t - tau) after; t = 0 at the speed step",
@@ -71,6 +74,7 @@ class StepRun:
 
     @staticmethod
     def load(path):
+        """Reads a saved run-*.json back into a StepRun (the fits are computed again)."""
         d = json.loads(Path(path).read_text(encoding="utf-8"))
         rows = [[np.nan if v is None else v for v in r] for r in d["recording"]["rows"]]
         return StepRun(d["speed_mm_s"], np.array(rows, dtype=float).reshape(-1, len(COLUMNS)), d.get("t_stop_s"),
@@ -92,6 +96,7 @@ class StepScreen(QtWidgets.QWidget):
     designed = Signal(str)          # "" or the error of control_model.design
 
     def __init__(self, win: "MainWindow"):
+        """Builds the Step response screen: the step test settings, the runs list, the Plant card and the plot."""
         super().__init__()
         self.win = win
         self.runs = []
@@ -176,9 +181,11 @@ class StepScreen(QtWidgets.QWidget):
     # ---------------------------------------------------------------- series
     @property
     def running(self):
+        """True while a series runs."""
         return self.series is not None
 
     def _tick(self):
+        """Every 250 ms: shows the target's distance against the allowed range; locks the inputs while running."""
         home = self.win.target_home_mm()
         lo, hi = target_range(self.sp_travel.value())
         ok = home is not None and lo <= home <= hi
@@ -190,6 +197,7 @@ class StepScreen(QtWidgets.QWidget):
         self.btn_clear.setEnabled(bool(self.runs) and not self.running)
 
     def why_not(self):
+        """Reasons a series cannot start now (empty if it can): servo state, target position, or a run too long."""
         w = self.win
         home = w.target_home_mm()
         reasons = w.start_reasons() + (["stop the servo first"] if w.operate.running or w.worker.busy else [])
@@ -201,6 +209,7 @@ class StepScreen(QtWidgets.QWidget):
         return reasons
 
     def _start_stop(self):
+        """Start/Stop button: stops the running series, or starts a new one."""
         if self.running:
             self.todo = 0
             self.win.worker.request_stop()
@@ -208,6 +217,7 @@ class StepScreen(QtWidgets.QWidget):
         return self.start()
 
     def start(self):
+        """Starts a series with the set speed, travel and number of runs, or shows why it cannot start."""
         reasons = self.why_not()
         if reasons:
             self.banner.show_text("Cannot start: " + "; ".join(reasons), "error")
@@ -219,12 +229,14 @@ class StepScreen(QtWidgets.QWidget):
         return True
 
     def _next(self):
+        """Starts the next run of the series on the worker and updates the progress line."""
         n = self.sp_runs.value()
         self.progress.setText(f"Run {n - self.todo + 1} of {n}…")
         self.todo -= 1
         self.win.worker.request("step", *self.series)
 
     def run_done(self, res):
+        """Called when a run ends: fits and saves it, then starts the next run after 0.5 s or ends the series."""
         if res["rec"] is not None and len(res["rec"]) > 20:
             run = StepRun(res["speed"], res["rec"], res["t_stop"], warnings=res["warnings"])
             run.path = self._save(run)
@@ -242,6 +254,7 @@ class StepScreen(QtWidgets.QWidget):
         self.win.message("info", f"Step series ended; {len(self.runs)} runs in the list")
 
     def _save(self, run):
+        """Writes the run to data/step/<date>/run-<n>-v<speed>.json and returns the path."""
         folder = self.win.data / "step" / datetime.date.today().isoformat()
         folder.mkdir(parents=True, exist_ok=True)
         n = 1 + max([int(f.stem.split("-")[1]) for f in folder.glob("run-*-v*.json")] or [0])
@@ -251,11 +264,13 @@ class StepScreen(QtWidgets.QWidget):
 
     # ---------------------------------------------------------------- runs
     def _open(self):
+        """Open button: adds the runs picked in a file dialog."""
         paths, _ = QtWidgets.QFileDialog.getOpenFileNames(self, "Open runs", str(self.win.data / "step"),
                                                           "Step runs (run-*.json)")
         self.load(paths)
 
     def load(self, paths):
+        """Adds saved runs from these files to the list; returns the number of runs in the list."""
         for p in paths:
             try:
                 self.runs.append(StepRun.load(p))
@@ -265,17 +280,21 @@ class StepScreen(QtWidgets.QWidget):
         return len(self.runs)
 
     def clear(self):
+        """Clear button: removes all runs from the list (the files stay)."""
         self.runs = []
         self.redraw()
 
     def used(self):
+        """The ticked runs that have a fit."""
         return [r for r in self.runs if r.use and r.fit is not None]
 
     def _ticked(self, item):
+        """Takes a run into or out of the mean when its tick changes, and redraws the plot."""
         self.runs[item.data(Qt.UserRole)].use = item.checkState() == Qt.Checked
         self._draw()
 
     def redraw(self):
+        """Rebuilds the runs list with ticks and colours, then redraws the plot."""
         self.list.blockSignals(True)
         self.list.clear()
         for i, r in enumerate(self.runs):
@@ -295,6 +314,7 @@ class StepScreen(QtWidgets.QWidget):
         self._draw()
 
     def _draw(self):
+        """Plots each ticked run's distance change and fit, the mean line if all share one speed, the plant numbers."""
         self.p.clear()
         self.legend.clear()
         runs = self.used()
@@ -322,6 +342,7 @@ class StepScreen(QtWidgets.QWidget):
         self._show_plant(runs)
 
     def _show_plant(self, runs):
+        """Shows the current model and the ticked runs' mean K and τ; enables Use for the model from MIN_RUNS runs."""
         m = self.win.model
         self.model_note.setText(f"Model now: K {m.K:.3f}, τ {1000 * m.tau_mean:.0f} ± {1000 * m.tau_std:.0f} ms" +
                                 (f" ({m.path.parent.name})" if m.path else " (defaults)"))
@@ -339,6 +360,7 @@ class StepScreen(QtWidgets.QWidget):
 
     # ---------------------------------------------------------------- model
     def use_for_model(self):
+        """Use for the model button: designs the model from the ticked runs' mean plant in a background thread."""
         runs = self.used()
         if len(runs) < MIN_RUNS:
             raise RuntimeError(f"tick at least {MIN_RUNS} fitted runs")
@@ -348,6 +370,7 @@ class StepScreen(QtWidgets.QWidget):
         self.model_note.setText("Designing the model…")
 
         def work():
+            """Runs control_model.design and signals "" or the error."""
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     cm.design(p["K"], p["tau_mean"], p["tau_std"], p["tau_raw_max"], str(out))
@@ -358,6 +381,7 @@ class StepScreen(QtWidgets.QWidget):
         return str(out)
 
     def _designed(self, err):
+        """Called when the model design ends: loads the new model and updates P4 and P6, or reports the error."""
         if err:
             self.win.message("error", f"Model not written: {err}")
         else:
@@ -368,6 +392,7 @@ class StepScreen(QtWidgets.QWidget):
         self._draw()
 
     def api_state(self):
+        """The Step screen's state for the API (step_state): runs, their fits, the mean plant and the model."""
         runs = self.used()
         return {"running": self.running, "todo": self.todo, "progress": self.progress.text(),
                 "banner": self.banner.text() if self.banner.isVisible() else "",
@@ -379,6 +404,7 @@ class StepScreen(QtWidgets.QWidget):
                 "model_note": self.model_note.text()}
 
     def api_start(self, speed=None, travel=None, runs=None):
+        """Sets speed, travel and runs if given and starts a series (API step_start); raises if it cannot start."""
         for w, x in ((self.sp_speed, speed), (self.sp_travel, travel), (self.sp_runs, runs)):
             if x is not None:
                 w.setValue(x)

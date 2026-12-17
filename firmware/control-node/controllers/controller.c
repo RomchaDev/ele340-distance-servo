@@ -69,6 +69,7 @@ static uint32_t checkTick;
 static uint32_t startTick;                  // last tick while stopped, so the start of the run
 static bool driveJudged;                    // the check of this run is done
 
+// CRC-16 of a record up to its crc field, to tell a good record from a broken one
 static uint16_t record_crc(const Record *r)
 {
     uint16_t crc;
@@ -76,6 +77,7 @@ static uint16_t record_crc(const Record *r)
     return crc;
 }
 
+// True if the record in flash is ours (magic), intact (CRC), and has at least one controller in the list
 static bool is_valid(const Record *r)
 {
     if (r->magic != MAGIC || r->crc != record_crc(r)) return false;   // erased page or old layout
@@ -87,12 +89,15 @@ static bool is_valid(const Record *r)
     return any;
 }
 
+// True if the id is 1..5 and that slot holds a controller (not deleted)
 static bool in_list(uint8_t id)
 {
     ControllerSetup s;
     return id >= 1u && id <= CTRL_SLOTS && Read_Setup(id, &s).code == RES_OK && (s.flags & SETUP_USED);
 }
 
+// At start-up: loads the controller list from flash into the registers (the presets if flash has none),
+// then selects the default controller
 Result Controller_Init(void)
 {
     const Record *stored = (const Record *)FLASH_PAGE_SETUPS;
@@ -114,6 +119,7 @@ Result Controller_Init(void)
     return Report_Controller(choice);
 }
 
+// Makes the given controller the one in use, if it is in the list
 Result Controller_Select(uint8_t id)
 {
     if (!in_list(id)) return RESULT(RES_ERR_KIND);
@@ -121,6 +127,7 @@ Result Controller_Select(uint8_t id)
     return Report_Controller(choice);
 }
 
+// The id of the next controller in the list after the selected one, wrapping from 5 to 1
 Result Controller_NextId(uint8_t *id)
 {
     for (uint8_t k = 1; k <= CTRL_SLOTS; k++) {
@@ -131,6 +138,7 @@ Result Controller_NextId(uint8_t *id)
     return RESULT(RES_NO_DATA);
 }
 
+// Selects the next controller in the list (the sensor node's USER button)
 Result Controller_Next(void)
 {
     uint8_t id;
@@ -138,12 +146,14 @@ Result Controller_Next(void)
     return Controller_Select(id);
 }
 
+// The id of the controller in use
 Result Controller_Get(uint8_t *id)
 {
     *id = choice;
     return RESULT(RES_OK);
 }
 
+// Whether a controller id is in the list (for the panel state sent to the sensor node)
 Result Controller_IsListed(uint8_t id, bool *out)
 {
     *out = in_list(id);
@@ -200,6 +210,7 @@ static bool drive_following(float pos, float e, bool init)
     }
 }
 
+// Every 100 ms while stopped: saves the controller list to flash if the PC changed it
 Result HandleControllerStore(void)
 {
     bool running, calibrating, openLoop;
@@ -215,6 +226,7 @@ Result HandleControllerStore(void)
     return FlashPage_Write(FLASH_PAGE_SETUPS, &r, sizeof r);
 }
 
+// The control loop: on every new distance, runs the selected controller and sends the speed to the LinMot
 Result HandleControlLoop(void)
 {
     bool running, timeout;

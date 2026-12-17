@@ -16,12 +16,14 @@ BASE = "http://127.0.0.1:8773"
 
 
 def call(name, args=None):
+    """Calls tool name with args (POST /tools/<name>) and returns the JSON reply."""
     req = urllib.request.Request(f"{BASE}/tools/{name}", data=json.dumps(args or {}).encode(), method="POST")
     with urllib.request.urlopen(req, timeout=120) as r:
         return json.loads(r.read())
 
 
 def follow():
+    """Prints the calibration progress every 2 s and presses Continue whenever it waits, until it ends."""
     while True:
         c = call("cal_state")["result"]
         print(c["progress_text"] or c["instruction"][:160], flush=True)

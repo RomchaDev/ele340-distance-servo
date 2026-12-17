@@ -12,6 +12,7 @@ class SetupForm(QtWidgets.QWidget):
     changed = Signal()
 
     def __init__(self, setup=None):
+        """Builds the form: Kalman and Smith checkboxes, Kp, Ti, Td, Tf and σA; emits changed on any edit."""
         super().__init__()
         form = QtWidgets.QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
@@ -45,6 +46,7 @@ class SetupForm(QtWidgets.QWidget):
         self._parts()
 
     def _parts(self, *_):
+        """Shows σA with the Kalman filter on, and Tf with it off."""
         k = self.kalman.isChecked()
         for w in (self.sig, self.sig_label):
             w.setVisible(k)
@@ -52,6 +54,7 @@ class SetupForm(QtWidgets.QWidget):
             w.setVisible(not k)
 
     def set_setup(self, s):
+        """Puts a controller's settings into the form without emitting changed."""
         widgets = (self.kalman, self.smith, self.kp, self.ti, self.td, self.tf, self.sig)
         for w in widgets:
             w.blockSignals(True)
@@ -67,6 +70,7 @@ class SetupForm(QtWidgets.QWidget):
         self._parts()
 
     def setup(self):
+        """The form's settings as a controller dict (Td and Tf in seconds)."""
         return {"kalman": self.kalman.isChecked(), "smith": self.smith.isChecked(), "Kp": float(self.kp.value()),
                 "Ti": float(self.ti.value()), "Td": self.td.value() / 1000.0, "Tf": self.tf.value() / 1000.0,
                 "sigma_a": float(self.sig.value())}
@@ -84,6 +88,7 @@ class SetupDialog(QtWidgets.QDialog):
     """Edit (own_id: the controller edited) or Add; OK returns the settings in setup()."""
 
     def __init__(self, win, setup, title, own_id=None):
+        """Builds the dialog: the settings form, a note on why it cannot be saved, Cancel and OK."""
         super().__init__(win)
         self.win, self.own_id = win, own_id
         self.setWindowTitle(title)
@@ -110,16 +115,19 @@ class SetupDialog(QtWidgets.QDialog):
         self._check()
 
     def _check(self):
+        """Enables OK only if the settings can be saved, else shows why."""
         why = why_not_saved(self.win, self.form.setup(), self.own_id)
         self.ok.setEnabled(not why)
         self.note.setText(why)
         self.note.setVisible(bool(why))
 
     def setup(self):
+        """The settings in the form."""
         return self.form.setup()
 
 
 def fill_setup_combo(combo, setups, selected):
+    """Fills a dropdown with the list's used controllers (tooltips with their settings) and selects one."""
     combo.blockSignals(True)
     combo.clear()
     for x in setups:

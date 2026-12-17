@@ -17,6 +17,7 @@ DEFAULT_PORT = 8770
 
 class ToolServer:
     def __init__(self, port=DEFAULT_PORT):
+        """Creates an empty tool list for the given port; start() opens the server."""
         self.port = port
         self.tools = {}                     # name -> (description, params, function)
         self._httpd = None
@@ -26,18 +27,22 @@ class ToolServer:
         self.tools[name] = (description, params, function)
 
     def listing(self):
+        """The tools as a list of {name, description, params}."""
         return [{"name": n, "description": d, "params": p} for n, (d, p, _) in self.tools.items()]
 
     def call(self, name, args):
+        """Runs tool name with args as keyword arguments; KeyError if unknown."""
         if name not in self.tools:
             raise KeyError(f"unknown tool {name!r}; GET /tools lists them")
         return self.tools[name][2](**args)
 
     def start(self):
+        """Starts the HTTP server on 127.0.0.1:port in a daemon thread."""
         server = self
 
         class Handler(BaseHTTPRequestHandler):
             def _send(self, code, obj):
+                """Sends obj as a JSON response with the given status code."""
                 body = json.dumps(obj, default=str).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
@@ -46,12 +51,14 @@ class ToolServer:
                 self.wfile.write(body)
 
             def do_GET(self):
+                """GET /tools: replies with the tool list; any other path: 404."""
                 if self.path.rstrip("/") in ("", "/tools"):
                     self._send(200, {"tools": server.listing()})
                 else:
                     self._send(404, {"ok": False, "error": "GET /tools or POST /tools/<name>"})
 
             def do_POST(self):
+                """POST /tools/<name>: runs the tool with the JSON body as arguments; replies with result or error."""
                 if not self.path.startswith("/tools/"):
                     self._send(404, {"ok": False, "error": "POST /tools/<name>"})
                     return
@@ -67,11 +74,13 @@ class ToolServer:
                                      "trace": traceback.format_exc(limit=3)})
 
             def log_message(self, *a):
+                """Silences the per-request log lines."""
                 pass
 
         self._httpd = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
         threading.Thread(target=self._httpd.serve_forever, daemon=True).start()
 
     def stop(self):
+        """Shuts the HTTP server down if it is running."""
         if self._httpd is not None:
             self._httpd.shutdown()

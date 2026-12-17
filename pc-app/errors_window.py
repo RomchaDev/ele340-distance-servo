@@ -19,6 +19,7 @@ BADGE_STYLE = {SEV_BLOCK: "QLabel#badge { background: #fca5a5; }", SEV_HOLD: "QL
 
 
 def now_hms():
+    """The current time as HH:MM:SS."""
     return datetime.datetime.now().strftime("%H:%M:%S")
 
 
@@ -27,11 +28,13 @@ class ErrorState:
     the PC's own entries (latched until Clear)."""
 
     def __init__(self):
+        """Starts with no active, latched or PC errors."""
         self.active, self.latched = 0, 0
         self.seen = {}                      # key (bit or "pc:...") -> first time seen since the last Clear
         self.pc = {}                        # PC key -> time
 
     def update(self, active, latched=None):
+        """Takes the active (and, if read, latched) bits and records when each bit was first seen."""
         self.active = active or 0
         if latched is not None:
             self.latched = latched
@@ -43,9 +46,11 @@ class ErrorState:
                 self.seen.pop(bit, None)    # setup states are never latched
 
     def pc_event(self, key):
+        """Adds a PC error (a PC_ERRORS key), keeping the time it first occurred."""
         self.pc.setdefault(key, now_hms())
 
     def clear(self):
+        """Forgets the PC errors and every bit that is no longer active."""
         self.pc.clear()
         self.latched = self.active & ~ERR_SETUP
         self.seen = {k: v for k, v in self.seen.items() if isinstance(k, int) and self.active & k}
@@ -63,10 +68,12 @@ class ErrorState:
         return sorted(out, key=lambda e: (not e[4], order[e[2]]))
 
     def worst(self):
+        """The highest severity among the entries, or None."""
         sevs = {e[2] for e in self.entries()}
         return next((s for s in (SEV_BLOCK, SEV_HOLD, SEV_WARN) if s in sevs), None)
 
     def api(self):
+        """The bits and the entries as a dict for the errors tool of the API."""
         return {"active": self.active, "latched": self.latched,
                 "entries": [{"id": k, "name": n, "severity": s, "active": a, "since": t, "what": w}
                             for k, n, s, w, a, t in self.entries()]}
@@ -74,6 +81,7 @@ class ErrorState:
 
 class ErrorsDialog(QtWidgets.QDialog):
     def __init__(self, win, style):
+        """Builds the list with the Clear and Close buttons and fills it."""
         super().__init__(win)
         self.win = win
         self.setWindowTitle("Errors and warnings")
@@ -100,6 +108,7 @@ class ErrorsDialog(QtWidgets.QDialog):
         self.refresh()
 
     def refresh(self):
+        """Refills the list and the header; Clear is enabled if any entry is no longer active."""
         es = self.win.errors.entries()
         self.list.clear()
         for key, name, sev, what, active, t in es:

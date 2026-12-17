@@ -36,6 +36,7 @@ class MeasureDialog(QtWidgets.QDialog):
     """Place the target (Measure only while it is within reach), then about 20 s with the target still."""
 
     def __init__(self, op: "OperateScreen"):
+        """Builds the dialog: the instruction, the live target distance, Cancel and Measure, a 200 ms refresh timer."""
         super().__init__(op.win)
         self.op, self.win = op, op.win
         lo, hi = MEASURE_TARGET_MM
@@ -67,6 +68,7 @@ class MeasureDialog(QtWidgets.QDialog):
         self._tick()
 
     def _tick(self):
+        """Shows Measure progress while measuring, else the target's distance, and enables Measure while in reach."""
         if self.measuring:
             p = self.op.measure_progress()
             if p:
@@ -81,6 +83,7 @@ class MeasureDialog(QtWidgets.QDialog):
         self.btn_go.setEnabled(ok)
 
     def _go(self):
+        """Measure button: starts Measure and asks to keep the target still; after an error it closes the dialog."""
         if self.measuring is None:
             self.accept()
         elif not self.op.measure_start():
@@ -91,11 +94,13 @@ class MeasureDialog(QtWidgets.QDialog):
             self.btn_go.setEnabled(False)
 
     def reject(self):
+        """Cancel: cancels a running Measure, then closes the dialog."""
         if self.measuring:
             self.op.measure_cancel()
         super().reject()
 
     def ended(self, err):
+        """Called when Measure ends: closes the dialog on success, else shows the error and a Close button."""
         if err is None:
             self.accept()
             return
@@ -109,6 +114,7 @@ class MeasureDialog(QtWidgets.QDialog):
 
 class OperateScreen(QtWidgets.QWidget):
     def __init__(self, win: "MainWindow"):
+        """Builds the Operate screen: Servo card (setpoint, controller, Start), Targets card with Measure, plots."""
         super().__init__()
         self.win = win
         self.running = False
@@ -205,12 +211,14 @@ class OperateScreen(QtWidgets.QWidget):
 
     # ---------------------------------------------------------------- controller list
     def refresh(self):
+        """Fills the controller dropdown from the control node's list and updates the targets."""
         w = self.win
         fill_setup_combo(self.combo, w.fw_setups, (w.fw_gains or {}).get("id"))
         self.combo.setToolTip(setup_tip(w.fw_gains) if w.fw_gains else "")
         self.show_targets()
 
     def edit(self):
+        """Edit button: opens the settings dialog for the selected controller and writes the changes to the node."""
         w = self.win
         if not w.list_ready("Edit") or not w.fw_gains:
             return False
@@ -221,6 +229,7 @@ class OperateScreen(QtWidgets.QWidget):
         return True
 
     def add(self):
+        """Add button: opens the settings dialog and writes a new controller into the first free slot."""
         w = self.win
         if not w.list_ready("Add"):
             return False
@@ -235,6 +244,7 @@ class OperateScreen(QtWidgets.QWidget):
         return True
 
     def delete(self, confirm=True):
+        """Delete button: after a confirmation, removes the selected controller from the control node's list."""
         w = self.win
         if not w.list_ready("Delete") or not w.fw_gains:
             return False
@@ -245,6 +255,7 @@ class OperateScreen(QtWidgets.QWidget):
         return True
 
     def home(self):
+        """Return to start button: drives the LinMot back to 0 mm (open loop), only while stopped."""
         if self.running or not self.win.connected_port or self.win.worker.busy:
             self.win.message("warn", "Return to start: stop first")
             return False
@@ -253,6 +264,7 @@ class OperateScreen(QtWidgets.QWidget):
 
     # ---------------------------------------------------------------- running
     def start_stop(self):
+        """Start/Stop button: stops a running servo, or checks it may start and starts a run with a new CSV log."""
         w = self.win
         if self.running:
             w.worker.end_run.set()
@@ -290,10 +302,12 @@ class OperateScreen(QtWidgets.QWidget):
             w.message("info", "Started on the control node")
 
     def _setpoint_changed(self, v):
+        """Sends a new setpoint to the running servo at once."""
         if self.running:
             self.win.worker.op_cmds.put(("setpoint", float(v)))
 
     def done(self, res):
+        """Called when a run ends: resets the Start button, reports the log file and warnings, finishes a Measure."""
         self.running, self.ended_at = False, time.monotonic()
         self.btn.setText("▶  Start")
         restyle(self.btn, "primary")
@@ -307,6 +321,7 @@ class OperateScreen(QtWidgets.QWidget):
             self._measure_done(res)
 
     def on_samples(self, rows):
+        """Adds new samples to the buffer and plots the last 30 s of desired and actual distance and speed command."""
         if not self.running:
             return
         self.buf.extend(rows)
@@ -338,6 +353,7 @@ class OperateScreen(QtWidgets.QWidget):
 
     # ---------------------------------------------------------------- Measure
     def show_targets(self):
+        """Shows the selected controller's target values with ✓/✗ and when it was measured."""
         w = self.win
         r = w.meas.results(w.fw_gains)
         for t in pm.TARGETS:
@@ -351,6 +367,7 @@ class OperateScreen(QtWidgets.QWidget):
                                   ("all targets met" if n == 0 else f"{n} not met"))
 
     def measure_clicked(self):
+        """Measure button: checks the servo may start, then opens the Measure dialog."""
         reasons = self.win.start_reasons() + (["stop the servo first"] if self.running else [])
         if reasons:
             self.banner.show_text("Cannot measure: " + "; ".join(reasons), "error")
@@ -362,6 +379,7 @@ class OperateScreen(QtWidgets.QWidget):
         return True
 
     def measure_start(self, p4_only=False):
+        """Starts Measure (or P4 only, with the target rig) at the plan's first setpoint, and its 100 ms timer."""
         rig = self.win.target_rig_port()
         if p4_only and not rig:
             return False
@@ -378,6 +396,7 @@ class OperateScreen(QtWidgets.QWidget):
         return True
 
     def _measure_tick(self):
+        """Every 100 ms: sends the plan's next setpoint or target-rig command when due; stops the servo at the end."""
         if self.measure is None or not self.running:
             self.measure_timer.stop()
             return
@@ -393,6 +412,7 @@ class OperateScreen(QtWidgets.QWidget):
                 self.sp.setValue(plan[i][1])
 
     def measure_cancel(self):
+        """Marks Measure as cancelled and stops the servo."""
         if self.measure is not None:
             self.measure["error"] = "cancelled"
             self.measure_timer.stop()
@@ -407,6 +427,7 @@ class OperateScreen(QtWidgets.QWidget):
         return min(time.monotonic() - self.measure["t0"], end), end
 
     def _measure_done(self, res):
+        """Evaluates the ended Measure: stores it (or the P4 run) if it ran to the end cleanly; tells the dialog."""
         ms, self.measure = self.measure, None
         self.measure_timer.stop()
         err = ms["error"] or ("; ".join(res["warnings"]) or None)
@@ -423,6 +444,7 @@ class OperateScreen(QtWidgets.QWidget):
             self.measure_dlg.ended(err)
 
     def api_state(self):
+        """The Operate screen's state for the API (op_state): running, banner, targets, Measure progress, log file."""
         return {"running": self.running, "banner": self.warn_text or "", "measured": self.measured.text(),
                 "results": self.win.meas.results(self.win.fw_gains), "gains": self.win.fw_gains,
                 "measuring": self.measure_progress(), "measure_result": self.measure_result,

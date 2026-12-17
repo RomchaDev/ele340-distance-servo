@@ -21,6 +21,7 @@ STEP_VIEW_S = (12.5, 21.0)      # the two steps of Measure
 
 class CompareScreen(QtWidgets.QWidget):
     def __init__(self, win: "MainWindow"):
+        """Builds the Compare screen: controller card (settings form, Measure), measurement list, plots and table."""
         super().__init__()
         self.win = win
         self.hidden = set()             # setup keys of unticked measurements
@@ -114,11 +115,13 @@ class CompareScreen(QtWidgets.QWidget):
         self.redraw()
 
     def showEvent(self, e):
+        """Scrolls the left column back to the top each time the screen is shown."""
         super().showEvent(e)
         self.scroll.verticalScrollBar().setValue(0)
 
     # ---------------------------------------------------------------- the selected controller
     def refresh_list(self):
+        """Refills the controller dropdown, reloads the form and redraws when the controller list changes."""
         w = self.win
         fill_setup_combo(self.combo, w.fw_setups, (w.fw_gains or {}).get("id"))
         self._load()
@@ -135,9 +138,11 @@ class CompareScreen(QtWidgets.QWidget):
         self._update()
 
     def dirty(self):
+        """True if the form holds edits not yet saved to the controller it was loaded from."""
         return self.loaded is not None and not same_setup(self.form.setup(), self.loaded)
 
     def _update(self):
+        """Enables Save, Save as new, Revert and Measure; shows the unsaved-changes note and the Measure progress."""
         w = self.win
         busy = w.operate.running or w.operate.measure is not None
         s = self.form.setup()
@@ -159,10 +164,12 @@ class CompareScreen(QtWidgets.QWidget):
         self.btn_measure.setEnabled(not busy)
 
     def _save(self):
+        """Save button: writes the form's settings into the selected controller in the control node."""
         if self.form_id and self.win.list_ready("Save"):
             self.win.worker.request("write_setup", self.form_id, self.form.setup(), False)
 
     def _save_new(self):
+        """Save as new button: writes the form's settings into the first free slot and selects it."""
         free = self.win.free_slot()
         if free and self.win.list_ready("Save as new"):
             self.form_id = free             # selected next; its settings are the form's
@@ -181,11 +188,13 @@ class CompareScreen(QtWidgets.QWidget):
         return [e[1:] for e in sorted(out, key=lambda e: e[0])]
 
     def clear(self):
+        """Clear button: after a confirmation, deletes all stored measurements."""
         if QtWidgets.QMessageBox.question(self, "Clear", "Delete all stored measurements?") == \
                 QtWidgets.QMessageBox.Yes:
             self.win.meas.clear()
 
     def show_measurement(self, key, on):
+        """Shows or hides a measurement by list id or measurement key (API compare_show); raises if there is none."""
         keys = {k: k for k in self.win.meas.items}
         keys.update({str(x["id"]): setup_key(x) for x in self.win.fw_setups if x["used"]})
         if str(key) not in keys or keys[str(key)] not in self.win.meas.items:
@@ -195,11 +204,13 @@ class CompareScreen(QtWidgets.QWidget):
         return True
 
     def _ticked(self, item):
+        """Shows or hides a measurement in the chart and table when its tick changes."""
         key = item.data(Qt.UserRole)
         (self.hidden.discard if item.checkState() == Qt.Checked else self.hidden.add)(key)
         self._draw([e for e in self.entries() if e[0] not in self.hidden])
 
     def redraw(self):
+        """Rebuilds the measurement list with ticks and colours, then redraws the chart and table."""
         entries = self.entries()
         self.list.blockSignals(True)
         self.list.clear()
@@ -222,6 +233,7 @@ class CompareScreen(QtWidgets.QWidget):
         self._draw([e for e in entries if e[0] not in self.hidden])
 
     def _draw(self, shown):
+        """Draws the shown measurements' distance and speed over the two Measure steps, then fills the table."""
         for p in (self.pd, self.pu):
             p.clear()
         self.legend.clear()
@@ -238,6 +250,7 @@ class CompareScreen(QtWidgets.QWidget):
         self._fill_table(shown)
 
     def _fill_table(self, shown):
+        """Fills the targets table: one column per shown measurement, values with ✓/✗ against the limits."""
         tk = {t["key"]: t for t in pm.TARGETS}
         self.table.clear()
         self.table.setRowCount(len(TARGET_ROWS))
@@ -272,6 +285,7 @@ class CompareScreen(QtWidgets.QWidget):
             hh.setSectionResizeMode(j, QtWidgets.QHeaderView.Stretch)
 
     def api_state(self):
+        """The Compare screen's state for the API: the form, unsaved edits, Save buttons and the measurements."""
         return {"selected": self.form_id, "form": self.form.setup(), "unsaved": self.dirty(),
                 "save_enabled": self.btn_save.isEnabled(), "save_new_enabled": self.btn_new.isEnabled(),
                 "note": self.note.text(),

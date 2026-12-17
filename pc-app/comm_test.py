@@ -23,6 +23,7 @@ FC_WRITE_ONE = 6            # the firmware supports 03 and 06 only; minimalmodbu
 
 
 def read_lines(lines):
+    """Reads lines from stdin forever and queues them stripped and lower-case."""
     while True:
         lines.put(input().strip().lower())
 
@@ -32,6 +33,7 @@ def send(slave, letter):     # test command to the control node (function 06)
 
 
 def main():
+    """Opens the port, then every 100 ms sends k when typed and prints and clears each USER button press."""
     slave = minimalmodbus.Instrument(PORT, SLAVE_ADDRESS)
     slave.serial.baudrate = BAUD
     slave.serial.timeout = TIMEOUT_S
