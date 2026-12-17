@@ -15,7 +15,7 @@
 #include "errors.h"
 #include "calibration.h"
 
-#define PRED_DEAD_MM 3.0f                   // smallest error deadband [mm]
+#define PRED_DEAD_MM 3.0f                   // smallest error deadband [mm]: near the sensor its steps are finer
 #define MAGIC        0xC7110001u            // record layout version 1
 
 // Out of reach: the LinMot at a soft limit while the error stays larger than this, for REACH_MS: hold.
@@ -232,6 +232,8 @@ Result HandleControlLoop(void)
     }
     uint16_t count;
     App_DistanceCount(&count);
+    // The loop runs every 1 ms but computes only on a new distance sample (every 10 ms, also when the value
+    // repeats): the controllers are designed for Ts = 10 ms.
     if (count == lastCount && !restart) return RESULT(RES_NO_DATA);
     lastCount = count;
 
@@ -261,14 +263,21 @@ Result HandleControlLoop(void)
         Pid_Reset(&pid);
         slew.last = 0.0f;
     }
+    // Own travel in the last 70 ms that the reading cannot show yet (Smith predictor); 0 without it.
     float unseen = (s.flags & SETUP_SMITH) ? Smith_Step(&smith, pos, kalman ? 0.0f : g->tf, init) : 0.0f;
 
     float u;
     if (kalman) {                           // estimate and target speed, setpoint profile
         float ff, ffr;
+        // m: the estimated distance NOW = Kalman distance at the reading's time (70 ms ago)
+        //    + the target's travel since (v x 70 ms) - our own travel since (unseen).
         float m = Predictor_Step(&predictor, y, pos, init, g->sigmaA, &ff) - unseen;
-        float rp = Profile_Step(&profile, r, m, init, &ffr);
+        float rp = Profile_Step(&profile, r, m, init, &ffr);   // setpoint on its path; ffr = path speed
+        // Deadband: half a sensor step at the current distance (~4 mm at 600 mm, ~10 mm at 900 mm), >= 3 mm.
+        // No target speed (ff == 0) counts as a still target: hysteresis and half gain in Pid_Step.
         PidShape sh = { .dead = fmaxf(PRED_DEAD_MM, 0.5f * SensorStepMm(m)), .still = ff == 0.0f };
+        // u = slew( shaped P on (m - rp) + target-speed feed-forward ) + profile speed. All terms are speeds:
+        // Kp [1/s] x error [mm] = mm/s.
         u = Slew_Step(&slew, Pid_Step(&pid, m, rp, g, ff, &sh)) + ffr;
     } else {                                // the low-passed reading; no target speed, so taken as still
         PidShape sh = { .dead = fmaxf(PRED_DEAD_MM, 0.5f * SensorStepMm(r)), .still = true, .lowpass = true,

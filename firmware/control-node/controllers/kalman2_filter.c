@@ -19,7 +19,7 @@ float Kalman2_SensorR(float d)
         float t = (d - noiseD[i - 1u]) / (noiseD[i] - noiseD[i - 1u]);
         s = noiseSigma[i - 1u] + t * (noiseSigma[i] - noiseSigma[i - 1u]);
     }
-    return s * s * KALMAN2_R_SCALE * KALMAN2_R_SCALE;
+    return s * s * KALMAN2_R_SCALE * KALMAN2_R_SCALE; // Measurements usually repeat => variance is actually larger
 }
 
 void Kalman2_Reset(Kalman2Filter *kf)
@@ -66,6 +66,9 @@ float Kalman2_Update(Kalman2Filter *kf, float z, float travelMm, float sigmaA)
     float q22 = s2 * Ts * Ts;
 
     // ---- 1. Predict the state: x_pred = A*x + B*u
+    // The gap changes by the target's motion (Ts*v) and by our own travel. Only the travel the sensor can
+    // already show (from 70 ms ago) is subtracted: what is left of a change in the reading is the target.
+    // This is what lets the filter tell its own motion from the target's and estimate the target's speed.
     float dPred = kf->d + Ts * kf->v - shown;
     float vPred = kf->v;
 
@@ -81,8 +84,9 @@ float Kalman2_Update(Kalman2Filter *kf, float z, float travelMm, float sigmaA)
     kf->Kv = p12 / s;
 
     // ---- 4. Correct with the measurement: x = x_pred + K*(z - H*x_pred)
-    float e = z - dPred;
+    float e = z - dPred;                    // innovation: how far the reading is from the prediction
     float sd = sqrtf(s);
+    // A reading more than 3 standard deviations off is clipped: a glitch moves the estimate only a little.
     if (e > KALMAN2_GATE * sd) e = KALMAN2_GATE * sd;
     if (e < -KALMAN2_GATE * sd) e = -KALMAN2_GATE * sd;
     kf->nu += KALMAN2_NU_ALPHA * (e / sd - kf->nu);
